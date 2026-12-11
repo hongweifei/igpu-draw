@@ -6,6 +6,9 @@ import { refreshStatus } from "./status.js";
 import { state } from "./store.js";
 import { create, makeButton } from "./ui.js";
 
+const versionChecks = new Map();
+let checkingVersions = false;
+
 function stateBadge(engine) {
   if (engine.running) {
     return { text: "运行中", kind: "running" };
@@ -27,6 +30,31 @@ function buildEngineItem(engine) {
     create("span", "engine-port", `端口 ${engine.port}`),
   );
   item.append(head, create("p", "hint", engine.note));
+
+  if (engine.installed) {
+    const line = create("p", "engine-version");
+    line.append(create("span", "", engine.version === "" ? "版本未识别" : `版本 ${engine.version}`));
+    const check = versionChecks.get(engine.id);
+    if (check !== undefined) {
+      if (check.error !== null && check.error !== undefined) {
+        const failed = create("span", "engine-state missing", "检查失败");
+        failed.title = check.error;
+        line.append(failed);
+      } else if (check.managed !== "") {
+        line.append(create("span", "engine-version-meta", `由 ${check.managed} 管理`));
+      } else if (check.latest !== "") {
+        line.append(create("span", "engine-version-meta", `最新 ${check.latest}`));
+        line.append(
+          create(
+            "span",
+            `engine-state ${check.updateAvailable ? "pending" : "installed"}`,
+            check.updateAvailable ? "可更新" : "已是最新",
+          ),
+        );
+      }
+    }
+    item.append(line);
+  }
 
   if (engine.acceleration !== undefined) {
     const profile = engine.acceleration;
@@ -84,24 +112,69 @@ function buildEngineItem(engine) {
     actions.append(start);
   }
   if (engine.installable) {
-    const install = makeButton(engine.installed ? "重新安装" : "安装", "ghost small", () => {
-      install.disabled = true;
-      setStatus(`${engine.label} 正在安装`, "下载与校验在后台进行");
-      postJson(`/api/engines/${engine.id}/install`, {})
-        .then(() => {
-          void watchInstall(engine.id);
-          return refreshEngines();
-        })
-        .catch((error) => {
-          setStatus("引擎安装失败", error.message);
-          refreshEngines();
-        });
-    });
+    const check = versionChecks.get(engine.id);
+    const update = check?.updateAvailable === true;
+    const install = makeButton(
+      update ? "更新" : engine.installed ? "重新安装" : "安装",
+      update ? "primary small" : "ghost small",
+      () => startInstall(engine, install),
+    );
     install.title = engine.installLabel ?? "";
     actions.append(install);
   }
   item.append(actions);
   return item;
+}
+
+function startInstall(engine, button) {
+  button.disabled = true;
+  setStatus(
+    engine.installed ? `${engine.label} 正在更新` : `${engine.label} 正在安装`,
+    "下载与校验在后台进行",
+  );
+  postJson(`/api/engines/${engine.id}/install`, {})
+    .then(() => {
+      versionChecks.delete(engine.id);
+      void watchInstall(engine.id);
+      return refreshEngines();
+    })
+    .catch((error) => {
+      button.disabled = false;
+      setStatus("引擎安装失败", error.message);
+      refreshEngines();
+    });
+}
+
+// 检查所有已安装引擎的最新发行版。
+export async function checkEngineVersions() {
+  if (checkingVersions) {
+    return;
+  }
+  checkingVersions = true;
+  el.engineCheck.disabled = true;
+  setStatus("正在检查引擎版本", "查询最新发行版");
+  try {
+    const payload = await getJson("/api/engines/versions");
+    versionChecks.clear();
+    for (const item of payload.engines ?? []) {
+      versionChecks.set(item.id, item);
+    }
+    await refreshEngines();
+    const updates = [...versionChecks.values()].filter((item) => item.updateAvailable === true);
+    const errors = [...versionChecks.values()].filter((item) => item.error !== null && item.error !== undefined);
+    if (updates.length > 0) {
+      setStatus("发现引擎更新", `${updates.length} 个引擎可更新`);
+    } else if (errors.length > 0) {
+      setStatus("部分引擎版本检查失败", errors.map((item) => item.id).join("、"));
+    } else {
+      setStatus("引擎已是最新", "");
+    }
+  } catch (error) {
+    setStatus("引擎版本检查失败", error.message);
+  } finally {
+    checkingVersions = false;
+    el.engineCheck.disabled = false;
+  }
 }
 
 // 轮询引擎视图，inspect 返回 true 时结束并刷新面板。

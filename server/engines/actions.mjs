@@ -7,13 +7,22 @@ import { findPreset } from "../catalog.mjs";
 import { byEngine } from "../backends/index.mjs";
 import { installEngine, installState } from "./installer.mjs";
 import { ENGINES, engineStates, findEngine } from "./registry.mjs";
+import { installedVersion } from "./version.mjs";
 import { prepareStates, prepareWeights, weightModels } from "./weights.mjs";
 
 export async function enginesView() {
   const states = await engineStates();
-  const engines = states.map((engine) => engine.id === "comfyui"
-    ? { ...engine, acceleration: byEngine("comfyui").accelerationProfile() }
-    : engine);
+  const engines = states.map((engine) => {
+    const version = installedVersion(findEngine(engine.id), engine.directory);
+    const view = {
+      ...engine,
+      version: version.version,
+      versionSource: version.source,
+    };
+    return engine.id === "comfyui"
+      ? { ...view, acceleration: byEngine("comfyui").accelerationProfile() }
+      : view;
+  });
   return {
     engines,
     installs: Object.fromEntries(ENGINES.map((engine) => [engine.id, installState(engine.id)])),

@@ -208,6 +208,7 @@ export const el = {
   engineDownloads: document.getElementById("engineDownloads"),
   engineClose: document.getElementById("engineClose"),
   engineRefresh: document.getElementById("engineRefresh"),
+  engineCheck: document.getElementById("engineCheck"),
   engineList: document.getElementById("engineList"),
 
   maskOverlay: document.getElementById("maskOverlay"),

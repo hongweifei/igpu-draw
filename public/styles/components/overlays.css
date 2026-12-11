@@ -265,3 +265,17 @@
   border-color: var(--accent-border);
   color: var(--accent);
 }
+
+.engine-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+.engine-version-meta {
+  color: var(--text-3);
+}

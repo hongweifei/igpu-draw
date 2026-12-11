@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ENGINES_DIR, ROOT } from "../paths.mjs";
+import { resolveSdCppInstall, resolveVigenflowInstall } from "./releases.mjs";
 import { resolveThennoiseInstall } from "./thenoise-release.mjs";
 
 const LOCAL_APP_DATA = process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local");
@@ -20,6 +21,7 @@ export const ENGINES = [
     port: 8002,
     health: "/health",
     marker: "python.exe",
+    versionFile: "version.txt",
     note: "ROCm / CUDA 指令式编辑，Anima Turbo 走这条通道",
     install: {
       label: "TheNoise 官方 Windows 发行包",
@@ -33,13 +35,12 @@ export const ENGINES = [
     port: 1235,
     health: "/sdcpp/v1/models/status",
     marker: "sd-server.exe",
+    versionCommand: ["--version"],
+    versionCommandPattern: /commit\s+([0-9a-f]+)/i,
     note: "按需启动的本地权重通道，可配合自定义模型使用",
     install: {
       label: "stable-diffusion.cpp 官方 Windows Vulkan 构建",
-      url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1206-baf0da0/sd-master-baf0da0-bin-win-vulkan-x64.zip",
-      sha256: "322e46235e71884fe15e1a0dc337fe86f101e714e3bc54afc17fee6632f55128",
-      bytes: 32536919,
-      mirrors: ["https://ghfast.top/"],
+      resolve: resolveSdCppInstall,
     },
   },
   {
@@ -48,6 +49,8 @@ export const ENGINES = [
     port: 8188,
     health: "/system_stats",
     marker: "main.py",
+    versionFile: "comfyui_version.py",
+    versionPattern: /__version__\s*=\s*["']([^"']+)/,
     note: "节点化工作流，1024 大图与控制图",
     install: null,
     installHint: "ComfyUI 用 Comfy Desktop 的安装即可，无需在工作台内安装",
@@ -61,6 +64,7 @@ export const ENGINES = [
     port: 11283,
     health: "/health",
     marker: "start_windows.bat",
+    versionFile: "VERSION",
     note: "NPU 加速，FLUX.2 Klein 4B 走这条通道",
     // 程序包放在引擎目录的 runtime 子目录，权重根在程序包目录的上一级：
     // 服务端与权重准备工具都按这个相对位置解析权重，两边必须落在同一个目录。
@@ -68,10 +72,7 @@ export const ENGINES = [
     weightsRel: "../all_model_weights",
     install: {
       label: "VigenFlow 官方 Windows 发行包",
-      url: "https://github.com/jia1217/vigenflow/releases/download/v0.2.0-beta.8/vgf_0.2.0-beta.8_windows_amd64.zip",
-      sha256: "6e87737612e25493daf2c84a34957f9de098121fdf56a93fbac9d904db09a92f",
-      bytes: 72602887,
-      mirrors: ["https://ghfast.top/"],
+      resolve: resolveVigenflowInstall,
     },
   },
 ];

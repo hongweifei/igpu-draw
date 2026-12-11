@@ -242,6 +242,14 @@ function splitParts(assets) {
   return group.parts.map((part) => part.asset);
 }
 
+export async function latestThennoiseRelease() {
+  const release = await fetchRelease();
+  return {
+    version: String(release.tag_name ?? release.name ?? ""),
+    label: String(release.name ?? release.tag_name ?? "TheNoise"),
+  };
+}
+
 export async function resolveThennoiseInstall() {
   const target = detectTarget();
   if (target === null) {
@@ -259,6 +267,7 @@ export async function resolveThennoiseInstall() {
   const sha256 = parts.length === 1 ? digestOf(parts[0]) : null;
   return {
     label: `TheNoise ${release.name}（${target}）`,
+    version: String(release.tag_name ?? release.name ?? ""),
     url: parts[0].browser_download_url,
     mirrors: ["https://ghfast.top/"],
     bytes: parts.reduce((sum, asset) => sum + (Number(asset.size) || 0), 0),

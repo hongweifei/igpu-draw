@@ -2,7 +2,7 @@
 
 import { applyPresetDefaults, refreshLoras, renderSizeChips, syncChannel, syncControls, syncUi } from "./catalog.js";
 import { el, setStatus } from "./dom.js";
-import { closeEnginePanel, openEnginePanel, refreshEngines } from "./engines.js";
+import { checkEngineVersions, closeEnginePanel, openEnginePanel, refreshEngines } from "./engines.js";
 import { cancelCurrent, generate } from "./generator.js";
 import { clearResults } from "./gallery.js";
 import { anyInspectorDrawerOpen, closeInspectorDrawer, revealTab } from "./layout.js";
@@ -181,6 +181,9 @@ function bindHeader() {
   });
   el.engineRefresh.addEventListener("click", () => {
     refreshEngines();
+  });
+  el.engineCheck.addEventListener("click", () => {
+    void checkEngineVersions();
   });
   el.engineOverlay.addEventListener("click", (event) => {
     if (event.target === el.engineOverlay) {

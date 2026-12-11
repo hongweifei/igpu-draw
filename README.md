@@ -42,7 +42,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。
 - **提示词助手**：调用 OpenAI 兼容接口，把中文描述、参考图与当前模型信息转换为英文提示词。
 - **结果管理**：持久化结果、详情查看、缩放拖动、收藏、NSFW 自动判断、手动标记、全部 / SFW / NSFW 筛选、私密空间。
-- **引擎管理**：引擎安装、路径解析、状态探测、模型装载与卸载、VigenFlow 权重准备。
+- **引擎管理**：引擎安装、路径解析、版本识别、最新版本检查、自动更新、状态探测、模型装载与卸载、VigenFlow 权重准备。ComfyUI 的版本显示为本机版本，更新由 ComfyUI Desktop 管理。
 - **资源监控**：统一内存、专用显存、共享显存与处理器占用。
 
 ### 架构
@@ -201,7 +201,8 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 | POST | `/api/cancel/:id` | 停止作业 |
 | GET | `/api/results?content=all\|sfw\|nsfw` | 查询生成结果 |
 | GET | `/api/downloads` | 下载队列 |
-| GET | `/api/engines` | 引擎、安装与权重准备状态 |
+| GET | `/api/engines` | 引擎、安装、版本与权重准备状态 |
+| GET | `/api/engines/versions` | 检查引擎最新版本 |
 | GET | `/metrics` | 内存、CPU 与 GPU 指标 |
 
 完整路由见 `server/api/`。
@@ -234,7 +235,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 - **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions.
 - **Prompt assistant**: calls an OpenAI-compatible endpoint to turn Chinese descriptions, references, and the current model into an English prompt.
 - **Result management**: persistent results, detail viewer, zoom and pan, favorites, automatic NSFW detection, manual overrides, all / SFW / NSFW filters, and a private space.
-- **Engine management**: installation, path resolution, status probing, model load and unload, and VigenFlow weight preparation.
+- **Engine management**: installation, path resolution, version detection, latest-release checks, updates, status probing, model load and unload, and VigenFlow weight preparation. ComfyUI shows its local version and is updated through ComfyUI Desktop.
 - **Resource monitoring**: unified memory, dedicated GPU memory, shared GPU memory, and CPU usage.
 
 ### Architecture
@@ -377,7 +378,8 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 | POST | `/api/cancel/:id` | Cancel a job |
 | GET | `/api/results?content=all\|sfw\|nsfw` | Query generated results |
 | GET | `/api/downloads` | Download queue |
-| GET | `/api/engines` | Engine, install, and weight state |
+| GET | `/api/engines` | Engine, install, version, and weight state |
+| GET | `/api/engines/versions` | Check latest engine releases |
 | GET | `/metrics` | Memory, CPU, and GPU metrics |
 
 See `server/api/` for the full route table.

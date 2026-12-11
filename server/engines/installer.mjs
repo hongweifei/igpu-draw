@@ -6,7 +6,7 @@
 
 import { spawn } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { restoreVigenflowLoras } from "../backends/vigenflow-loras.mjs";
@@ -123,6 +123,12 @@ export function installState(id) {
   return installView(id, taskBySubject(`engine:${id}`));
 }
 
+export async function resolveInstall(engine) {
+  return typeof engine.install.resolve === "function"
+    ? await engine.install.resolve()
+    : engine.install;
+}
+
 // 安装一个引擎：解析发行版 → 下载 → 校验 → 解压 → 就位 → 复查标记文件。
 export async function installEngine(id) {
   const engine = findEngine(id);
@@ -132,9 +138,7 @@ export async function installEngine(id) {
   if (engine.install === null) {
     throw new Error(engine.installHint ?? `${engine.label} 没有可自动安装的发行包`);
   }
-  const install = typeof engine.install.resolve === "function"
-    ? await engine.install.resolve()
-    : engine.install;
+  const install = await resolveInstall(engine);
   if (typeof install.url !== "string" || install.url === "") {
     throw new Error(`${engine.label} 的安装地址为空`);
   }
@@ -216,6 +220,17 @@ export async function installEngine(id) {
       await rm(target, { recursive: true, force: true });
       await mkdir(path.dirname(target), { recursive: true });
       await rename(root, target);
+      await writeFile(
+        path.join(target, ".igpu-draw-engine.json"),
+        `${JSON.stringify({
+          id,
+          version: install.version ?? null,
+          label: install.label,
+          url: install.url,
+          installedAt: new Date().toISOString(),
+        }, null, 2)}\n`,
+        "utf8",
+      );
       await rm(staging, { recursive: true, force: true });
       await rm(archive, { force: true });
       if (id === "vigenflow") {
