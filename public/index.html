@@ -102,6 +102,35 @@
       </div>
     </div>
 
+    <div class="library-toolbar" id="libraryToolbar">
+      <input class="search library-search" id="librarySearch" type="search" placeholder="搜索提示词、模型、通道或结果标识" aria-label="搜索内容库">
+      <select id="librarySort" aria-label="排序">
+        <option value="newest">最新优先</option>
+        <option value="oldest">最早优先</option>
+        <option value="duration">耗时优先</option>
+        <option value="resolution">尺寸优先</option>
+      </select>
+      <select id="libraryMedia" aria-label="结果类型">
+        <option value="all">全部类型</option>
+        <option value="image">图片</option>
+        <option value="video">视频</option>
+      </select>
+      <select id="libraryChannel" aria-label="生成通道">
+        <option value="all">全部通道</option>
+      </select>
+      <button class="ghost small" id="libraryRefresh" type="button">刷新</button>
+      <button class="ghost small" id="librarySelect" type="button" aria-pressed="false">选择</button>
+    </div>
+
+    <div class="library-bulk" id="libraryBulk" hidden>
+      <span class="library-selection" id="librarySelectionCount">已选 0 个</span>
+      <button class="ghost tiny" id="libraryFavorite" type="button">收藏</button>
+      <button class="ghost tiny" id="libraryUnfavorite" type="button">取消收藏</button>
+      <button class="ghost tiny" id="libraryPrivate" type="button">移入私密</button>
+      <button class="ghost tiny danger-text" id="libraryDelete" type="button">删除</button>
+      <button class="ghost tiny" id="libraryCancelSelection" type="button">取消选择</button>
+    </div>
+
     <section class="creation-canvas" id="creationCanvas" aria-label="创作画布">
       <header class="creation-canvas-head">
         <div class="creation-canvas-title">
@@ -131,6 +160,7 @@
         <span class="empty-art" aria-hidden="true"></span>
         <p class="empty-title">还没有生成结果</p>
         <p class="empty-sub">选择模型，写好提示词，然后开始创作</p>
+        <button class="primary small" id="emptyAction" type="button">去创作</button>
       </div>
       <div class="gallery" id="gallery"></div>
     </div>

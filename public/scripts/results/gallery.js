@@ -5,9 +5,10 @@
 import { getJson, postJson } from "../core/api.js";
 import { channelLabel } from "../generation/catalog.js";
 import { el, setStatus } from "../core/dom.js";
-import { downloadResultImage, replayResult, useResultAsReference } from "./actions.js";
+import { copyResultPrompt, downloadResultImage, replayResult, useResultAsReference } from "./actions.js";
 import { state } from "../core/store.js";
 import { create } from "../core/ui.js";
+import { setView } from "../core/views.js";
 import { closeViewer, openViewer } from "./viewer.js";
 import {
   hasPrivatePin,
@@ -21,12 +22,22 @@ import {
   verifyPrivatePin,
 } from "./privacy.js";
 
-let nextBefore = null;
+let offset = 0;
+let total = 0;
 let loading = false;
 let reloadQueued = false;
 let favoriteOnly = false;
 let contentFilter = "all";
 let scope = "public";
+let query = "";
+let sortMode = "newest";
+let mediaFilter = "all";
+let channelFilter = "all";
+let selectionMode = false;
+let bulkBusy = false;
+let selectedIds = new Set();
+let searchTimer = null;
+let channelOptions = [];
 
 function formatDuration(milliseconds) {
   const seconds = Number(milliseconds) / 1000;
@@ -48,6 +59,9 @@ function matchesContentFilter(result) {
 }
 
 function emptyMessage() {
+  if (query !== "" || mediaFilter !== "all" || channelFilter !== "all") {
+    return "没有匹配的内容，调整搜索或筛选条件后再试";
+  }
   const label = contentFilter === "nsfw" ? "NSFW" : contentFilter === "sfw" ? "SFW" : "";
   if (scope === "private") {
     if (favoriteOnly) {
@@ -70,12 +84,104 @@ function updateContentFilterButtons() {
 }
 
 function updateCount() {
-  el.resultCount.textContent = `${state.results} 个`;
-  document.dispatchEvent(new CustomEvent("result-count-change", { detail: state.results }));
+  el.resultCount.textContent = state.results === total ? `${total} 个` : `${state.results} / ${total} 个`;
+  document.dispatchEvent(new CustomEvent("result-count-change", { detail: total }));
   el.emptyState.hidden = state.results > 0;
+  el.resultMore.disabled = loading;
+  el.librarySelect.disabled = total === 0 || loading;
   if (!loading && state.results === 0) {
     el.emptyState.querySelector(".empty-sub").textContent = emptyMessage();
   }
+  el.emptyAction.hidden = state.view !== "library" || state.results > 0;
+  el.emptyAction.textContent = hasActiveFilters() ? "清除筛选" : "去创作";
+}
+
+function hasActiveFilters() {
+  return query !== "" || mediaFilter !== "all" || channelFilter !== "all" || contentFilter !== "all" || favoriteOnly;
+}
+
+function resetLibraryFilters() {
+  query = "";
+  mediaFilter = "all";
+  channelFilter = "all";
+  contentFilter = "all";
+  favoriteOnly = false;
+  el.librarySearch.value = "";
+  el.libraryMedia.value = "all";
+  el.libraryChannel.value = "all";
+  el.resultFavoriteOnly.setAttribute("aria-pressed", "false");
+  updateContentFilterButtons();
+  void loadResults(true);
+}
+
+function updateMediaOptions(media) {
+  for (const option of el.libraryMedia.options) {
+    if (option.value === "all") {
+      option.textContent = `全部类型（${media.all}）`;
+    } else if (option.value === "image") {
+      option.textContent = `图片（${media.image}）`;
+    } else if (option.value === "video") {
+      option.textContent = `视频（${media.video}）`;
+    }
+  }
+}
+
+function updateChannelOptions(channels) {
+  channelOptions = channels;
+  el.libraryChannel.replaceChildren();
+  const all = document.createElement("option");
+  all.value = "all";
+  all.textContent = "全部通道";
+  el.libraryChannel.append(all);
+  for (const channel of channels) {
+    const option = document.createElement("option");
+    option.value = channel.id;
+    option.textContent = `${channel.label}（${channel.count}）`;
+    el.libraryChannel.append(option);
+  }
+  if (!channels.some((channel) => channel.id === channelFilter)) {
+    channelFilter = "all";
+  }
+  el.libraryChannel.value = channelFilter;
+}
+
+function updateSelectionUi() {
+  el.libraryBulk.hidden = !selectionMode;
+  el.librarySelectionCount.textContent = `已选 ${selectedIds.size} 个结果`;
+  el.librarySelect.setAttribute("aria-pressed", String(selectionMode));
+  el.librarySelect.textContent = selectionMode ? "退出选择" : "选择";
+  el.gallery.classList.toggle("selection-mode", selectionMode);
+  const noSelection = selectedIds.size === 0;
+  for (const button of [el.libraryFavorite, el.libraryUnfavorite, el.libraryPrivate, el.libraryDelete]) {
+    button.disabled = noSelection || bulkBusy;
+  }
+  el.libraryPrivate.textContent = scope === "private" ? "移出私密" : "移入私密";
+}
+
+function setSelectionMode(enabled) {
+  selectionMode = enabled;
+  if (!enabled) {
+    selectedIds.clear();
+  }
+  updateSelectionUi();
+  for (const card of el.gallery.querySelectorAll(".card")) {
+    const selected = selectedIds.has(card.dataset.resultId);
+    card.classList.toggle("selected", selected);
+    const button = card.querySelector(".card-select");
+    if (button !== null) {
+      button.setAttribute("aria-pressed", String(selected));
+      button.textContent = selected ? "✓" : "";
+    }
+  }
+}
+
+function toggleSelection(resultId) {
+  if (selectedIds.has(resultId)) {
+    selectedIds.delete(resultId);
+  } else {
+    selectedIds.add(resultId);
+  }
+  setSelectionMode(true);
 }
 
 function createFavorite() {
@@ -153,6 +259,14 @@ function createCard(result, index) {
       event.stopPropagation();
     }
   });
+  const select = create("button", "card-select", selectedIds.has(result.id) ? "✓" : "");
+  select.type = "button";
+  select.setAttribute("aria-label", "选择此结果");
+  select.setAttribute("aria-pressed", String(selectedIds.has(result.id)));
+  select.addEventListener("click", (event) => {
+    event.stopPropagation();
+    toggleSelection(result.id);
+  });
   const nsfwCover = create("div", "card-nsfw-cover");
   nsfwCover.append(
     create("span", "card-nsfw-label", "NSFW"),
@@ -169,13 +283,17 @@ function createCard(result, index) {
     event.stopPropagation();
     reveal();
   });
-  media.append(preview, create("span", "card-badge", channelLabel(result.channel)), nsfwCover, menuButton);
+  media.append(select, preview, create("span", "card-badge", channelLabel(result.channel)), nsfwCover, menuButton);
   if (result.favorite === true) {
     media.append(createFavorite());
   }
   const view = () => openViewer(result, index);
   media.addEventListener("click", (event) => {
-    if (event.target.closest(".card-nsfw-cover") !== null) {
+    if (event.target.closest(".card-nsfw-cover") !== null || event.target.closest(".card-select") !== null) {
+      return;
+    }
+    if (selectionMode) {
+      toggleSelection(result.id);
       return;
     }
     if (isNsfwHidden(result)) {
@@ -200,6 +318,7 @@ function createCard(result, index) {
 
   const info = create("div", "card-meta");
   info.append(
+    create("span", "", `${isVideo ? "视频" : "图片"} · ${result.presetLabel}`),
     create("span", "", `${result.width}×${result.height} · ${formatDuration(result.durationMs)}`),
     create("span", "", `种子 ${result.seed}`),
   );
@@ -212,6 +331,7 @@ function createCard(result, index) {
 
   const prompt = create("p", "card-prompt", result.prompt);
   card._result = result;
+  card.classList.toggle("selected", selectedIds.has(result.id));
   card.append(media, info, prompt);
   applyCardPrivacy(card, result);
   return card;
@@ -253,6 +373,9 @@ function openCardMenu(result, index, button) {
   button.setAttribute("aria-expanded", "true");
   el.cardMenu.innerHTML = "";
   menuItem("下载", () => downloadResultImage(result, index));
+  menuItem("复制提示词", () => {
+    void copyResultPrompt(result);
+  });
   const media = result.images[index];
   if (media.kind !== "video" && !media.mime?.startsWith("video/")) {
     menuItem("作参考图", () => {
@@ -389,6 +512,7 @@ function removeResultCards(id) {
     return;
   }
   state.results = Math.max(0, state.results - cards.length);
+  total = Math.max(0, total - cards.length);
   for (const card of cards) {
     card.remove();
   }
@@ -418,6 +542,30 @@ function addCards(result, prepend) {
   updateCount();
 }
 
+function matchesLibraryQuery(result) {
+  if (query !== "") {
+    const text = [
+      result.prompt,
+      result.negativePrompt,
+      result.presetLabel,
+      result.presetId,
+      result.channelLabel,
+      result.modeLabel,
+      result.id,
+    ].join(" ").toLowerCase();
+    if (!text.includes(query)) {
+      return false;
+    }
+  }
+  if (mediaFilter === "image" && !result.images.some((item) => item.kind !== "video" && !item.mime?.startsWith("video/"))) {
+    return false;
+  }
+  if (mediaFilter === "video" && !result.images.some((item) => item.kind === "video" || item.mime?.startsWith("video/"))) {
+    return false;
+  }
+  return channelFilter === "all" || result.channel === channelFilter;
+}
+
 export function addSavedResult(result) {
   if ((result.private === true) !== (scope === "private")) {
     return;
@@ -425,10 +573,15 @@ export function addSavedResult(result) {
   if (favoriteOnly && result.favorite !== true) {
     return;
   }
-  if (!matchesContentFilter(result)) {
+  if (!matchesContentFilter(result) || !matchesLibraryQuery(result)) {
     return;
   }
-  addCards(result, true);
+  if (state.view === "library" && sortMode !== "newest") {
+    void loadResults(true);
+    return;
+  }
+  total += result.images.length;
+  addCards(result, sortMode === "newest");
 }
 
 async function loadResults(reset) {
@@ -440,17 +593,21 @@ async function loadResults(reset) {
   }
   loading = true;
   el.resultFavoriteOnly.disabled = true;
+  el.libraryRefresh.disabled = true;
   if (reset) {
+    offset = 0;
+    total = 0;
     el.gallery.innerHTML = "";
+    el.gallery.scrollTop = 0;
     state.results = 0;
-    nextBefore = null;
+    setSelectionMode(false);
     updateCount();
     el.emptyState.querySelector(".empty-sub").textContent = "正在读取历史结果";
   }
   try {
-    const params = new URLSearchParams({ limit: "60" });
-    if (!reset && nextBefore !== null) {
-      params.set("before", nextBefore);
+    const params = new URLSearchParams({ limit: "60", offset: String(offset), sort: sortMode });
+    if (query !== "") {
+      params.set("q", query);
     }
     if (favoriteOnly) {
       params.set("favorite", "true");
@@ -458,15 +615,26 @@ async function loadResults(reset) {
     if (contentFilter !== "all") {
       params.set("content", contentFilter);
     }
+    if (mediaFilter !== "all") {
+      params.set("media", mediaFilter);
+    }
+    if (channelFilter !== "all") {
+      params.set("channel", channelFilter);
+    }
     if (scope === "private") {
       params.set("scope", "private");
     }
     const payload = await getJson(`/api/results?${params.toString()}`);
-    for (const result of payload.items ?? []) {
+    const items = payload.items ?? [];
+    for (const result of items) {
       addCards(result, false);
     }
-    nextBefore = payload.nextBefore ?? null;
-    el.resultMore.hidden = nextBefore === null;
+    offset = (Number(payload.offset) || 0) + items.length;
+    total = Number(payload.mediaTotal) || 0;
+    updateChannelOptions(payload.facets?.channels ?? []);
+    updateMediaOptions(payload.facets?.media ?? { all: 0, image: 0, video: 0 });
+    el.resultMore.hidden = payload.nextOffset === null || payload.nextOffset === undefined;
+    el.resultMore.textContent = `加载更多 · 已显示 ${state.results} / ${total}`;
     updateCount();
     if (state.results === 0) {
       el.emptyState.querySelector(".empty-sub").textContent = emptyMessage();
@@ -477,6 +645,8 @@ async function loadResults(reset) {
   } finally {
     loading = false;
     el.resultFavoriteOnly.disabled = false;
+    el.libraryRefresh.disabled = false;
+    updateCount();
     if (reloadQueued) {
       reloadQueued = false;
       void loadResults(true);
@@ -501,7 +671,9 @@ export async function clearResults() {
     const result = await postJson("/api/results/clear", { scope });
     el.gallery.innerHTML = "";
     state.results = 0;
-    nextBefore = null;
+    total = 0;
+    offset = 0;
+    setSelectionMode(false);
     el.resultMore.hidden = true;
     updateCount();
     closeViewer();
@@ -523,6 +695,7 @@ function setScope(next) {
   el.stageTitle.textContent = scope === "private" ? "私密空间" : state.view === "library" ? "内容库" : "生成结果";
   el.privateSpace.textContent = scope === "private" ? "退出私密" : "私密空间";
   el.privateSpace.setAttribute("aria-pressed", String(scope === "private"));
+  setSelectionMode(false);
   void loadResults(true);
 }
 
@@ -586,6 +759,53 @@ function togglePrivateSpace() {
   openPrivateModal();
 }
 
+async function runBulk(action, message) {
+  if (bulkBusy || selectedIds.size === 0) {
+    return;
+  }
+  bulkBusy = true;
+  updateSelectionUi();
+  const ids = [...selectedIds];
+  try {
+    await action(ids);
+    setSelectionMode(false);
+    await loadResults(true);
+    setStatus(message, `${ids.length} 个结果`);
+  } catch (error) {
+    setStatus("批量操作失败", error.message);
+    await loadResults(true);
+  } finally {
+    bulkBusy = false;
+    updateSelectionUi();
+  }
+}
+
+function bulkFavorite(favorite) {
+  void runBulk(async (ids) => {
+    await Promise.all(ids.map((id) => postJson(`/api/results/${id}/favorite`, { favorite })));
+  }, favorite ? "已收藏所选结果" : "已取消收藏所选结果");
+}
+
+function bulkPrivate() {
+  const target = scope !== "private";
+  void runBulk(async (ids) => {
+    await Promise.all(ids.map((id) => postJson(`/api/results/${id}/flags`, { private: target })));
+  }, target ? "已移入私密空间" : "已移出私密空间");
+}
+
+function bulkDelete() {
+  if (selectedIds.size === 0) {
+    return;
+  }
+  const confirmed = window.confirm(`删除所选 ${selectedIds.size} 个结果？\n\n图片、视频与参数记录会从磁盘删除，此操作无法撤销。`);
+  if (!confirmed) {
+    return;
+  }
+  void runBulk(async (ids) => {
+    await Promise.all(ids.map((id) => postJson(`/api/results/${id}/delete`, {})));
+  }, "已删除所选结果");
+}
+
 export function startGallery() {
   document.addEventListener("result-updated", (event) => {
     const result = event.detail;
@@ -632,6 +852,61 @@ export function startGallery() {
   el.resultMore.addEventListener("click", () => {
     void loadMoreResults();
   });
+  el.librarySearch.addEventListener("input", () => {
+    if (searchTimer !== null) {
+      clearTimeout(searchTimer);
+    }
+    searchTimer = setTimeout(() => {
+      searchTimer = null;
+      query = el.librarySearch.value.trim();
+      void loadResults(true);
+    }, 220);
+  });
+  el.librarySort.addEventListener("change", () => {
+    sortMode = el.librarySort.value;
+    void loadResults(true);
+  });
+  el.libraryMedia.addEventListener("change", () => {
+    mediaFilter = el.libraryMedia.value;
+    void loadResults(true);
+  });
+  el.libraryChannel.addEventListener("change", () => {
+    channelFilter = el.libraryChannel.value;
+    void loadResults(true);
+  });
+  el.libraryRefresh.addEventListener("click", () => {
+    void loadResults(true);
+  });
+  el.librarySelect.addEventListener("click", () => {
+    setSelectionMode(!selectionMode);
+  });
+  el.libraryCancelSelection.addEventListener("click", () => {
+    setSelectionMode(false);
+  });
+  el.libraryFavorite.addEventListener("click", () => {
+    bulkFavorite(true);
+  });
+  el.libraryUnfavorite.addEventListener("click", () => {
+    bulkFavorite(false);
+  });
+  el.libraryPrivate.addEventListener("click", () => {
+    bulkPrivate();
+  });
+  el.libraryDelete.addEventListener("click", () => {
+    bulkDelete();
+  });
+  el.emptyAction.addEventListener("click", () => {
+    if (hasActiveFilters()) {
+      resetLibraryFilters();
+    } else {
+      setView("create");
+    }
+  });
+  document.addEventListener("view-change", (event) => {
+    if (event.detail === "library") {
+      void loadResults(true);
+    }
+  });
   el.resultFavoriteOnly.addEventListener("click", () => {
     if (loading) {
       return;
@@ -659,8 +934,15 @@ export function startGallery() {
     closeCardMenu();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !el.cardMenu.hidden) {
+    if (event.key !== "Escape") {
+      return;
+    }
+    if (!el.cardMenu.hidden) {
       closeCardMenu();
+      return;
+    }
+    if (selectionMode && el.privateOverlay.hidden) {
+      setSelectionMode(false);
     }
   });
   window.addEventListener("resize", closeCardMenu);
@@ -686,5 +968,6 @@ export function startGallery() {
       closePrivateModal();
     }
   });
+  updateSelectionUi();
   void loadResults(true);
 }

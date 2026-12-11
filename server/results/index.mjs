@@ -358,15 +358,20 @@ async function allResults() {
 
 export async function listResults({
   limit = 60,
-  before = null,
+  offset = 0,
+  q = "",
   favorite = null,
   scope = "public",
   content = "all",
+  media = "all",
+  channel = "all",
+  sort = "newest",
 } = {}) {
   const maximum = Math.min(200, Math.max(1, Number(limit) || 60));
-  const beforeTime = before === null ? null : new Date(before).getTime();
-  const all = await allResults();
+  const start = Math.max(0, Number(offset) || 0);
+  const keyword = String(q ?? "").trim().toLowerCase().slice(0, 120);
   const privateOnly = scope === "private";
+  const all = await allResults();
   const scoped = all.filter((item) => (item.private === true) === privateOnly);
   const favoriteOnly = favorite === true ? scoped.filter((item) => item.favorite === true) : scoped;
   const contentOnly = content === "sfw"
@@ -374,13 +379,73 @@ export async function listResults({
     : content === "nsfw"
       ? favoriteOnly.filter((item) => item.nsfw === true)
       : favoriteOnly;
-  const filtered = beforeTime === null || Number.isNaN(beforeTime)
+
+  const channelCounts = new Map();
+  let imageCount = 0;
+  let videoCount = 0;
+  for (const result of contentOnly) {
+    channelCounts.set(result.channel, (channelCounts.get(result.channel) ?? 0) + 1);
+    for (const item of result.images) {
+      if (item.kind === "video" || item.mime?.startsWith("video/")) {
+        videoCount += 1;
+      } else {
+        imageCount += 1;
+      }
+    }
+  }
+
+  const searched = keyword === ""
     ? contentOnly
-    : contentOnly.filter((item) => new Date(item.createdAt).getTime() < beforeTime);
-  const slice = filtered.slice(0, maximum);
+    : contentOnly.filter((result) => {
+        const text = [
+          result.prompt,
+          result.negativePrompt,
+          result.presetLabel,
+          result.presetId,
+          result.channelLabel,
+          result.modeLabel,
+          result.id,
+        ].join(" ").toLowerCase();
+        return text.includes(keyword);
+      });
+  const mediaOnly = media === "image"
+    ? searched.filter((result) => result.images.some((item) => item.kind !== "video" && !item.mime?.startsWith("video/")))
+    : media === "video"
+      ? searched.filter((result) => result.images.some((item) => item.kind === "video" || item.mime?.startsWith("video/")))
+      : searched;
+  const channelOnly = channel === "all" || channel === ""
+    ? mediaOnly
+    : mediaOnly.filter((result) => result.channel === channel);
+
+  const sorted = channelOnly.slice().sort((left, right) => {
+    if (sort === "oldest") {
+      return new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime();
+    }
+    if (sort === "duration") {
+      return (Number(right.durationMs) || 0) - (Number(left.durationMs) || 0);
+    }
+    if (sort === "resolution") {
+      const difference = (Number(right.width) || 0) * (Number(right.height) || 0)
+        - (Number(left.width) || 0) * (Number(left.height) || 0);
+      return difference !== 0 ? difference : new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
+    }
+    return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
+  });
+  const slice = sorted.slice(start, start + maximum);
+  const mediaTotal = sorted.reduce((sum, result) => sum + result.images.length, 0);
   return {
     items: slice.map(resultView),
-    nextBefore: filtered.length > slice.length ? slice[slice.length - 1].createdAt : null,
+    total: sorted.length,
+    mediaTotal,
+    offset: start,
+    limit: maximum,
+    nextOffset: start + slice.length < sorted.length ? start + slice.length : null,
+    facets: {
+      media: { all: imageCount + videoCount, image: imageCount, video: videoCount },
+      channels: [...channelCounts.entries()]
+        .map(([id, count]) => ({ id, label: channelLabel(id), count }))
+        .sort((left, right) => left.label.localeCompare(right.label)),
+    },
   };
 }
 

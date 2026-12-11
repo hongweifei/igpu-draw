@@ -18,12 +18,20 @@ export const routes = [
     pattern: /^\/api\/results$/,
     handle: (match, request, url) => listResults({
       limit: url.searchParams.get("limit") ?? "60",
-      before: url.searchParams.get("before") ?? null,
+      offset: url.searchParams.get("offset") ?? "0",
+      q: url.searchParams.get("q") ?? "",
       favorite: url.searchParams.get("favorite") === "true",
       scope: url.searchParams.get("scope") === "private" ? "private" : "public",
       content: ["all", "sfw", "nsfw"].includes(url.searchParams.get("content"))
         ? url.searchParams.get("content")
         : "all",
+      media: ["all", "image", "video"].includes(url.searchParams.get("media"))
+        ? url.searchParams.get("media")
+        : "all",
+      channel: url.searchParams.get("channel") ?? "all",
+      sort: ["newest", "oldest", "duration", "resolution"].includes(url.searchParams.get("sort"))
+        ? url.searchParams.get("sort")
+        : "newest",
     }),
   },
   {

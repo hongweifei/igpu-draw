@@ -43,7 +43,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。
 - **AI 帮画**：以多模态对话理解创作意图并流式回复；助手从统一外部模型配置中选择模型，按该模型的输入能力发送文本、图片或视频。需要创作时，助手通过原生工具把英文提示词、负向词、运行方式与参考图填入画布，并决定立即绘图还是只准备提示词。附件被接口拒绝时自动改用纯文本。
 - **创作画布**：创作页直接显示最近结果，支持缩放、拖动、图片切换与详情侧栏；生成进度与实时预览叠加在画布内，集成图生图、局部重绘、复用参数、收藏与下载。当前模型不支持的能力会禁用并说明原因。
-- **结果管理**：持久化结果、详情查看、收藏、NSFW 自动判断、手动标记、全部 / SFW / NSFW 筛选、私密空间；内容库详情与创作画布共用同一套图像舞台。
+- **内容库**：持久化图片与视频结果，支持提示词、模型与通道搜索，按时间、耗时或尺寸排序，按媒体类型与通道筛选；显示总数与分页，并支持批量收藏、移入或移出私密空间与删除。详情查看、NSFW 标记与创作画布共用同一套媒体舞台。
 - **引擎管理**：引擎安装、路径解析、版本识别、最新版本检查、自动更新、状态探测、模型装载与卸载、VigenFlow 权重准备。ComfyUI 的版本显示为本机版本，更新由 ComfyUI Desktop 管理。
 - **资源监控**：统一内存、专用显存、共享显存与处理器占用。
 
@@ -253,7 +253,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 - **External models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities. The configuration lives in `config/external-models.json`. External image and video models join the model picker and share the creation, job, result, and library structure with local models.
 - **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions.
 - **AI drawing assistant**: multimodal chat answers in a stream. The assistant selects a model from the unified external model configuration and sends text, images, or video according to that model's input capabilities. When creation is needed, it fills English prompts, negative prompts, a runnable preset, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Attachments fall back to text-only when the endpoint rejects them.
-- **Result management**: persistent results, detail viewer, zoom and pan, favorites, automatic NSFW detection, manual overrides, all / SFW / NSFW filters, and a private space.
+- **Content library**: persistent image and video results with prompt, model, and channel search; sorting by time, duration, or size; media and channel filters; total counts and pagination; and bulk favorite, private-space, and delete actions. The detail viewer, NSFW flags, and creation canvas share the same media stage.
 - **Engine management**: installation, path resolution, version detection, latest-release checks, updates, status probing, model load and unload, and VigenFlow weight preparation. ComfyUI shows its local version and is updated through ComfyUI Desktop.
 - **Resource monitoring**: unified memory, dedicated GPU memory, shared GPU memory, and CPU usage.
 

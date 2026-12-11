@@ -13,7 +13,9 @@
 }
 
 .workspace[data-view="create"] .stage-head,
-.workspace[data-view="create"] .stage-body {
+.workspace[data-view="create"] .stage-body,
+.workspace[data-view="create"] .library-toolbar,
+.workspace[data-view="create"] .library-bulk {
   display: none;
 }
 
