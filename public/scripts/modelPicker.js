@@ -32,6 +32,10 @@ function matchesPreset(preset, keyword) {
     .some((value) => value.toLowerCase().includes(keyword));
 }
 
+function channelMatchesVariant(variant, channel) {
+  return variant !== "" && (channel === variant || channel.startsWith(variant));
+}
+
 function matchesModel(model, keyword) {
   return [model.label, model.id]
     .filter((value) => typeof value === "string")
@@ -44,8 +48,9 @@ function renderTrigger() {
   el.modelPickerName.textContent = preset === null ? "没有可用模型" : model;
   el.modelPickerName.title = preset === null ? "" : `${model} · ${preset.note}`;
   const variant = preset === null ? "" : variantLabel(preset);
+  const channel = preset === null ? "" : preset.channelLabel;
   el.modelPickerVariant.textContent = variant;
-  el.modelPickerVariant.hidden = variant === "" || variant === model;
+  el.modelPickerVariant.hidden = variant === "" || variant === model || channelMatchesVariant(variant, channel);
   el.channelBadge.textContent = preset === null ? "—" : preset.channelLabel;
   el.channelBadge.title = preset === null ? "" : preset.note;
 }
@@ -98,9 +103,10 @@ function buildRow(preset, model, loaded) {
   row.title = `${preset.label} · ${preset.note}`;
 
   const copy = create("span", "model-picker-copy");
-  copy.append(create("span", "model-picker-item-name", rowTitle(preset, model)));
+  const name = rowTitle(preset, model);
+  copy.append(create("span", "model-picker-item-name", name));
   const details = [
-    preset.channelLabel,
+    channelMatchesVariant(name, preset.channelLabel) ? "" : preset.channelLabel,
     `${preset.steps} 步`,
     `${preset.width}×${preset.height}`,
     preset.custom === true ? "自定义" : "",

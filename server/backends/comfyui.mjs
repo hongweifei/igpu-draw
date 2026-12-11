@@ -458,11 +458,15 @@ async function runWorkflow(template, values, context, clientId) {
     setInput(meta.negative, "text", values.negativePrompt);
   }
   // inputs 逐项声明变量要写进哪个节点的哪个输入。
+  // 一个变量可以同时写入多个节点，例如采样尺寸与空潜变量尺寸。
   for (const [name, target] of Object.entries(meta.inputs ?? {})) {
     if (values[name] === undefined) {
       continue;
     }
-    setInput(target[0], target[1], values[name]);
+    const targets = Array.isArray(target[0]) ? target : [target];
+    for (const [nodeId, key] of targets) {
+      setInput(nodeId, key, values[name]);
+    }
   }
   if (meta.prefix !== undefined) {
     setInput(meta.prefix, "filename_prefix", values.filenamePrefix);

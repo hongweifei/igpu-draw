@@ -28,7 +28,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 
 - **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise 与 VigenFlow 使用同一套请求、作业与结果模型。
 - **模型与运行方式**：顶栏按模型选择；同一模型可以挂 TheNoise、ComfyUI、VigenFlow 等不同运行方式，并分别保存默认参数。
-- **内置模型**：Anima Turbo（TheNoise 512 与 ComfyUI 1024）、FLUX.2 Klein（VigenFlow 与 ComfyUI）。
+- **内置模型**：Anima Turbo（TheNoise 与 ComfyUI，默认 512）、FLUX.2 Klein 4B（VigenFlow 与 ComfyUI，默认 512）。
 - **自定义模型**：接入本机检查点、UNet / CLIP / VAE 组合、stable-diffusion.cpp recipe 或 VigenFlow 模型，并归入同一模型系列。
 - **生成模式**：文生图、图生图、局部重绘；通道是否支持参考图与蒙版由服务端目录明确给出。
 - **实时预览**：支持预览帧的通道会在生成过程中推送首帧与后续进度。
@@ -125,8 +125,8 @@ ComfyUI 使用自己的 `models` 目录；工作台会从 ComfyUI Desktop 的安
 |---|---:|---|
 | stable-diffusion.cpp | 1235 | 本地权重推理，支持参考图、蒙版与 LoRA |
 | TheNoise | 8002 | ROCm / CUDA 指令式编辑；官方 Windows 发行包按 GPU 自动选择 |
-| ComfyUI | 8188 | 节点式工作流，Anima 1024 与 FLUX.2 Klein 使用此通道 |
-| VigenFlow | 11283 | NPU 加速，FLUX.2 Klein 使用此通道 |
+| ComfyUI | 8188 | 节点式工作流，Anima Turbo 与 FLUX.2 Klein 4B 使用此通道 |
+| VigenFlow | 11283 | NPU 加速，FLUX.2 Klein 4B 使用此通道 |
 
 引擎默认安装在 `engines/<id>`。可以设置 `IGPU_DRAW_ENGINES` 改变引擎根目录，或在仓库根目录创建 `engines.json`：
 
@@ -215,7 +215,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 ### Features
 
 - **Multiple backends**: ComfyUI, stable-diffusion.cpp, TheNoise, and VigenFlow share one request, job, and result model.
-- **Built-in presets**: Anima Turbo 512, Anima Turbo 1024, FLUX.2 Klein 4B (VigenFlow), and FLUX.2 Klein 4B (ComfyUI).
+- **Built-in models**: Anima Turbo (TheNoise and ComfyUI, 512 by default), FLUX.2 Klein 4B (VigenFlow and ComfyUI, 512 by default).
 - **Custom models**: register local checkpoints, UNet / CLIP / VAE combinations, stable-diffusion.cpp recipes, or VigenFlow models.
 - **Generation modes**: text-to-image, image-to-image, and inpainting. Reference-image and mask support is declared by the server catalog for each channel.
 - **Live preview**: channels that expose preview frames stream the first frame and later progress during generation.
@@ -295,7 +295,7 @@ ComfyUI uses its own `models` directory. The workbench auto-detects a ComfyUI De
 |---|---:|---|
 | stable-diffusion.cpp | 1235 | Local weights, references, masks, and LoRAs |
 | TheNoise | 8002 | ROCm / CUDA instruction-style editing; the official Windows bundle is selected for the GPU |
-| ComfyUI | 8188 | Node workflows; Anima 1024 and FLUX.2 Klein use this channel |
+| ComfyUI | 8188 | Node workflows; Anima Turbo and FLUX.2 Klein 4B use this channel |
 | VigenFlow | 11283 | NPU acceleration; FLUX.2 Klein 4B uses this channel |
 
 Engines live under `engines/<id>` by default. Set `IGPU_DRAW_ENGINES` to change the root, or create `engines.json` at the repository root:

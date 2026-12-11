@@ -32,9 +32,14 @@ export function groupModels(presets) {
 export function variantLabel(preset) {
   const model = preset.modelLabel ?? preset.family ?? "";
   if (model !== "" && preset.label !== model && preset.label.startsWith(model)) {
-    const rest = preset.label.slice(model.length).trim().replace(/^[（(·:：\-\s]+/, "");
-    if (rest !== "") {
-      return rest;
+    const rest = preset.label.slice(model.length).trim();
+    const wrapped = /^[（(]([^（）()]+)[）)]$/.exec(rest);
+    if (wrapped !== null) {
+      return wrapped[1].trim();
+    }
+    const stripped = rest.replace(/^[·:：\-\s]+/, "").trim();
+    if (stripped !== "") {
+      return stripped;
     }
   }
   return preset.label;
