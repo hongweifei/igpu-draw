@@ -6,7 +6,8 @@
 
 import { statSync } from "node:fs";
 import path from "node:path";
-import { customPresets, saveCustomPreset } from "./custom.mjs";
+import { allPresets } from "../catalog.mjs";
+import { saveCustomPreset } from "./custom.mjs";
 import { rootById, safeModelPath } from "./roots.mjs";
 
 function cleanText(value, maximum = 200) {
@@ -30,7 +31,7 @@ export async function attachModelFile(body = {}) {
   }
 
   const checkpoint = relative.slice("checkpoints/".length);
-  const existing = customPresets().find(
+  const existing = allPresets().find(
     (preset) => preset.channel === "comfyui" && preset.config.checkpoint === checkpoint,
   );
   if (existing !== undefined) {

@@ -1,3 +1,4 @@
+import { installedCheckpointPresets } from "./installed-checkpoints.mjs";
 import { customPresets } from "./models/custom.mjs";
 
 // 模型目录：通道能力、预设与请求校验。
@@ -304,7 +305,16 @@ export const PRESETS = [
 
 // 内置预设与用户自定义模型合并后的完整目录。
 export function allPresets() {
-  return [...PRESETS, ...customPresets()];
+  const custom = customPresets();
+  const attached = new Set(
+    custom
+      .filter((preset) => preset.channel === "comfyui" && preset.config.checkpoint !== undefined)
+      .map((preset) => preset.config.checkpoint),
+  );
+  const installed = installedCheckpointPresets().filter(
+    (preset) => !attached.has(preset.config.checkpoint),
+  );
+  return [...PRESETS, ...custom, ...installed];
 }
 
 // 当前 VigenFlow 模型接收的基础模型；站点下载用它判定能否注册。

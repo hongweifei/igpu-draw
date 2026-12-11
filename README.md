@@ -28,7 +28,8 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 
 - **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise 与 VigenFlow 使用同一套请求、作业与结果模型。
 - **模型与运行方式**：顶栏按模型选择；同一模型可以挂 TheNoise、ComfyUI、VigenFlow 等不同运行方式，并分别保存默认参数。
-- **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo 与 MOSS Image SFT。每类模型按可用后端提供运行方式；常见 ComfyUI 检查点（SDXL、Pony、Illustrious 等）可以从模型文件直接接入。
+- **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo 与 MOSS Image SFT。每类模型按可用后端提供运行方式。
+- **U-Net 检查点**：ComfyUI `checkpoints` 目录中的 SDXL、Pony、Illustrious、NoobAI 等检查点会自动发现并接入，使用通用文生图与图生图工作流。
 - **VigenFlow 权重**：在引擎面板按模型准备权重；模型选择器、模型管理与生成按钮会显示权重是否就绪。
 - **自定义模型**：接入本机检查点、UNet / CLIP / VAE 组合、stable-diffusion.cpp recipe 或 VigenFlow 模型，并归入同一模型系列。
 - **生成模式**：文生图、图生图、局部重绘；通道是否支持参考图与蒙版由服务端目录明确给出。
@@ -216,7 +217,8 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 ### Features
 
 - **Multiple backends**: ComfyUI, stable-diffusion.cpp, TheNoise, and VigenFlow share one request, job, and result model.
-- **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, and MOSS Image SFT. Each model exposes the runtimes available on this machine; common ComfyUI checkpoints (SDXL, Pony, Illustrious, and others) can be attached directly from model files.
+- **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, and MOSS Image SFT. Each model exposes the runtimes available on this machine.
+- **U-Net checkpoints**: SDXL, Pony, Illustrious, NoobAI, and similar checkpoints in the ComfyUI `checkpoints` directory are discovered automatically and use the generic text-to-image and image-to-image workflows.
 - **VigenFlow weights**: prepare per-model weights in the engine panel; the picker, model manager, and generate button reflect weight readiness.
 - **Custom models**: register local checkpoints, UNet / CLIP / VAE combinations, stable-diffusion.cpp recipes, or VigenFlow models.
 - **Generation modes**: text-to-image, image-to-image, and inpainting. Reference-image and mask support is declared by the server catalog for each channel.
