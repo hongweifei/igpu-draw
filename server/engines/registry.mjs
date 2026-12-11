@@ -33,7 +33,7 @@ export const ENGINES = [
     port: 1235,
     health: "/sdcpp/v1/models/status",
     marker: "sd-server.exe",
-    note: "兜底通道，目前没有模型挂在上面",
+    note: "按需启动的本地权重通道，可配合自定义模型使用",
     install: {
       label: "stable-diffusion.cpp 官方 Windows Vulkan 构建",
       url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1206-baf0da0/sd-master-baf0da0-bin-win-vulkan-x64.zip",

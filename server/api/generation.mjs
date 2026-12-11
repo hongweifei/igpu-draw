@@ -9,7 +9,8 @@ export const routes = [
     pattern: /^\/api\/load$/,
     handle: async (match, request) => {
       const body = await readJsonBody(request);
-      return submitLoad(findPreset(body.preset), body.channel ?? "sd-cpp");
+      const preset = findPreset(body.preset);
+      return submitLoad(preset, body.channel ?? preset.channel);
     },
   },
   {

@@ -71,7 +71,7 @@ flowchart LR
 - 至少一个可用的推理后端及其运行时。
 - 不需要 `npm install`，项目没有第三方 Node.js 依赖。
 
-ComfyUI 可以通过 ComfyUI Desktop 独立安装；stable-diffusion.cpp、TheNoise 与 VigenFlow 都可以在界面内安装，也可以在 `engines.json` 中指定已有运行时。
+ComfyUI 可以通过 ComfyUI Desktop 独立安装；stable-diffusion.cpp、TheNoise 与 VigenFlow 都可以在界面内安装，也可以在 `engines.json` 中指定已有运行时。stable-diffusion.cpp 按需启动，不再随工作台启动。
 
 ### 快速开始
 
@@ -125,7 +125,7 @@ ComfyUI 使用自己的 `models` 目录；工作台会从 ComfyUI Desktop 的安
 
 | 引擎 | 默认端口 | 说明 |
 |---|---:|---|
-| stable-diffusion.cpp | 1235 | 本地权重推理，支持参考图、蒙版与 LoRA |
+| stable-diffusion.cpp | 1235 | 按需启动；本地权重推理，支持参考图、蒙版与 LoRA |
 | TheNoise | 8002 | ROCm / CUDA 指令式编辑；官方 Windows 发行包按 GPU 自动选择 |
 | ComfyUI | 8188 | 节点式工作流，Anima Turbo 与 FLUX.2 Klein 4B 使用此通道 |
 | VigenFlow | 11283 | NPU 加速，FLUX.2 Klein 4B 使用此通道 |
@@ -243,7 +243,7 @@ The server listens on `127.0.0.1` only and uses the native Node.js HTTP stack fo
 - At least one usable inference backend and its runtime.
 - No `npm install`: the project has no third-party Node.js dependencies.
 
-ComfyUI can be installed through ComfyUI Desktop. stable-diffusion.cpp, TheNoise, and VigenFlow can be installed from the engine panel, or an existing runtime can be registered in `engines.json`.
+ComfyUI can be installed through ComfyUI Desktop. stable-diffusion.cpp, TheNoise, and VigenFlow can be installed from the engine panel, or an existing runtime can be registered in `engines.json`. stable-diffusion.cpp starts on demand instead of at workbench startup.
 
 ### Quick start
 
@@ -297,7 +297,7 @@ ComfyUI uses its own `models` directory. The workbench auto-detects a ComfyUI De
 
 | Engine | Default port | Notes |
 |---|---:|---|
-| stable-diffusion.cpp | 1235 | Local weights, references, masks, and LoRAs |
+| stable-diffusion.cpp | 1235 | Starts on demand; local weights, references, masks, and LoRAs |
 | TheNoise | 8002 | ROCm / CUDA instruction-style editing; the official Windows bundle is selected for the GPU |
 | ComfyUI | 8188 | Node workflows; Anima Turbo and FLUX.2 Klein 4B use this channel |
 | VigenFlow | 11283 | NPU acceleration; FLUX.2 Klein 4B uses this channel |

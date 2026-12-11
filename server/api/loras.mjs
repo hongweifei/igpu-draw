@@ -8,7 +8,7 @@ export const routes = [
     method: "GET",
     pattern: /^\/api\/loras$/,
     handle: (match, request, url) => channelLoras(
-      url.searchParams.get("channel") ?? "sd-cpp",
+      url.searchParams.get("channel") ?? "comfyui",
       url.searchParams.get("model") ?? "",
     ),
   },
