@@ -11,6 +11,13 @@
   backdrop-filter: blur(3px);
 }
 
+/* 实时预览逐帧更新时，浮层与作业卡的背景模糊会反复重采样，关闭模糊避免闪烁。 */
+body.preview-active .overlay,
+body.preview-active .scrim,
+body.preview-active .creation-viewport > .job-card {
+  backdrop-filter: none;
+}
+
 .modal {
   display: flex;
   flex-direction: column;

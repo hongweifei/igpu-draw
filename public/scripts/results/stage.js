@@ -73,6 +73,7 @@ export function createResultStage(options = {}) {
   let showIndex = options.showIndex === true;
   let previewing = false;
   let previewNeedsFit = false;
+  let previewTicket = 0;
 
   function clamp(value, minimum, maximum) {
     return Math.min(maximum, Math.max(minimum, value));
@@ -370,6 +371,7 @@ export function createResultStage(options = {}) {
   function beginPreview() {
     previewing = true;
     previewNeedsFit = true;
+    previewTicket += 1;
     previewWait.hidden = false;
     cover.hidden = true;
     image.classList.remove("viewer-image-blurred");
@@ -380,12 +382,27 @@ export function createResultStage(options = {}) {
     if (!previewing) {
       beginPreview();
     }
-    previewWait.hidden = true;
-    cover.hidden = true;
-    image.classList.remove("viewer-image-blurred");
-    delete image.dataset.url;
-    image.src = source;
-    image.alt = "实时预览";
+    // 先解码新帧再替换当前图，避免旧图消失一帧。
+    const ticket = ++previewTicket;
+    const loader = new Image();
+    loader.decoding = "async";
+    loader.src = source;
+    const commit = () => {
+      if (!previewing || ticket !== previewTicket) {
+        return;
+      }
+      previewWait.hidden = true;
+      cover.hidden = true;
+      image.classList.remove("viewer-image-blurred");
+      delete image.dataset.url;
+      image.src = source;
+      image.alt = "实时预览";
+    };
+    if (loader.complete && loader.naturalWidth > 0) {
+      commit();
+      return;
+    }
+    loader.addEventListener("load", commit, { once: true });
   }
 
   function endPreview() {
@@ -394,6 +411,7 @@ export function createResultStage(options = {}) {
     }
     previewing = false;
     previewNeedsFit = false;
+    previewTicket += 1;
     previewWait.hidden = true;
     if (current === null) {
       image.removeAttribute("src");

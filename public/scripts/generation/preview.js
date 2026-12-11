@@ -19,6 +19,7 @@ export function beginPreview(channel) {
     return;
   }
   active = true;
+  document.body.classList.add("preview-active");
   document.dispatchEvent(new CustomEvent("preview-begin", { detail: { channel } }));
 }
 
@@ -40,6 +41,7 @@ export function hidePreview() {
     return;
   }
   active = false;
+  document.body.classList.remove("preview-active");
   document.dispatchEvent(new CustomEvent("preview-end"));
 }
 
