@@ -21,13 +21,16 @@ import {
 import { modelState } from "./state.js";
 
 async function ensureCustomData() {
-  const [payload, models] = await Promise.all([
+  const [payload, workflowPayload, models] = await Promise.all([
     getJson("/api/model-presets"),
+    getJson("/api/workflows"),
     getJson("/api/models"),
   ]);
   modelState.customView = {
     items: Array.isArray(payload.items) ? payload.items : [],
-    workflows: Array.isArray(payload.workflows) ? payload.workflows : [],
+    workflows: Array.isArray(workflowPayload.items)
+      ? workflowPayload.items.map((item) => item.name)
+      : [],
   };
   modelState.baseView = models;
 }

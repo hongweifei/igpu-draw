@@ -4,18 +4,17 @@
 // 版本文件读取。ComfyUI 由 ComfyUI Desktop 管理，只展示本地版本。
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, locateEngine } from "./registry.mjs";
+import { ENGINES, ENGINE_MANIFEST, locateEngine } from "./registry.mjs";
 import { resolveInstall } from "./installer.mjs";
 import { latestThennoiseRelease } from "./thenoise-release.mjs";
 
-const MANIFEST = ".igpu-draw-engine.json";
 const commandCache = new Map();
 
 function readManifest(directory) {
   try {
-    const parsed = JSON.parse(readFileSync(path.join(directory, MANIFEST), "utf8"));
+    const parsed = JSON.parse(readFileSync(path.join(directory, ENGINE_MANIFEST), "utf8"));
     return parsed !== null && typeof parsed === "object" ? parsed : null;
   } catch {
     return null;

@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { USER_WORKFLOW_DIR, WORKFLOW_DIR } from "./paths.mjs";
+import { USER_WORKFLOW_DIR, WORKFLOW_DIR } from "../paths.mjs";
 
 function workflowName(value, label = "工作流") {
   const text = typeof value === "string" ? value.trim() : "";
@@ -98,10 +98,6 @@ function workflowFiles() {
 
 export function listWorkflows() {
   return workflowFiles().map((item) => inspectFile(item.name, item.source, item.file));
-}
-
-export function listWorkflowNames() {
-  return workflowFiles().map((item) => item.name);
 }
 
 export function workflowDetail(name) {

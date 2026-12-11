@@ -8,10 +8,7 @@
 // 每个 part 的 SHA-256 与大小由下载管理器分别校验。
 
 import { spawnSync } from "node:child_process";
-
-const RELEASE_API = "https://api.github.com/repos/lemonade-sdk/thenoise/releases/latest";
-const RELEASE_CACHE_MS = 10 * 60 * 1000;
-const REQUEST_TIMEOUT_MS = 20000;
+import { latestGithubRelease } from "./releases.mjs";
 
 // PCI 设备标识到 gfx 架构。覆盖 TheNoise 当前发布 Windows ROCm 包的显卡。
 const PCI_TARGETS = new Map([
@@ -81,9 +78,6 @@ const NAME_TARGETS = [
   [/\b610m\b/i, "gfx1036"],
 ];
 
-let releaseCache = null;
-let releaseCacheAt = 0;
-
 function normalizeTarget(value) {
   const text = String(value ?? "").trim().toLowerCase();
   if (text === "cuda" || text === "nvidia") {
@@ -145,56 +139,6 @@ export function detectTarget() {
   return null;
 }
 
-function fetchReleaseViaPowerShell() {
-  const script = [
-    "$ProgressPreference = 'SilentlyContinue'",
-    `$release = Invoke-RestMethod -Uri '${RELEASE_API}' -Headers @{'User-Agent'='igpu-draw/1.0'} -TimeoutSec 20`,
-    "$release | ConvertTo-Json -Depth 12 -Compress",
-  ].join("; ");
-  const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
-    encoding: "utf8",
-    windowsHide: true,
-    maxBuffer: 20 * 1024 * 1024,
-  });
-  if (result.status !== 0 || result.stdout.trim() === "") {
-    throw new Error(`读取 TheNoise 发行版失败：${result.stderr.trim() || "PowerShell 没有返回内容"}`);
-  }
-  try {
-    return JSON.parse(result.stdout);
-  } catch (error) {
-    throw new Error(`读取 TheNoise 发行版失败：${error.message}`);
-  }
-}
-
-async function fetchRelease() {
-  if (releaseCache !== null && Date.now() - releaseCacheAt < RELEASE_CACHE_MS) {
-    return releaseCache;
-  }
-  let release;
-  try {
-    const response = await fetch(RELEASE_API, {
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "igpu-draw/1.0",
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      throw new Error(`GitHub 返回 ${response.status}`);
-    }
-    release = await response.json();
-  } catch (error) {
-    // 部分 Windows 环境的 Node 证书链不包含 GitHub 根证书；PowerShell 使用系统证书库。
-    release = fetchReleaseViaPowerShell();
-  }
-  if (!Array.isArray(release.assets)) {
-    throw new Error("TheNoise 发行版没有资产列表");
-  }
-  releaseCache = release;
-  releaseCacheAt = Date.now();
-  return release;
-}
-
 function digestOf(asset) {
   const value = typeof asset.digest === "string" ? asset.digest : "";
   return value.startsWith("sha256:") ? value.slice("sha256:".length).toLowerCase() : null;
@@ -243,7 +187,7 @@ function splitParts(assets) {
 }
 
 export async function latestThennoiseRelease() {
-  const release = await fetchRelease();
+  const release = await latestGithubRelease("lemonade-sdk/thenoise");
   return {
     version: String(release.tag_name ?? release.name ?? ""),
     label: String(release.name ?? release.tag_name ?? "TheNoise"),
@@ -255,7 +199,7 @@ export async function resolveThennoiseInstall() {
   if (target === null) {
     throw new Error("无法识别当前显卡架构；设置 THENOISE_TARGET 为 gfx1152、gfx1151 或 cuda 后重试");
   }
-  const release = await fetchRelease();
+  const release = await latestGithubRelease("lemonade-sdk/thenoise");
   const assets = assetGroup(release.assets, target);
   if (assets.length === 0) {
     throw new Error(`TheNoise ${release.name} 没有适用于 ${target} 的 Windows 发行包`);

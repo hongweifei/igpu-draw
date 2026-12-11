@@ -12,6 +12,7 @@ import { resolveSdCppInstall, resolveVigenflowInstall } from "./releases.mjs";
 import { resolveThennoiseInstall } from "./thenoise-release.mjs";
 
 const LOCAL_APP_DATA = process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local");
+export const ENGINE_MANIFEST = ".igpu-draw-engine.json";
 
 // 引擎清单：标识、名称、端口、健康检查路径、安装目录里必须存在的文件。
 export const ENGINES = [

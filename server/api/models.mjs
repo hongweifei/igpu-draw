@@ -1,7 +1,7 @@
 import { readJsonBody } from "../http.mjs";
 import { runtimeStatus } from "../backends/status.mjs";
 import { modelDetail, modelSiteDownloads, searchModels, startModelDownload } from "../models-site.mjs";
-import { customModelWorkflows, customPresets, deleteCustomPreset, saveCustomPreset } from "../models/custom.mjs";
+import { customPresets, deleteCustomPreset, saveCustomPreset } from "../models/custom.mjs";
 import { attachModelFile } from "../models/attach.mjs";
 import { deleteModel, modelView } from "../models/inventory.mjs";
 import { importModelFromPath, installCustomModel, installKnownModel, installRepositoryModel } from "../models/install.mjs";
@@ -20,7 +20,7 @@ export const routes = [
   {
     method: "GET",
     pattern: /^\/api\/model-presets$/,
-    handle: () => ({ items: customPresets(), workflows: customModelWorkflows() }),
+    handle: () => ({ items: customPresets() }),
   },
   {
     method: "POST",

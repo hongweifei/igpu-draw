@@ -12,7 +12,7 @@ import { pipeline } from "node:stream/promises";
 import { restoreVigenflowLoras } from "../backends/vigenflow-loras.mjs";
 import { downloadFile, enqueue, taskBySubject } from "../downloads/index.mjs";
 import { killTree } from "./processes.mjs";
-import { engineHome, enginesDir, findEngine } from "./registry.mjs";
+import { ENGINE_MANIFEST, engineHome, enginesDir, findEngine } from "./registry.mjs";
 
 const DOWNLOAD_DIR = path.join(enginesDir(), ".downloads");
 
@@ -221,7 +221,7 @@ export async function installEngine(id) {
       await mkdir(path.dirname(target), { recursive: true });
       await rename(root, target);
       await writeFile(
-        path.join(target, ".igpu-draw-engine.json"),
+        path.join(target, ENGINE_MANIFEST),
         `${JSON.stringify({
           id,
           version: install.version ?? null,

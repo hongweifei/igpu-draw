@@ -8,7 +8,7 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { CUSTOM_MODELS_FILE, CONFIG_DIR } from "../paths.mjs";
-import { listWorkflowNames, workflowExists } from "../workflows.mjs";
+import { workflowExists } from "../workflows/index.mjs";
 
 const CHANNELS = new Set(["comfyui", "thenoise", "sd-cpp", "npu"]);
 const CHAT_STYLES = new Set(["tags", "natural"]);
@@ -262,8 +262,4 @@ export async function deleteCustomPreset(id) {
   }
   await writeAll(next);
   return { id: value, deleted: true };
-}
-
-export function customModelWorkflows() {
-  return listWorkflowNames();
 }
