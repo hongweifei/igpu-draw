@@ -1,8 +1,9 @@
-// 顶栏模型选择器：搜索、切换、装载与卸载可运行模型。
+// 顶栏模型选择器：按模型分组展示运行方式，并支持搜索、切换、装载与卸载。
 
 import { el, setStatus } from "./dom.js";
 import { loadModelById } from "./generator.js";
 import { openModelManager } from "./models/manager.js";
+import { groupModels, variantLabel } from "./models/shared.js";
 import { unloadAll } from "./status.js";
 import { currentPreset, state } from "./store.js";
 import { create } from "./ui.js";
@@ -15,19 +16,36 @@ function loadedPresetIds() {
   );
 }
 
-function matches(preset, keyword) {
+function matchesPreset(preset, keyword) {
   if (keyword === "") {
     return true;
   }
-  return [preset.label, preset.note, preset.channelLabel, preset.family, preset.recipe]
+  return [
+    preset.label,
+    preset.modelLabel,
+    preset.note,
+    preset.channelLabel,
+    preset.family,
+    preset.recipe,
+  ]
+    .filter((value) => typeof value === "string")
+    .some((value) => value.toLowerCase().includes(keyword));
+}
+
+function matchesModel(model, keyword) {
+  return [model.label, model.id]
     .filter((value) => typeof value === "string")
     .some((value) => value.toLowerCase().includes(keyword));
 }
 
 function renderTrigger() {
   const preset = currentPreset();
-  el.modelPickerName.textContent = preset === null ? "没有可用模型" : preset.label;
-  el.modelPickerName.title = preset === null ? "" : `${preset.label} · ${preset.note}`;
+  const model = preset === null ? "" : preset.modelLabel ?? preset.family ?? preset.label;
+  el.modelPickerName.textContent = preset === null ? "没有可用模型" : model;
+  el.modelPickerName.title = preset === null ? "" : `${model} · ${preset.note}`;
+  const variant = preset === null ? "" : variantLabel(preset);
+  el.modelPickerVariant.textContent = variant;
+  el.modelPickerVariant.hidden = variant === "" || variant === model;
   el.channelBadge.textContent = preset === null ? "—" : preset.channelLabel;
   el.channelBadge.title = preset === null ? "" : preset.note;
 }
@@ -65,17 +83,22 @@ async function unloadPreset(preset, button) {
   }
 }
 
-function buildRow(preset, loaded) {
+function rowTitle(preset, model) {
+  const variant = variantLabel(preset);
+  return variant === model ? "默认运行方式" : variant;
+}
+
+function buildRow(preset, model, loaded) {
   const selected = preset.id === state.presetId;
   const row = create("div", "model-picker-row");
   row.tabIndex = 0;
   row.setAttribute("role", "option");
   row.setAttribute("aria-selected", String(selected));
   row.classList.toggle("selected", selected);
-  row.title = preset.note;
+  row.title = `${preset.label} · ${preset.note}`;
 
   const copy = create("span", "model-picker-copy");
-  copy.append(create("span", "model-picker-item-name", preset.label));
+  copy.append(create("span", "model-picker-item-name", rowTitle(preset, model)));
   const details = [
     preset.channelLabel,
     `${preset.steps} 步`,
@@ -121,19 +144,43 @@ function buildRow(preset, loaded) {
   return row;
 }
 
+function buildModel(model, keyword, loaded) {
+  const variants = matchesModel(model, keyword)
+    ? model.variants
+    : model.variants.filter((preset) => matchesPreset(preset, keyword));
+  if (variants.length === 0) {
+    return null;
+  }
+  const section = create("section", "model-picker-group");
+  section.setAttribute("role", "group");
+  section.setAttribute("aria-label", model.label);
+  const head = create("div", "model-picker-group-head");
+  head.append(create("strong", "", model.label));
+  head.append(create("span", "model-picker-group-count", `${variants.length} 种运行方式`));
+  section.append(head);
+  for (const preset of variants) {
+    section.append(buildRow(preset, model.label, loaded.has(preset.id)));
+  }
+  return section;
+}
+
 function renderList() {
   const keyword = el.modelPickerSearch.value.trim().toLowerCase();
-  const visible = state.catalog.presets.filter((preset) => matches(preset, keyword));
+  const groups = groupModels(state.catalog.presets);
   const loaded = loadedPresetIds();
   el.modelPickerList.innerHTML = "";
-  if (visible.length === 0) {
+  let count = 0;
+  for (const model of groups) {
+    const section = buildModel(model, keyword, loaded);
+    if (section !== null) {
+      el.modelPickerList.append(section);
+      count += 1;
+    }
+  }
+  if (count === 0) {
     el.modelPickerList.append(
       create("p", "model-picker-empty", state.catalog.presets.length === 0 ? "模型目录尚未读取。" : "没有匹配的模型。"),
     );
-    return;
-  }
-  for (const preset of visible) {
-    el.modelPickerList.append(buildRow(preset, loaded.has(preset.id)));
   }
 }
 

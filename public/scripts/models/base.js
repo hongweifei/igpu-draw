@@ -1,4 +1,4 @@
-// 模型页签：可运行预设、模型文件与装载状态。
+// 模型页签：模型、运行方式、模型文件与装载状态。
 
 import { getJson, postJson } from "../api.js";
 import { el, setStatus } from "../dom.js";
@@ -19,7 +19,17 @@ import {
 } from "./install.js";
 import { deleteCustomPreset, openCustomEditor } from "./custom.js";
 import { openModelSettings } from "./settings.js";
-import { badge, formatBytes, hideModelManager, roots, sectionTitle, statusText, summary } from "./shared.js";
+import {
+  badge,
+  formatBytes,
+  groupModels,
+  hideModelManager,
+  roots,
+  sectionTitle,
+  statusText,
+  summary,
+  variantLabel,
+} from "./shared.js";
 import { modelState } from "./state.js";
 
 document.addEventListener("model-base-stale", () => {
@@ -101,10 +111,14 @@ function buildPresetActions(preset) {
   return row;
 }
 
-function buildPreset(preset, sources) {
+function buildPreset(preset, sources, modelLabel) {
   const card = create("article", "resource-preset");
   const head = create("div", "resource-preset-head");
-  head.append(create("strong", "", preset.label));
+  const variant = variantLabel(preset);
+  const title = variant === modelLabel ? "默认运行方式" : variant;
+  const name = create("strong", "", title);
+  name.title = preset.label;
+  head.append(name);
   head.append(badge(preset.channelLabel, "channel"));
   if (preset.custom === true) {
     head.append(badge("自定义", "custom"));
@@ -259,15 +273,16 @@ export function renderBase() {
   const totalBytes = allRoots.reduce((sum, root) => sum + root.totalBytes, 0);
   const loadedCount = Object.values(modelState.baseView.loaded ?? {}).filter((entry) => entry.presetId !== null).length;
   const presetCount = modelState.baseView.presets.length;
+  const models = groupModels(modelState.baseView.presets);
   const customCount = modelState.baseView.presets.filter((preset) => preset.custom === true).length;
   const rootLabels = allRoots.map((root) => root.label).join(" · ");
   el.modelBody.append(
     summary(
-      `${presetCount} 个可运行模型 · ${count} 个模型文件 · ${formatBytes(totalBytes)}`,
+      `${models.length} 个模型 · ${presetCount} 种运行方式 · ${count} 个模型文件 · ${formatBytes(totalBytes)}`,
       [
-        customCount > 0 ? `其中 ${customCount} 个自定义` : "",
+        customCount > 0 ? `其中 ${customCount} 个自定义运行方式` : "",
         rootLabels,
-        loadedCount > 0 ? `已装载 ${loadedCount} 个` : "未装载模型",
+        loadedCount > 0 ? `已装载 ${loadedCount} 种` : "未装载模型",
       ].filter((value) => value !== "").join(" · "),
     ),
   );
@@ -276,7 +291,7 @@ export function renderBase() {
   toolbar.append(makeButton("新建模型", "ghost small", () => {
     void openCustomEditor();
   }));
-  toolbar.append(makeButton("模型参数", "ghost small", () => {
+  toolbar.append(makeButton("运行参数", "ghost small", () => {
     openModelSettings();
   }));
   const add = makeButton("添加模型", "ghost small", () => focusInstall("import"));
@@ -288,12 +303,22 @@ export function renderBase() {
   el.modelBody.append(buildRepositoryInstall(allRoots));
   el.modelBody.append(buildCustomInstall(allRoots));
 
-  el.modelBody.append(sectionTitle("可运行模型", "内置与自定义预设；权重缺失时不能装载"));
-  const presets = create("div", "resource-presets");
-  for (const preset of modelState.baseView.presets) {
-    presets.append(buildPreset(preset, sources));
+  el.modelBody.append(sectionTitle("模型", "每个模型可以挂多种运行方式；权重缺失时不能装载"));
+  const modelList = create("div", "resource-models");
+  for (const model of models) {
+    const box = create("section", "resource-model");
+    const modelHead = create("div", "resource-model-head");
+    modelHead.append(create("strong", "", model.label));
+    modelHead.append(create("span", "resource-meta", `${model.variants.length} 种运行方式`));
+    box.append(modelHead);
+    const grid = create("div", "resource-presets");
+    for (const preset of model.variants) {
+      grid.append(buildPreset(preset, sources, model.label));
+    }
+    box.append(grid);
+    modelList.append(box);
   }
-  el.modelBody.append(presets);
+  el.modelBody.append(modelList);
 
   el.modelBody.append(sectionTitle("模型文件", "工作台与 ComfyUI 分别管理"));
   for (const root of allRoots) {

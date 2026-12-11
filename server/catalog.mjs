@@ -59,12 +59,31 @@ export function promptStyleLabel(style) {
   return PROMPT_STYLE_LABELS[style] ?? PROMPT_STYLE_LABELS.natural;
 }
 
+// 模型是用户选择的单位，预设是模型下的一种运行方式。
+export function presetModelId(preset) {
+  if (typeof preset.modelId === "string" && preset.modelId !== "") {
+    return preset.modelId;
+  }
+  if (typeof preset.family === "string" && preset.family !== "") {
+    return `family:${preset.family}`;
+  }
+  return `preset:${preset.id}`;
+}
+
+export function presetModelLabel(preset) {
+  if (typeof preset.family === "string" && preset.family !== "") {
+    return preset.family;
+  }
+  return preset.label;
+}
+
 export const PRESETS = [
   {
     id: "anima-turbo-512",
     label: "Anima Turbo 512",
     note: "小图最快，512 约 23 秒",
     recipe: "anima",
+    modelId: "anima-turbo",
     family: "Anima Turbo",
     promptStyle: "tags",
     steps: 8,
@@ -87,6 +106,7 @@ export const PRESETS = [
     label: "Anima Turbo 1024",
     note: "大图与控制图，1024 约 103 秒",
     recipe: "anima",
+    modelId: "anima-turbo",
     family: "Anima Turbo",
     promptStyle: "tags",
     steps: 8,
@@ -109,6 +129,7 @@ export const PRESETS = [
     label: "FLUX.2 Klein 4B",
     note: "写实照片与文字排版，四步蒸馏",
     recipe: "flux2-klein-4b",
+    modelId: "flux2-klein",
     family: "FLUX.2 Klein",
     promptStyle: "natural",
     steps: 4,
@@ -130,6 +151,7 @@ export const PRESETS = [
     label: "FLUX.2 Klein 4B（ComfyUI）",
     note: "节点化工作流，参考潜变量编辑",
     recipe: "flux2-klein-4b",
+    modelId: "flux2-klein",
     family: "FLUX.2 Klein",
     promptStyle: "natural",
     steps: 4,
@@ -229,6 +251,8 @@ export function catalogView(backend) {
       note: preset.note,
       recipe: preset.recipe,
       family: preset.family,
+      modelId: presetModelId(preset),
+      modelLabel: presetModelLabel(preset),
       promptStyle: preset.promptStyle,
       promptStyleLabel: promptStyleLabel(preset.promptStyle),
       steps: preset.steps,

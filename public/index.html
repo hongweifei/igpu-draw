@@ -32,13 +32,16 @@
     <div class="model-picker" id="modelPicker">
       <button class="model-picker-trigger" id="modelPickerToggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPickerPanel">
         <span class="field-label">模型</span>
-        <span class="model-picker-name" id="modelPickerName">读取中…</span>
+        <span class="model-picker-heading">
+          <span class="model-picker-name" id="modelPickerName">读取中…</span>
+          <span class="model-picker-variant" id="modelPickerVariant" hidden></span>
+        </span>
         <span class="channel-badge" id="channelBadge">—</span>
         <span class="model-picker-caret" aria-hidden="true">⌄</span>
       </button>
       <div class="model-picker-panel" id="modelPickerPanel" hidden>
         <div class="model-picker-search">
-          <input class="search" id="modelPickerSearch" type="search" placeholder="搜索模型、通道或系列" aria-label="搜索模型">
+          <input class="search" id="modelPickerSearch" type="search" placeholder="搜索模型、运行方式或通道" aria-label="搜索模型">
         </div>
         <div class="model-picker-list" id="modelPickerList" role="listbox" aria-label="可用模型"></div>
         <div class="model-picker-foot">
@@ -482,7 +485,7 @@
     <header class="modal-head">
       <div>
         <h3 id="modelTitle">模型与 LoRA 管理</h3>
-        <p class="hint">管理可运行模型、安装权重、编辑模型参数与清理本地文件。</p>
+        <p class="hint">管理模型与运行方式、安装权重、编辑运行参数与清理本地文件。</p>
       </div>
       <div class="modal-actions">
         <button class="icon-button" id="modelRefresh" type="button" title="刷新清单" aria-label="刷新清单">↻</button>

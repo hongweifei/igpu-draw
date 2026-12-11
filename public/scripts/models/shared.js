@@ -12,6 +12,34 @@ export function roots() {
   return modelState.baseView?.roots ?? [];
 }
 
+// 模型是选择单位，预设是模型下的一种运行方式。
+export function groupModels(presets) {
+  const groups = new Map();
+  for (const preset of presets) {
+    const id = preset.modelId ?? preset.family ?? preset.id;
+    const label = preset.modelLabel ?? preset.family ?? preset.label;
+    let group = groups.get(id);
+    if (group === undefined) {
+      group = { id, label, variants: [] };
+      groups.set(id, group);
+    }
+    group.variants.push(preset);
+  }
+  return [...groups.values()];
+}
+
+// 预设名去掉模型系列前缀，得到简短运行方式名。
+export function variantLabel(preset) {
+  const model = preset.modelLabel ?? preset.family ?? "";
+  if (model !== "" && preset.label !== model && preset.label.startsWith(model)) {
+    const rest = preset.label.slice(model.length).trim().replace(/^[（(·:：\-\s]+/, "");
+    if (rest !== "") {
+      return rest;
+    }
+  }
+  return preset.label;
+}
+
 
 export function openModelEditor(title, hint, content) {
   el.modelEditorTitle.textContent = title;

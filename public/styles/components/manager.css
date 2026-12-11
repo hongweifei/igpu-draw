@@ -82,6 +82,33 @@
   font-weight: 700;
 }
 
+.resource-models {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.resource-model {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.resource-model-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 0 2px;
+}
+
+.resource-model-head strong {
+  font-size: var(--text-md);
+}
+
 .resource-presets {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -8,6 +8,7 @@ export const el = {
   modelPickerToggle: document.getElementById("modelPickerToggle"),
   modelPickerPanel: document.getElementById("modelPickerPanel"),
   modelPickerName: document.getElementById("modelPickerName"),
+  modelPickerVariant: document.getElementById("modelPickerVariant"),
   modelPickerSearch: document.getElementById("modelPickerSearch"),
   modelPickerList: document.getElementById("modelPickerList"),
   modelPickerManage: document.getElementById("modelPickerManage"),

@@ -27,13 +27,14 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 ### 功能
 
 - **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise 与 VigenFlow 使用同一套请求、作业与结果模型。
-- **内置预设**：Anima Turbo 512、Anima Turbo 1024、FLUX.2 Klein 4B（VigenFlow）与 FLUX.2 Klein 4B（ComfyUI）。
-- **自定义模型**：接入本机检查点、UNet / CLIP / VAE 组合、stable-diffusion.cpp recipe 或 VigenFlow 模型。
+- **模型与运行方式**：顶栏按模型选择；同一模型可以挂 TheNoise、ComfyUI、VigenFlow 等不同运行方式，并分别保存默认参数。
+- **内置模型**：Anima Turbo（TheNoise 512 与 ComfyUI 1024）、FLUX.2 Klein（VigenFlow 与 ComfyUI）。
+- **自定义模型**：接入本机检查点、UNet / CLIP / VAE 组合、stable-diffusion.cpp recipe 或 VigenFlow 模型，并归入同一模型系列。
 - **生成模式**：文生图、图生图、局部重绘；通道是否支持参考图与蒙版由服务端目录明确给出。
 - **实时预览**：支持预览帧的通道会在生成过程中推送首帧与后续进度。
 - **LoRA 管理**：本地 LoRA 清单、触发词、详情、按通道筛选、VigenFlow 清单注册。
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器。
-- **模型管理**：一个模型页统一管理可运行预设、自定义模型、权重文件、本地导入与仓库安装。
+- **模型管理**：按模型分组管理运行方式、自定义模型、权重文件、本地导入与仓库安装。
 - **下载管理器**：网络与进程任务统一排队，支持暂停、继续、取消、重试、清理与打开所在目录。
 - **提示词助手**：调用 OpenAI 兼容接口，把中文描述、参考图与当前模型信息转换为英文提示词。
 - **结果管理**：持久化结果、详情查看、缩放拖动、收藏、NSFW 自动判断、手动标记、全部 / SFW / NSFW 筛选、私密空间。
@@ -57,6 +58,8 @@ flowchart LR
 ```
 
 服务端只监听 `127.0.0.1`，通过原生 Node.js HTTP 服务提供 API 与静态文件。每个推理后端在自己的模块里维护进程、协议与模型状态；生成请求由 `server/generation.mjs` 校验后交给 `server/jobs.mjs`，作业状态由界面轮询。
+
+模型是用户选择的单位，运行方式是模型下的一种配置。模型由 `modelId` 与模型系列标识，运行方式保留推理通道、工作流、权重依赖与默认参数。界面按模型分组展示运行方式；生成、装载与卸载始终作用于具体的运行方式。
 
 ### 运行环境
 
@@ -121,8 +124,8 @@ ComfyUI 使用自己的 `models` 目录；工作台会从 ComfyUI Desktop 的安
 |---|---:|---|
 | stable-diffusion.cpp | 1235 | 本地权重推理，支持参考图、蒙版与 LoRA |
 | TheNoise | 8002 | ROCm / CUDA 指令式编辑；官方 Windows 发行包按 GPU 自动选择 |
-| ComfyUI | 8188 | 节点式工作流，Anima 1024 与 FLUX.2 Klein 预设使用此通道 |
-| VigenFlow | 11283 | NPU 加速，FLUX.2 Klein 4B 预设使用此通道 |
+| ComfyUI | 8188 | 节点式工作流，Anima 1024 与 FLUX.2 Klein 使用此通道 |
+| VigenFlow | 11283 | NPU 加速，FLUX.2 Klein 使用此通道 |
 
 引擎默认安装在 `engines/<id>`。可以设置 `IGPU_DRAW_ENGINES` 改变引擎根目录，或在仓库根目录创建 `engines.json`：
 
@@ -180,7 +183,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
-| GET | `/api/catalog` | 模型预设与通道能力 |
+| GET | `/api/catalog` | 模型、运行方式与通道能力 |
 | GET | `/api/status` | 后端运行状态与已装载模型 |
 | GET | `/api/models` | 模型清单、目录与依赖状态 |
 | POST | `/api/generate` | 创建生成作业 |

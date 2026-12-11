@@ -7,7 +7,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { allPresets, channelLabel } from "../catalog.mjs";
+import { allPresets, channelLabel, presetModelId, presetModelLabel } from "../catalog.mjs";
 import { readModelMetadata } from "../safetensors.mjs";
 import { MODEL_EXTENSIONS, findModelInRoot, modelRoots, rootById, rootForPreset, safeModelPath } from "./roots.mjs";
 import { MODEL_SOURCES, findCachedSource, sourceForPath, sourceUrl } from "./sources.mjs";
@@ -230,6 +230,8 @@ function presetView(preset, roots) {
   return {
     id: preset.id,
     label: preset.label,
+    modelId: presetModelId(preset),
+    modelLabel: presetModelLabel(preset),
     channel: preset.channel,
     channelLabel: channelLabel(preset.channel),
     root: rootId,

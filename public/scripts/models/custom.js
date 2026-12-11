@@ -1,4 +1,4 @@
-// 自定义模型编辑器：把检查点、组件、recipe 或 VigenFlow 模型接入为预设。
+// 自定义模型编辑器：把检查点、组件、recipe 或 VigenFlow 模型接入为运行方式。
 
 import { getJson, postJson } from "../api.js";
 import { applyPresetDefaults, loadCatalog, syncChannel } from "../catalog.js";
@@ -58,7 +58,7 @@ function buildCustomForm() {
       ["tags", "标签式"],
       ["natural", "自然语言"],
     ]),
-    textField("模型系列", "family", editing?.family ?? "", "用于分组与 LoRA 兼容提示"),
+    textField("模型系列", "family", editing?.family ?? "", "同一模型的多种运行方式填写相同系列"),
     textField("说明", "note", editing?.note ?? "", "可选"),
     numericField("步数", "steps", editing?.steps ?? 20, { min: 1, max: 100, step: 1 }),
     numericField("CFG", "cfgScale", editing?.cfgScale ?? 4, { min: 0, max: 20, step: 0.1 }),
@@ -217,7 +217,7 @@ async function quickAddCheckpoint(checkpoint, label) {
     const saved = await postJson("/api/model-presets/save", {
       label,
       channel: "comfyui",
-      family: "ComfyUI 检查点",
+      family: label,
       note: "从已安装检查点快速接入，可在自定义模型中继续调整参数。",
       promptStyle: "tags",
       steps: 20,
@@ -290,7 +290,7 @@ export async function openCustomEditor(presetId = null) {
   content.append(buildCustomForm());
   openModelEditor(
     editing === null ? "新建模型" : "编辑模型",
-    editing === null ? "把已安装的权重接入为一个可运行预设。" : editing.label,
+    editing === null ? "把已安装的权重接入为模型的一种运行方式。" : editing.label,
     content,
   );
 }

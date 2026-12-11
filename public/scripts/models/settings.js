@@ -1,4 +1,4 @@
-// 模型参数编辑器：保存单个模型的默认生成参数。
+// 运行参数编辑器：保存单个运行方式的默认生成参数。
 
 import { applyPresetDefaults, syncUi } from "../catalog.js";
 import { el, setStatus } from "../dom.js";
@@ -8,7 +8,7 @@ import { writeSettings } from "../settings.js";
 import { state } from "../store.js";
 import { showToast } from "../toast.js";
 import { create, makeButton } from "../ui.js";
-import { badge, numericField, openModelEditor, selectorField } from "./shared.js";
+import { badge, numericField, openModelEditor, selectorField, variantLabel } from "./shared.js";
 
 function stepsField(preset, profile) {
   const value = profile?.steps ?? preset.steps;
@@ -126,7 +126,7 @@ function buildModelSettingsCard(preset, refresh) {
       writeSettings();
     }
     refresh();
-    setStatus("模型参数已恢复", preset.label);
+    setStatus("运行参数已恢复", preset.label);
     showToast("已清除自定义参数", { detail: `${preset.label} 恢复目录默认值`, kind: "info" });
   });
   clear.disabled = profile === null;
@@ -155,15 +155,15 @@ function buildModelSettingsCard(preset, refresh) {
       custom.hidden = false;
       clear.disabled = false;
       stateText.textContent = "已保存为当前模型的默认值";
-      setStatus("模型参数已保存", preset.label);
-      showToast("模型参数已保存", {
+      setStatus("运行参数已保存", preset.label);
+      showToast("运行参数已保存", {
         detail: `${preset.label} 切换回来时会自动应用`,
         kind: "success",
       });
     } catch (error) {
       stateText.textContent = error.message;
-      setStatus("模型参数保存失败", error.message);
-      showToast("模型参数保存失败", { detail: error.message, kind: "error" });
+      setStatus("运行参数保存失败", error.message);
+      showToast("运行参数保存失败", { detail: error.message, kind: "error" });
     }
   });
 
@@ -175,13 +175,13 @@ export function openModelSettings(presetId = null) {
   const targetId = presetId ?? state.presetId;
   const preset = state.catalog.presets.find((item) => item.id === targetId) ?? null;
   if (preset === null) {
-    setStatus("模型参数不可用", "先选择一个模型");
+    setStatus("运行参数不可用", "先选择一个模型");
     return;
   }
   const show = () => {
     openModelEditor(
-      "模型参数",
-      `${preset.label} · ${preset.channelLabel}`,
+      "运行参数",
+      `${preset.modelLabel} · ${variantLabel(preset)} · ${preset.channelLabel}`,
       buildModelSettingsCard(preset, show),
     );
   };
