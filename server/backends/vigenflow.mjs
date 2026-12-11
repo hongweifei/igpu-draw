@@ -56,6 +56,16 @@ export function weightsRoot() {
   return engineWeights(engine);
 }
 
+// 某个模型的权重是否已经准备完成。
+export function weightsReady(model) {
+  try {
+    const root = weightsRoot();
+    return root !== null && existsSync(path.join(root, weightsDirectory(model), "prepare_manifest.json"));
+  } catch {
+    return false;
+  }
+}
+
 // 某个模型的权重目录绝对路径。
 function modelWeightsPath(model) {
   const root = weightsRoot();

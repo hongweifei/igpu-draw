@@ -7,6 +7,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
+import { weightsReady } from "../backends/vigenflow.mjs";
 import { allPresets, channelLabel, presetModelId, presetModelLabel } from "../catalog.mjs";
 import { readModelMetadata } from "../safetensors.mjs";
 import { MODEL_EXTENSIONS, findModelInRoot, modelRoots, rootById, rootForPreset, safeModelPath } from "./roots.mjs";
@@ -225,6 +226,10 @@ function presetRequirements(preset, roots) {
 function presetView(preset, roots) {
   const requirements = presetRequirements(preset, roots);
   const npu = preset.channel === "npu";
+  const npuModels = npu
+    ? [preset.config.model, preset.config.editModel].filter((model) => typeof model === "string" && model !== "")
+    : [];
+  const npuReady = npu && npuModels.length > 0 && npuModels.every((model) => weightsReady(model));
   const rootId = rootForPreset(preset);
   const root = roots.get(rootId) ?? null;
   return {
@@ -240,15 +245,18 @@ function presetView(preset, roots) {
     rootAvailable: npu ? true : root?.available === true,
     custom: preset.custom === true,
     note: npu
-      ? "权重由 VigenFlow 的 prepare_base 工具管理，在引擎面板准备。"
+      ? npuReady
+        ? "VigenFlow 权重已准备。"
+        : "VigenFlow 权重尚未准备，在引擎面板准备后再装载。"
       : preset.channel === "comfyui"
         ? root === null || !root.available
           ? "没有找到 ComfyUI 模型目录；先安装或配置 ComfyUI。"
           : `检查 ComfyUI 主模型目录与额外搜索路径：${root.directory}`
         : "",
     npu,
+    weightsReady: npuReady,
     requirements,
-    ready: npu ? true : requirements.length > 0 && requirements.every((item) => item.present),
+    ready: npu ? npuReady : requirements.length > 0 && requirements.every((item) => item.present),
   };
 }
 

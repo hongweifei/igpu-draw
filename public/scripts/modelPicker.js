@@ -66,6 +66,10 @@ function startLoad(preset) {
     setStatus("当前有作业正在运行", "结束或停止后再装载模型");
     return;
   }
+  if (preset.weightsReady === false) {
+    setStatus("权重尚未准备", "先在模型管理或引擎面板准备 VigenFlow 权重");
+    return;
+  }
   closePicker();
   setStatus("正在装载模型", preset.label);
   loadModelById(preset.id, preset.channel).catch((error) => {
@@ -120,8 +124,12 @@ function buildRow(preset, model, loaded) {
 
   const action = create("button", loaded ? "ghost tiny danger-text model-picker-action" : "ghost tiny model-picker-action", loaded ? "卸载" : "装载");
   action.type = "button";
-  action.disabled = state.busy;
-  action.title = loaded ? `卸载 ${preset.label}` : `装载 ${preset.label}`;
+  action.disabled = state.busy || (!loaded && preset.weightsReady === false);
+  action.title = loaded
+    ? `卸载 ${preset.label}`
+    : preset.weightsReady === false
+      ? "先在引擎面板准备 VigenFlow 权重"
+      : `装载 ${preset.label}`;
   action.addEventListener("click", (event) => {
     event.stopPropagation();
     if (loaded) {

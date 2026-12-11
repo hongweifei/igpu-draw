@@ -48,6 +48,14 @@ function channelRejection(preset, features) {
   return "";
 }
 
+// VigenFlow 运行方式的权重需要先在引擎面板准备。
+function weightRejection(preset) {
+  if (preset !== null && preset.channel === "npu" && preset.weightsReady === false) {
+    return "权重尚未准备，请先在引擎面板准备";
+  }
+  return "";
+}
+
 // 模型只接受固定步数时，填错就是白等一趟。
 function stepRejection(preset) {
   if (preset === null || preset.stepsOptions === null || preset.stepsOptions === undefined) {
@@ -141,6 +149,11 @@ function renderNotice() {
     showNotice("当前没有可用的模型，请确认模型目录中已放置权重文件。", "warn");
     return;
   }
+  const weightReason = weightRejection(preset);
+  if (weightReason !== "") {
+    showNotice(`${preset.label} ${weightReason}。`, "warn");
+    return;
+  }
   const features = requestFeatures();
   const reason = channelRejection(preset, features);
   if (reason !== "") {
@@ -179,6 +192,7 @@ export function syncControls() {
   const preset = currentPreset();
   const channel = resolveChannel();
   const blocked = preset === null
+    || weightRejection(preset) !== ""
     || channelRejection(preset, requestFeatures()) !== ""
     || stepRejection(preset) !== "";
   const canStop = state.busy && (state.jobKind === "generate" || state.jobKind === "load");
