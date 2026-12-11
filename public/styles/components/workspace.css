@@ -420,90 +420,6 @@
   }
 }
 
-.preview-card {
-  display: flex;
-  flex-direction: column;
-  align-self: center;
-  width: fit-content;
-  min-width: min(320px, 100%);
-  max-width: min(100%, 720px);
-  max-height: min(68vh, 620px);
-  padding: 10px 12px 12px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-2);
-  overflow: hidden;
-  transition: max-height 0.2s ease;
-}
-
-.preview-card.expanded {
-  max-height: 84vh;
-}
-
-.preview-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 0 0 auto;
-  min-height: 22px;
-}
-
-.preview-label {
-  padding: 2px 9px;
-  border-radius: var(--radius-full);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--text-xs);
-  font-weight: 650;
-  letter-spacing: 0.04em;
-}
-
-.preview-meta {
-  min-width: 0;
-  font-size: var(--text-xs);
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.preview-expand {
-  margin-left: auto;
-  flex: 0 0 auto;
-}
-
-.preview-frame {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 1;
-  min-height: 120px;
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: var(--bg-inset);
-}
-
-.preview-frame img {
-  display: block;
-  max-width: 100%;
-  max-height: calc(68vh - 82px);
-  object-fit: contain;
-  border-radius: var(--radius-sm);
-  cursor: zoom-in;
-}
-
-.preview-card.expanded .preview-frame img {
-  max-height: calc(84vh - 82px);
-  cursor: zoom-out;
-}
-
-.preview-wait {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-3);
-  font-size: var(--text-sm);
-}
-
 .preview-spinner {
   width: 16px;
   height: 16px;
@@ -605,12 +521,18 @@
 }
 
 .card-nsfw-tag {
-  padding: 0 6px;
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  z-index: 3;
+  padding: 1px 6px;
   border-radius: var(--radius-full);
-  background: var(--warn-soft);
-  color: var(--warn);
+  background: rgba(9, 13, 21, 0.72);
+  color: #ffcf8f;
   font-size: 10px;
   line-height: 1.5;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
 }
 
 .card-media img {
@@ -653,16 +575,15 @@
 
 .card-meta {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
   padding: 8px 11px 0;
   font-size: var(--text-sm);
   color: var(--text-3);
 }
 
 .card-meta span {
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

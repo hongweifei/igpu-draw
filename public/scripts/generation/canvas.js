@@ -1,0 +1,302 @@
+// 创作画布：最近一次生成结果的缩放、拖动、详情与图像创作操作。
+
+import { getJson } from "../core/api.js";
+import { el } from "../core/dom.js";
+import { currentPreset, state } from "../core/store.js";
+import { create } from "../core/ui.js";
+import { setView } from "../core/views.js";
+import {
+  downloadResultImage,
+  replayResult,
+  toggleResultFavorite,
+  useResultAsReference,
+} from "../results/actions.js";
+import { renderDetailContent } from "../results/details.js";
+import { createResultStage } from "../results/stage.js";
+
+let latest = null;
+let latestIndex = 0;
+let ticket = 0;
+let stage = null;
+let actionsHost = null;
+let noteHost = null;
+let detailHost = null;
+let detailsOpen = false;
+
+function formatDuration(milliseconds) {
+  const seconds = Number(milliseconds) / 1000;
+  return Number.isFinite(seconds) ? `${seconds.toFixed(1)} 秒` : "";
+}
+
+function buildEmpty() {
+  const box = create("div", "creation-empty");
+  const art = create("span", "creation-empty-art");
+  art.setAttribute("aria-hidden", "true");
+  box.append(
+    art,
+    create("p", "creation-empty-title", "创作从这里开始"),
+    create("p", "hint", "在右侧写下提示词，选择尺寸与参数，然后开始生成。完成的作品会出现在这里。"),
+  );
+  return box;
+}
+
+function ensureStage() {
+  if (stage === null) {
+    stage = createResultStage({
+      showIndex: true,
+      onIndexChange: (index) => {
+        latestIndex = index;
+        updateDetails();
+      },
+    });
+  }
+  return stage;
+}
+
+function updateDetails() {
+  if (detailsOpen && detailHost !== null && latest !== null) {
+    renderDetailContent(detailHost, latest);
+  }
+}
+
+function syncDetailsAvailability() {
+  el.creationDetails.disabled = latest === null || state.busy;
+  el.creationViewport.classList.toggle("is-busy", state.busy);
+  if (state.busy && detailsOpen) {
+    setDetails(false);
+  }
+}
+
+function setDetails(open) {
+  detailsOpen = open;
+  const frame = el.creationOutput.querySelector(".creation-result");
+  frame?.classList.toggle("details-open", open);
+  el.creationDetails.textContent = open ? "隐藏详情" : "详情";
+  el.creationDetails.setAttribute("aria-pressed", String(open));
+  if (open) {
+    updateDetails();
+  }
+  requestAnimationFrame(() => stage?.reset());
+}
+
+function actionButton(label, title, handler) {
+  const button = create("button", "ghost small", label);
+  button.type = "button";
+  button.title = title;
+  button.addEventListener("click", handler);
+  return button;
+}
+
+function fillActions(result) {
+  const preset = currentPreset();
+  const referenceSupported = preset !== null && preset.referenceLimit > 0;
+  const maskSupported = preset !== null && preset.mask === true;
+  actionsHost.replaceChildren();
+
+  const img2img = actionButton(
+    "图生图",
+    referenceSupported ? "把当前图片用作参考图，切换到图生图" : "当前模型不支持参考图，请先选择支持图生图的模型",
+    () => {
+      void useResultAsReference(result, stage.index(), "edits");
+    },
+  );
+  img2img.disabled = !referenceSupported;
+  const inpaint = actionButton(
+    "局部重绘",
+    maskSupported ? "把当前图片用作底图，切换到局部重绘" : "当前模型不支持蒙版，请先选择支持局部重绘的模型",
+    () => {
+      void useResultAsReference(result, stage.index(), "inpaint");
+    },
+  );
+  inpaint.disabled = !maskSupported;
+  const favorite = actionButton(
+    result.favorite === true ? "已收藏" : "收藏",
+    "收藏或取消收藏这张结果",
+    () => {
+      void toggleResultFavorite(result);
+    },
+  );
+  favorite.setAttribute("aria-pressed", String(result.favorite === true));
+  actionsHost.append(
+    img2img,
+    inpaint,
+    actionButton("复用参数", "回填这张结果的模型、尺寸、提示词与种子", () => {
+      void replayResult(result);
+    }),
+    favorite,
+    actionButton("下载", "下载当前图片", () => {
+      downloadResultImage(result, stage.index());
+    }),
+  );
+
+  const missing = [];
+  if (!referenceSupported) {
+    missing.push("参考图");
+  }
+  if (!maskSupported) {
+    missing.push("蒙版");
+  }
+  noteHost.hidden = missing.length === 0;
+  noteHost.textContent = missing.length === 0
+    ? ""
+    : `当前模型不支持${missing.join("与")}；可在顶栏切换支持图像编辑的模型。`;
+}
+
+function buildFrame(result) {
+  const frame = create("div", detailsOpen ? "creation-result details-open" : "creation-result");
+  const body = create("div", "creation-body");
+  const stageHost = create("div", "creation-stage-host");
+  stageHost.append(ensureStage().root);
+  body.append(stageHost);
+  detailHost = create("aside", "viewer-detail creation-detail");
+  if (detailsOpen) {
+    renderDetailContent(detailHost, result);
+  }
+
+  const info = create("div", "creation-result-info");
+  const copy = create("div", "creation-result-copy");
+  copy.append(
+    create("p", "creation-result-prompt", result.prompt || "无提示词"),
+    create(
+      "p",
+      "creation-result-meta",
+      [
+        result.presetLabel,
+        `${result.width}×${result.height}`,
+        formatDuration(result.durationMs),
+        `种子 ${result.seed}`,
+      ].filter((value) => typeof value === "string" && value !== "").join(" · "),
+    ),
+    noteHost = create("p", "creation-capability-note"),
+  );
+  actionsHost = create("div", "creation-result-actions");
+  fillActions(result);
+  info.append(copy, actionsHost);
+  frame.append(body, info, detailHost);
+  return frame;
+}
+
+function render() {
+  if (latest === null) {
+    el.creationOutput.replaceChildren(buildEmpty());
+    syncDetailsAvailability();
+    return;
+  }
+  latestIndex = Math.min(Math.max(latestIndex, 0), latest.images.length - 1);
+  const frame = buildFrame(latest);
+  el.creationOutput.replaceChildren(frame);
+  syncDetailsAvailability();
+  stage.setResult(latest, latestIndex);
+}
+
+async function refresh() {
+  const current = ++ticket;
+  try {
+    const payload = await getJson("/api/results?limit=1&content=all&scope=public");
+    if (current !== ticket) {
+      return;
+    }
+    const previousId = latest?.id;
+    const next = payload.items?.[0] ?? null;
+    latest = next;
+    if (latest?.id !== previousId) {
+      latestIndex = 0;
+      render();
+      return;
+    }
+    if (latest === null) {
+      render();
+      return;
+    }
+    stage.updateResult(latest);
+    fillActions(latest);
+    updateDetails();
+  } catch (error) {
+    if (current !== ticket) {
+      return;
+    }
+    latest = null;
+    el.creationOutput.replaceChildren(
+      create("p", "resource-empty", `最近结果读取失败：${error.message}`),
+    );
+    syncDetailsAvailability();
+  }
+}
+
+export function startCreationCanvas() {
+  el.creationLibrary.addEventListener("click", () => {
+    setView("library");
+  });
+  el.creationDetails.addEventListener("click", () => {
+    if (latest !== null) {
+      setDetails(!detailsOpen);
+    }
+  });
+  document.addEventListener("result-saved", (event) => {
+    const result = event.detail;
+    if (result !== null && typeof result === "object") {
+      ticket += 1;
+      latest = result;
+      latestIndex = 0;
+      render();
+    }
+  });
+  document.addEventListener("result-updated", (event) => {
+    const result = event.detail;
+    if (result === null || typeof result !== "object" || result.id !== latest?.id) {
+      return;
+    }
+    if (result.private === true) {
+      void refresh();
+      return;
+    }
+    latest = result;
+    stage.updateResult(result);
+    fillActions(result);
+    updateDetails();
+  });
+  document.addEventListener("result-deleted", (event) => {
+    const id = typeof event.detail === "string" ? event.detail : event.detail?.id;
+    if (id !== undefined && id === latest?.id) {
+      void refresh();
+    }
+  });
+  document.addEventListener("nsfw-mode-change", () => {
+    stage?.refreshPrivacy();
+  });
+  document.addEventListener("preview-begin", () => {
+    if (latest === null) {
+      const frame = create("div", "creation-result");
+      const body = create("div", "creation-body");
+      const host = create("div", "creation-stage-host");
+      host.append(ensureStage().root);
+      body.append(host);
+      frame.append(body);
+      el.creationOutput.replaceChildren(frame);
+    }
+    ensureStage().beginPreview();
+  });
+  document.addEventListener("preview-frame", (event) => {
+    stage?.setPreview(event.detail.src);
+  });
+  document.addEventListener("preview-end", () => {
+    stage?.endPreview();
+    if (latest === null) {
+      render();
+    }
+  });
+  document.addEventListener("model-selected", () => {
+    if (latest !== null) {
+      fillActions(latest);
+    }
+  });
+  document.addEventListener("job-state-change", () => {
+    syncDetailsAvailability();
+  });
+  document.addEventListener("view-change", (event) => {
+    if (event.detail === "create") {
+      void refresh();
+    }
+  });
+  void refresh();
+}

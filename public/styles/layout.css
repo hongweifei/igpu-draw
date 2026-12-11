@@ -2,9 +2,66 @@
 
 .app-shell {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) var(--statusbar-h);
+  grid-template-rows: auto auto minmax(0, 1fr) var(--statusbar-h);
   height: 100dvh;
   min-height: 0;
+}
+
+.primary-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 18px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  z-index: 30;
+}
+
+.primary-nav-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: stretch;
+  padding: 0 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-3);
+  font-size: var(--text-base);
+  font-weight: 650;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.primary-nav-item:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.primary-nav-item.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.nav-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--bg-inset);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.primary-nav-item.active .nav-count {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .topbar {
@@ -320,6 +377,27 @@
   display: none;
 }
 
+.workspace[data-view="library"] {
+  display: block;
+  overflow: hidden;
+}
+
+.workspace[data-view="library"] .stage {
+  height: 100%;
+  padding: 20px 24px;
+}
+
+.workspace[data-view="library"] .inspector,
+.workspace[data-view="workflows"] .stage,
+.workspace[data-view="workflows"] .inspector {
+  display: none;
+}
+
+.workspace[data-view="workflows"] {
+  display: block;
+  overflow: hidden;
+}
+
 .stage {
   display: flex;
   flex-direction: column;
@@ -360,15 +438,6 @@
   min-width: 0;
 }
 
-.stage-meta {
-  font-size: var(--text-sm);
-  color: var(--text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 52ch;
-}
-
 .stage-body {
   position: relative;
   display: flex;
@@ -376,10 +445,6 @@
   min-height: 0;
 }
 
-.stage .job-card,
-.stage .preview-card {
-  flex: 0 0 auto;
-}
 
 .inspector {
   display: flex;
@@ -726,15 +791,24 @@
   .topbar-actions {
     margin-left: auto;
   }
-
-  .stage-meta {
-    display: none;
-  }
 }
 
 @media (max-width: 720px) {
   .topbar {
     padding: 8px 12px;
+  }
+
+  .primary-nav {
+    padding: 0 10px;
+    min-height: 40px;
+  }
+
+  .primary-nav-item {
+    padding: 0 10px;
+  }
+
+  .workspace[data-view="library"] .stage {
+    padding: 12px;
   }
 
   .stage {

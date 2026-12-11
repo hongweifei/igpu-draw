@@ -1,0 +1,424 @@
+// 结果图像舞台：缩放、拖动、缩放控件、图片切换与 NSFW 遮罩。
+
+import { create } from "../core/ui.js";
+import { isNsfwHidden, revealNsfw } from "./privacy.js";
+
+const MAX_SCALE = 12;
+const MIN_SCALE = 1;
+
+export function createResultStage(options = {}) {
+  const root = options.root ?? create("div", "viewer-stage");
+  root.classList.add("viewer-stage");
+
+  const previous = create("button", "viewer-nav prev", "‹");
+  previous.type = "button";
+  previous.setAttribute("aria-label", "上一张");
+  const next = create("button", "viewer-nav next", "›");
+  next.type = "button";
+  next.setAttribute("aria-label", "下一张");
+
+  const canvas = create("div", "viewer-canvas");
+  const image = create("img");
+  image.draggable = false;
+  const cover = create("div", "viewer-nsfw-cover");
+  cover.hidden = true;
+  const coverLabel = create("span", "viewer-nsfw-label", "NSFW");
+  const reveal = create("button", "primary small", "显示 NSFW 内容");
+  reveal.type = "button";
+  cover.append(coverLabel, reveal);
+  const previewWait = create("div", "viewer-preview-wait");
+  previewWait.hidden = true;
+  previewWait.append(create("span", "preview-spinner"), create("span", "", "等待首帧"));
+  canvas.append(image, cover, previewWait);
+
+  const count = create("span", "viewer-stage-index");
+  count.hidden = true;
+
+  const tools = create("div", "viewer-tools");
+  tools.setAttribute("role", "group");
+  tools.setAttribute("aria-label", "图像缩放");
+  const zoomOut = create("button", "ghost tiny", "−");
+  zoomOut.type = "button";
+  zoomOut.setAttribute("aria-label", "缩小");
+  const fit = create("button", "ghost tiny", "适应");
+  fit.type = "button";
+  const actual = create("button", "ghost tiny", "1:1");
+  actual.type = "button";
+  const zoomIn = create("button", "ghost tiny", "+");
+  zoomIn.type = "button";
+  zoomIn.setAttribute("aria-label", "放大");
+  const zoomValue = create("span", "viewer-zoom-value", "100%");
+  tools.append(zoomOut, fit, actual, zoomIn, zoomValue);
+
+  root.append(previous, count, canvas, next, tools);
+
+  const view = {
+    scale: 1,
+    x: 0,
+    y: 0,
+    baseWidth: 0,
+    baseHeight: 0,
+    fitScale: 1,
+    naturalWidth: 0,
+    naturalHeight: 0,
+    dragging: false,
+    pointerStartX: 0,
+    pointerStartY: 0,
+    originX: 0,
+    originY: 0,
+    pointers: new Map(),
+    pinch: null,
+  };
+  let current = null;
+  let showIndex = options.showIndex === true;
+  let previewing = false;
+  let previewNeedsFit = false;
+
+  function clamp(value, minimum, maximum) {
+    return Math.min(maximum, Math.max(minimum, value));
+  }
+
+  function measureImage() {
+    view.baseWidth = image.offsetWidth || image.naturalWidth || 0;
+    view.baseHeight = image.offsetHeight || image.naturalHeight || 0;
+    view.naturalWidth = image.naturalWidth || view.baseWidth;
+    view.naturalHeight = image.naturalHeight || view.baseHeight;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    view.fitScale = view.baseWidth > 0 && view.baseHeight > 0
+      ? Math.max(1, Math.min(width / view.baseWidth, height / view.baseHeight))
+      : 1;
+  }
+
+  function clampTranslation() {
+    const scaledWidth = view.baseWidth * view.scale;
+    const scaledHeight = view.baseHeight * view.scale;
+    const limitX = Math.max(0, (scaledWidth - canvas.clientWidth) / 2);
+    const limitY = Math.max(0, (scaledHeight - canvas.clientHeight) / 2);
+    view.x = clamp(view.x, -limitX, limitX);
+    view.y = clamp(view.y, -limitY, limitY);
+  }
+
+  function canPan() {
+    return view.baseWidth * view.scale > canvas.clientWidth + 1
+      || view.baseHeight * view.scale > canvas.clientHeight + 1;
+  }
+
+  function applyTransform() {
+    clampTranslation();
+    image.style.transform = `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale})`;
+    canvas.classList.toggle("zoomed", canPan());
+    canvas.classList.toggle("dragging", view.dragging);
+    const percent = view.baseWidth > 0
+      ? (view.baseWidth * view.scale / view.naturalWidth) * 100
+      : 100;
+    zoomValue.textContent = `${Math.round(percent)}%`;
+    zoomOut.disabled = view.scale <= MIN_SCALE + 0.001;
+    zoomIn.disabled = view.scale >= MAX_SCALE - 0.001;
+    actual.disabled = view.baseWidth <= 0;
+  }
+
+  function reset() {
+    measureImage();
+    view.scale = view.fitScale;
+    view.x = 0;
+    view.y = 0;
+    applyTransform();
+  }
+
+  function setZoom(nextScale, clientX, clientY) {
+    if (current === null || view.baseWidth <= 0) {
+      return;
+    }
+    const next = clamp(nextScale, MIN_SCALE, MAX_SCALE);
+    if (Math.abs(next - view.scale) < 0.001) {
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const pointX = clientX === undefined ? centerX : clientX;
+    const pointY = clientY === undefined ? centerY : clientY;
+    const localX = (pointX - centerX - view.x) / view.scale;
+    const localY = (pointY - centerY - view.y) / view.scale;
+    view.scale = next;
+    view.x = pointX - centerX - localX * next;
+    view.y = pointY - centerY - localY * next;
+    applyTransform();
+  }
+
+  function actualScale() {
+    return view.baseWidth > 0 ? view.naturalWidth / view.baseWidth : 1;
+  }
+
+  function setActualSize() {
+    setZoom(actualScale());
+  }
+
+  function toggleActualSize() {
+    const target = actualScale();
+    const nearActual = Math.abs(view.scale - target) < 0.08;
+    setZoom(nearActual ? view.fitScale : target);
+  }
+
+  function updateNavigation() {
+    previous.hidden = previewing || current === null || current.result.imageCount <= 1;
+    next.hidden = previous.hidden;
+    previous.disabled = current === null || current.index <= 0;
+    next.disabled = current === null || current.index >= current.result.imageCount - 1;
+    count.hidden = previewing || !showIndex || current === null || current.result.imageCount <= 1;
+    count.textContent = current === null ? "" : `${current.index + 1} / ${current.result.imageCount}`;
+  }
+
+  function applyImage() {
+    if (current === null || previewing) {
+      return;
+    }
+    const item = current.result.images[current.index];
+    const hidden = isNsfwHidden(current.result);
+    cover.hidden = !hidden;
+    image.classList.toggle("viewer-image-blurred", hidden);
+    if (image.dataset.url !== item.url) {
+      image.dataset.url = item.url;
+      image.src = item.url;
+      image.alt = current.result.prompt || current.result.modeLabel || "生成结果";
+    }
+  }
+
+  function setResult(result, index = 0) {
+    current = {
+      result,
+      index: clamp(Math.round(index), 0, result.imageCount - 1),
+    };
+    applyImage();
+    updateNavigation();
+    requestAnimationFrame(reset);
+  }
+
+  function updateResult(result) {
+    if (current === null || current.result.id !== result.id) {
+      return;
+    }
+    current.result = result;
+    current.index = clamp(current.index, 0, result.imageCount - 1);
+    applyImage();
+    updateNavigation();
+  }
+
+  function setIndex(index) {
+    if (current === null) {
+      return;
+    }
+    const nextIndex = clamp(Math.round(index), 0, current.result.imageCount - 1);
+    if (nextIndex === current.index) {
+      return;
+    }
+    current.index = nextIndex;
+    applyImage();
+    updateNavigation();
+    requestAnimationFrame(reset);
+    options.onIndexChange?.(nextIndex);
+  }
+
+  function refreshPrivacy() {
+    applyImage();
+    requestAnimationFrame(reset);
+  }
+
+  previous.addEventListener("click", () => setIndex((current?.index ?? 0) - 1));
+  next.addEventListener("click", () => setIndex((current?.index ?? 0) + 1));
+  reveal.addEventListener("click", () => {
+    if (current !== null) {
+      revealNsfw(current.result.id);
+      refreshPrivacy();
+    }
+  });
+  zoomOut.addEventListener("click", () => setZoom(view.scale / 1.35));
+  zoomIn.addEventListener("click", () => setZoom(view.scale * 1.35));
+  fit.addEventListener("click", reset);
+  actual.addEventListener("click", setActualSize);
+  image.addEventListener("load", () => {
+    if (previewing) {
+      if (previewNeedsFit) {
+        previewNeedsFit = false;
+        requestAnimationFrame(reset);
+      }
+      return;
+    }
+    if (current !== null) {
+      requestAnimationFrame(reset);
+    }
+  });
+  canvas.addEventListener("wheel", (event) => {
+    if (current === null) {
+      return;
+    }
+    event.preventDefault();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+    setZoom(view.scale * Math.exp(-delta * 0.0018), event.clientX, event.clientY);
+  }, { passive: false });
+  canvas.addEventListener("dblclick", (event) => {
+    if (event.target === image) {
+      event.preventDefault();
+      toggleActualSize();
+    }
+  });
+
+  function pointerPositions() {
+    return [...view.pointers.values()];
+  }
+
+  function onPointerDown(event) {
+    if (event.target.closest(".viewer-nsfw-cover") !== null || (event.pointerType === "mouse" && event.button !== 0)) {
+      return;
+    }
+    canvas.setPointerCapture(event.pointerId);
+    view.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (view.pointers.size === 2) {
+      view.dragging = false;
+      view.pinch = null;
+      applyTransform();
+      return;
+    }
+    if (canPan()) {
+      view.dragging = true;
+      view.pointerStartX = event.clientX;
+      view.pointerStartY = event.clientY;
+      view.originX = view.x;
+      view.originY = view.y;
+      applyTransform();
+    }
+  }
+
+  function onPointerMove(event) {
+    if (!view.pointers.has(event.pointerId)) {
+      return;
+    }
+    view.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const points = pointerPositions();
+    if (points.length >= 2) {
+      const [first, second] = points;
+      const distance = Math.hypot(second.x - first.x, second.y - first.y);
+      const center = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
+      if (view.pinch === null) {
+        view.pinch = { distance, center };
+        return;
+      }
+      if (view.pinch.distance > 0 && distance > 0) {
+        setZoom(view.scale * (distance / view.pinch.distance), center.x, center.y);
+      }
+      view.x += center.x - view.pinch.center.x;
+      view.y += center.y - view.pinch.center.y;
+      view.pinch = { distance, center };
+      applyTransform();
+      return;
+    }
+    if (!view.dragging) {
+      return;
+    }
+    view.x = view.originX + (event.clientX - view.pointerStartX);
+    view.y = view.originY + (event.clientY - view.pointerStartY);
+    applyTransform();
+  }
+
+  function onPointerUp(event) {
+    if (!view.pointers.has(event.pointerId)) {
+      return;
+    }
+    view.pointers.delete(event.pointerId);
+    if (view.pointers.size > 0) {
+      return;
+    }
+    try {
+      canvas.releasePointerCapture(event.pointerId);
+    } catch {
+    }
+    view.pinch = null;
+    const remaining = pointerPositions();
+    if (remaining.length === 1 && canPan()) {
+      const point = remaining[0];
+      view.dragging = true;
+      view.pointerStartX = point.x;
+      view.pointerStartY = point.y;
+      view.originX = view.x;
+      view.originY = view.y;
+    } else {
+      view.dragging = false;
+    }
+    applyTransform();
+  }
+
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup", onPointerUp);
+  canvas.addEventListener("pointercancel", onPointerUp);
+
+  const observer = new ResizeObserver(() => {
+    if (current === null) {
+      return;
+    }
+    requestAnimationFrame(() => {
+      if (current === null) {
+        return;
+      }
+      measureImage();
+      applyTransform();
+    });
+  });
+  observer.observe(canvas);
+
+  function beginPreview() {
+    previewing = true;
+    previewNeedsFit = true;
+    previewWait.hidden = false;
+    cover.hidden = true;
+    image.classList.remove("viewer-image-blurred");
+    updateNavigation();
+  }
+
+  function setPreview(source) {
+    if (!previewing) {
+      beginPreview();
+    }
+    previewWait.hidden = true;
+    cover.hidden = true;
+    image.classList.remove("viewer-image-blurred");
+    delete image.dataset.url;
+    image.src = source;
+    image.alt = "实时预览";
+  }
+
+  function endPreview() {
+    if (!previewing) {
+      return;
+    }
+    previewing = false;
+    previewNeedsFit = false;
+    previewWait.hidden = true;
+    if (current === null) {
+      image.removeAttribute("src");
+      delete image.dataset.url;
+      image.alt = "";
+    } else {
+      applyImage();
+    }
+    updateNavigation();
+    requestAnimationFrame(reset);
+  }
+
+  return {
+    root,
+    index: () => current?.index ?? 0,
+    setResult,
+    updateResult,
+    setIndex,
+    reset,
+    refreshPrivacy,
+    beginPreview,
+    setPreview,
+    endPreview,
+    zoomIn: () => setZoom(view.scale * 1.35),
+    zoomOut: () => setZoom(view.scale / 1.35),
+    actual: setActualSize,
+  };
+}

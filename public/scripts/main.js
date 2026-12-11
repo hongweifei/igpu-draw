@@ -6,6 +6,7 @@ import { bindEvents } from "./core/events.js";
 import { startDownloads } from "./downloads/index.js";
 import { startInspector } from "./core/inspector.js";
 import { startLayout } from "./core/layout.js";
+import { startViews } from "./core/views.js";
 import { bindLoraDetail } from "./sites/lora-detail.js";
 import { startLoraSite } from "./sites/lora-site.js";
 import { startMetrics } from "./core/metrics.js";
@@ -21,6 +22,8 @@ import { refreshStatus } from "./generation/status.js";
 import { startTheme } from "./core/theme.js";
 import { startGallery } from "./results/gallery.js";
 import { bindViewer } from "./results/viewer.js";
+import { startCreationCanvas } from "./generation/canvas.js";
+import { startWorkflowPage } from "./workflows/page.js";
 import { state } from "./core/store.js";
 
 async function boot() {
@@ -35,6 +38,8 @@ async function boot() {
   startAssistant();
   startInspector();
   startLayout();
+  startWorkflowPage();
+  startViews();
   startLoraSite();
   bindLoraDetail();
   startModels();
@@ -56,6 +61,7 @@ async function boot() {
   renderSizeChips();
   syncControls();
   startGallery();
+  startCreationCanvas();
   await syncChannel();
   const resumed = await recoverActiveJob();
   if (!resumed) {

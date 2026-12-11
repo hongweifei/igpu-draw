@@ -11,6 +11,7 @@ export const MODES = {
 };
 
 export const INSPECTOR_TABS = ["compose", "params", "loras"];
+export const WORKSPACE_VIEWS = ["create", "library", "workflows"];
 
 export const state = {
   catalog: { presets: [], channels: [], backend: {} },
@@ -31,12 +32,14 @@ export const state = {
   jobKind: null,
   loaded: {},
   results: 0,
+  resultScope: "public",
   seedUsed: null,
   brush: 48,
   erasing: false,
   inspectorHidden: false,
   inspectorOpen: false,
   inspectorTab: "compose",
+  view: "create",
 };
 
 // 从目录里取出当前选中的模型。

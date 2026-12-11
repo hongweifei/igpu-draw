@@ -1,7 +1,7 @@
 // 界面参数的本地持久化。
 
 import { el } from "./dom.js";
-import { INSPECTOR_TABS, MODES, STORAGE_KEY, readStored, state, writeStored } from "./store.js";
+import { INSPECTOR_TABS, MODES, STORAGE_KEY, WORKSPACE_VIEWS, readStored, state, writeStored } from "./store.js";
 
 export function writeSettings() {
   writeStored(STORAGE_KEY, {
@@ -24,6 +24,7 @@ export function writeSettings() {
     loras: state.loras,
     inspectorHidden: state.inspectorHidden,
     inspectorTab: state.inspectorTab,
+    view: state.view,
   });
 }
 
@@ -40,6 +41,9 @@ export function restoreSettings() {
   }
   if (typeof settings.inspectorTab === "string" && INSPECTOR_TABS.includes(settings.inspectorTab)) {
     state.inspectorTab = settings.inspectorTab;
+  }
+  if (typeof settings.view === "string" && WORKSPACE_VIEWS.includes(settings.view)) {
+    state.view = settings.view;
   }
   if (typeof settings.presetId === "string") {
     state.presetId = settings.presetId;

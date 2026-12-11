@@ -71,6 +71,7 @@ function updateContentFilterButtons() {
 
 function updateCount() {
   el.resultCount.textContent = `${state.results} 张`;
+  document.dispatchEvent(new CustomEvent("result-count-change", { detail: state.results }));
   el.emptyState.hidden = state.results > 0;
   if (!loading && state.results === 0) {
     el.emptyState.querySelector(".empty-sub").textContent = emptyMessage();
@@ -199,7 +200,7 @@ function createCard(result, index) {
   }
   const nsfwTag = create("span", "card-nsfw-tag", "NSFW");
   nsfwTag.hidden = result.nsfw !== true;
-  info.append(nsfwTag);
+  media.append(nsfwTag);
 
   const prompt = create("p", "card-prompt", result.prompt);
   card._result = result;
@@ -507,7 +508,8 @@ function applyNsfwMode() {
 
 function setScope(next) {
   scope = next === "private" ? "private" : "public";
-  el.stageTitle.textContent = scope === "private" ? "私密空间" : "生成结果";
+  state.resultScope = scope;
+  el.stageTitle.textContent = scope === "private" ? "私密空间" : state.view === "library" ? "内容库" : "生成结果";
   el.privateSpace.textContent = scope === "private" ? "退出私密" : "私密空间";
   el.privateSpace.setAttribute("aria-pressed", String(scope === "private"));
   void loadResults(true);

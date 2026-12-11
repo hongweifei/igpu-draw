@@ -7,7 +7,13 @@ import { badge, formatBytes, statusText } from "./shared.js";
 import { modelState } from "./state.js";
 
 function reloadWorkflowLibrary() {
-  document.dispatchEvent(new CustomEvent("model-base-stale"));
+  document.dispatchEvent(new CustomEvent("workflows-changed"));
+}
+
+export async function loadWorkflowItems() {
+  const payload = await getJson("/api/workflows");
+  modelState.workflows = Array.isArray(payload.items) ? payload.items : [];
+  return modelState.workflows;
 }
 
 async function importWorkflowFile(file, name = file.name, replace = false) {
@@ -64,10 +70,7 @@ function buildWorkflowDetail(workflow) {
   return { panel, toggle };
 }
 
-export function buildWorkflowSection() {
-  const details = create("details", "resource-install");
-  details.dataset.install = "workflows";
-  details.append(create("summary", "", "ComfyUI 工作流"));
+export function buildWorkflowLibrary() {
   const body = create("div", "workflow-library");
   body.append(
     create(
@@ -225,7 +228,8 @@ export function buildWorkflowSection() {
     }
   });
 
-  details.append(body);
-  return details;
+  return body;
 }
+
+
 

@@ -110,6 +110,7 @@ async function finishGeneration(jobId) {
       throw new Error("生成结果没有写入存储");
     }
     addSavedResult(job.result);
+    document.dispatchEvent(new CustomEvent("result-saved", { detail: job.result }));
     setStatus(
       "生成完成",
       `${job.result.imageCount} 张，用时 ${(job.result.durationMs / 1000).toFixed(1)} 秒`,

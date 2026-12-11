@@ -208,7 +208,7 @@ export function syncControls() {
     button.setAttribute("aria-selected", String(active));
   }
 
-  el.stageMeta.textContent = preset === null
+  el.creationMeta.textContent = preset === null
     ? ""
     : `${preset.label} · ${el.width.value}×${el.height.value} · ${el.steps.value} 步`;
 

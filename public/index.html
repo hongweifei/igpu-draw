@@ -14,6 +14,8 @@
 <link rel="stylesheet" href="styles/components/details.css">
 <link rel="stylesheet" href="styles/components/downloads.css">
 <link rel="stylesheet" href="styles/components/manager.css">
+<link rel="stylesheet" href="styles/components/creation.css">
+<link rel="stylesheet" href="styles/components/workflows.css">
 </head>
 <body>
 
@@ -68,7 +70,13 @@
   </div>
 </header>
 
-<main class="workspace" id="workspace">
+<nav class="primary-nav" id="primaryNav" aria-label="工作区">
+  <button class="primary-nav-item active" data-view="create" type="button" aria-current="page" title="创作 · Alt + Shift + 1">创作</button>
+  <button class="primary-nav-item" data-view="library" type="button" title="内容库 · Alt + Shift + 2">内容库<span class="nav-count" id="libraryNavCount" hidden>0</span></button>
+  <button class="primary-nav-item" data-view="workflows" type="button" title="工作流 · Alt + Shift + 3">工作流</button>
+</nav>
+
+<main class="workspace" id="workspace" data-view="create">
 
   <section class="stage">
     <div class="stage-head">
@@ -77,7 +85,6 @@
         <span class="counter" id="resultCount">0 张</span>
       </div>
       <div class="stage-actions">
-        <span class="stage-meta" id="stageMeta"></span>
         <div class="result-filter" id="resultContentFilter" role="group" aria-label="结果内容筛选">
           <button class="active" data-content="all" type="button" aria-pressed="true">全部</button>
           <button data-content="sfw" type="button" aria-pressed="false">SFW</button>
@@ -94,30 +101,29 @@
       </div>
     </div>
 
-    <div class="job-card" id="jobBanner" hidden>
-      <div class="job-head">
-        <span class="job-pulse" aria-hidden="true"></span>
-        <strong id="jobTitle">正在生成</strong>
-        <span class="job-detail" id="jobDetail">等待后端响应</span>
-        <button class="ghost small" id="cancelJob" type="button">停止</button>
-      </div>
-      <div class="job-track"><span class="job-fill" id="jobFill"></span></div>
-    </div>
-
-    <div class="preview-card" id="previewPane" hidden>
-      <div class="preview-head">
-        <span class="preview-label">实时预览</span>
-        <span class="preview-meta" id="previewMeta">等待首帧</span>
-        <button class="ghost tiny preview-expand" id="previewExpand" type="button" aria-pressed="false" hidden>放大</button>
-      </div>
-      <div class="preview-frame">
-        <img id="previewImage" alt="实时预览" hidden>
-        <div class="preview-wait" id="previewWait">
-          <span class="preview-spinner" aria-hidden="true"></span>
-          <span id="previewWaitText">等待首帧</span>
+    <section class="creation-canvas" id="creationCanvas" aria-label="创作画布">
+      <header class="creation-canvas-head">
+        <div class="creation-canvas-title">
+          <h2>创作画布</h2>
+          <span class="creation-meta" id="creationMeta"></span>
         </div>
+        <button class="ghost small" id="creationDetails" type="button" aria-pressed="false">详情</button>
+        <button class="ghost small" id="creationLibrary" type="button">打开内容库</button>
+      </header>
+      <div class="creation-viewport">
+        <div class="creation-output" id="creationOutput"></div>
+        <div class="job-card" id="jobBanner" hidden>
+          <div class="job-head">
+            <span class="job-pulse" aria-hidden="true"></span>
+            <strong id="jobTitle">正在生成</strong>
+            <span class="job-detail" id="jobDetail">等待后端响应</span>
+            <button class="ghost small" id="cancelJob" type="button">停止</button>
+          </div>
+          <div class="job-track"><span class="job-fill" id="jobFill"></span></div>
+        </div>
+
       </div>
-    </div>
+    </section>
 
     <div class="stage-body">
       <div class="empty" id="emptyState">
@@ -129,180 +135,180 @@
     </div>
   </section>
 
-  <aside class="inspector" aria-label="控制面板">
-    <div class="inspector-head">
-      <div class="inspector-tabs" id="inspectorTabs" role="tablist" aria-label="控制面板">
-        <button class="tab active" id="tab-compose" data-tab="compose" role="tab" aria-selected="true" aria-controls="panel-compose" title="Alt + 1" type="button">创作</button>
-        <button class="tab" id="tab-params" data-tab="params" role="tab" aria-selected="false" aria-controls="panel-params" title="Alt + 2" type="button">参数</button>
-        <button class="tab" id="tab-loras" data-tab="loras" role="tab" aria-selected="false" aria-controls="panel-loras" title="Alt + 3" type="button">
-          LoRA<span class="tab-count" id="loraTabCount" hidden>0</span>
-        </button>
+    <aside class="inspector" aria-label="控制面板">
+      <div class="inspector-head">
+        <div class="inspector-tabs" id="inspectorTabs" role="tablist" aria-label="控制面板">
+          <button class="tab active" id="tab-compose" data-tab="compose" role="tab" aria-selected="true" aria-controls="panel-compose" title="Alt + 1" type="button">提示词</button>
+          <button class="tab" id="tab-params" data-tab="params" role="tab" aria-selected="false" aria-controls="panel-params" title="Alt + 2" type="button">参数</button>
+          <button class="tab" id="tab-loras" data-tab="loras" role="tab" aria-selected="false" aria-controls="panel-loras" title="Alt + 3" type="button">
+            LoRA<span class="tab-count" id="loraTabCount" hidden>0</span>
+          </button>
+        </div>
+        <button class="icon-button" id="inspectorClose" type="button" title="收起控制面板" aria-label="收起控制面板">×</button>
       </div>
-      <button class="icon-button" id="inspectorClose" type="button" title="收起控制面板" aria-label="收起控制面板">×</button>
-    </div>
 
-    <div class="inspector-body" id="inspectorBody">
+      <div class="inspector-body" id="inspectorBody">
 
-      <section class="inspector-panel active" id="panel-compose" data-panel="compose" role="tabpanel" aria-labelledby="tab-compose">
-        <div class="section">
-          <h2 class="section-title">创作方式</h2>
-          <div class="mode-grid" id="modes" role="tablist" aria-label="创作方式">
-            <button class="mode-card active" data-mode="generations" role="tab" aria-selected="true" type="button">
-              <span class="mode-title">文生图</span>
-              <span class="mode-sub">从文字开始</span>
-            </button>
-            <button class="mode-card" data-mode="edits" role="tab" aria-selected="false" type="button">
-              <span class="mode-title">图生图</span>
-              <span class="mode-sub">参考图重绘</span>
-            </button>
-            <button class="mode-card" data-mode="inpaint" role="tab" aria-selected="false" type="button">
-              <span class="mode-title">局部重绘</span>
-              <span class="mode-sub">涂抹修改区域</span>
-            </button>
-          </div>
-          <p class="notice" id="modelNotice" role="status" hidden></p>
-        </div>
-
-        <div class="section" id="referenceSection">
-          <div class="section-head">
-            <h2 class="section-title">参考图</h2>
-            <span class="counter" id="referenceCount">0 / 0</span>
+        <section class="inspector-panel active" id="panel-compose" data-panel="compose" role="tabpanel" aria-labelledby="tab-compose">
+          <div class="section">
+            <h2 class="section-title">创作方式</h2>
+            <div class="mode-grid" id="modes" role="tablist" aria-label="创作方式">
+              <button class="mode-card active" data-mode="generations" role="tab" aria-selected="true" type="button">
+                <span class="mode-title">文生图</span>
+                <span class="mode-sub">从文字开始</span>
+              </button>
+              <button class="mode-card" data-mode="edits" role="tab" aria-selected="false" type="button">
+                <span class="mode-title">图生图</span>
+                <span class="mode-sub">参考图重绘</span>
+              </button>
+              <button class="mode-card" data-mode="inpaint" role="tab" aria-selected="false" type="button">
+                <span class="mode-title">局部重绘</span>
+                <span class="mode-sub">涂抹修改区域</span>
+              </button>
+            </div>
+            <p class="notice" id="modelNotice" role="status" hidden></p>
           </div>
 
-          <label class="dropzone" id="dropzone" for="sourceInput">
-            <input id="sourceInput" type="file" accept="image/png,image/jpeg,image/webp" multiple>
-            <span class="dropzone-plus" aria-hidden="true"></span>
-            <span class="dropzone-main">拖入或粘贴图片，也可以点击选择</span>
-            <span class="dropzone-sub">PNG / JPEG / WebP，可添加多张</span>
-          </label>
+          <div class="section" id="referenceSection">
+            <div class="section-head">
+              <h2 class="section-title">参考图</h2>
+              <span class="counter" id="referenceCount">0 / 0</span>
+            </div>
 
-          <div class="reference-grid" id="referenceGrid"></div>
-
-          <div class="section-foot">
-            <p class="hint" id="referenceHint">第一张作为主图，其余作为补充参考。</p>
-            <span class="section-actions">
-              <button class="ghost tiny" id="clearReferences" type="button" hidden>清空</button>
-              <button class="ghost tiny" id="maskEdit" type="button" hidden>编辑蒙版</button>
-            </span>
-          </div>
-        </div>
-
-        <div class="section">
-          <div class="section-head">
-            <h2 class="section-title">提示词</h2>
-            <span class="section-actions">
-              <span class="style-chip" id="assistantStyle" hidden></span>
-              <button class="ghost tiny" id="assistantToggle" type="button">助手设置</button>
-            </span>
-          </div>
-
-          <label class="field">
-            <span class="field-label">中文描述</span>
-            <span class="composer">
-              <textarea id="natureText" rows="2" placeholder="描述画面，例如：银发红眼的少女，穿黑色卫衣，戴耳机，站在夕阳下的屋顶上眺望城市"></textarea>
-              <button class="ghost tiny composer-action" id="enhanceBtn" type="button">转换为提示词</button>
-            </span>
-          </label>
-
-          <label class="field">
-            <span class="field-label">提示词</span>
-            <textarea id="prompt" rows="4" placeholder="英文提示词，可先在上方用中文描述后一键转换"></textarea>
-          </label>
-
-          <label class="field">
-            <span class="field-label">负向提示词</span>
-            <textarea id="negativePrompt" rows="2" placeholder="需要避免的内容"></textarea>
-          </label>
-        </div>
-      </section>
-
-      <section class="inspector-panel" id="panel-params" data-panel="params" role="tabpanel" aria-labelledby="tab-params" hidden>
-        <div class="section">
-          <h2 class="section-title">尺寸</h2>
-          <div class="chips" id="sizePresets">
-            <button class="chip" data-size="512x512" type="button" title="512 × 512">512</button>
-            <button class="chip" data-size="768x768" type="button" title="768 × 768">768</button>
-            <button class="chip" data-size="1024x1024" type="button" title="1024 × 1024">1024</button>
-            <button class="chip" data-size="1024x768" type="button" title="1024 × 768">横版</button>
-            <button class="chip" data-size="768x1024" type="button" title="768 × 1024">竖版</button>
-          </div>
-          <div class="size-fields">
-            <label class="field">
-              <span class="field-label">宽度</span>
-              <input id="width" type="number" min="64" max="4096" step="64" value="512">
+            <label class="dropzone" id="dropzone" for="sourceInput">
+              <input id="sourceInput" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+              <span class="dropzone-plus" aria-hidden="true"></span>
+              <span class="dropzone-main">拖入或粘贴图片，也可以点击选择</span>
+              <span class="dropzone-sub">PNG / JPEG / WebP，可添加多张</span>
             </label>
-            <button class="icon-button swap" id="swapSize" type="button" title="交换宽高" aria-label="交换宽高">⇄</button>
-            <label class="field">
-              <span class="field-label">高度</span>
-              <input id="height" type="number" min="64" max="4096" step="64" value="512">
-            </label>
-          </div>
-        </div>
 
-        <div class="section">
-          <h2 class="section-title">采样</h2>
-          <div class="field-grid">
+            <div class="reference-grid" id="referenceGrid"></div>
+
+            <div class="section-foot">
+              <p class="hint" id="referenceHint">第一张作为主图，其余作为补充参考。</p>
+              <span class="section-actions">
+                <button class="ghost tiny" id="clearReferences" type="button" hidden>清空</button>
+                <button class="ghost tiny" id="maskEdit" type="button" hidden>编辑蒙版</button>
+              </span>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-head">
+              <h2 class="section-title">提示词</h2>
+              <span class="section-actions">
+                <span class="style-chip" id="assistantStyle" hidden></span>
+                <button class="ghost tiny" id="assistantToggle" type="button">助手设置</button>
+              </span>
+            </div>
+
             <label class="field">
-              <span class="field-label">步数</span>
-              <input id="steps" type="number" min="1" max="100" value="8" list="stepOptions">
-              <datalist id="stepOptions"></datalist>
-            </label>
-            <label class="field">
-              <span class="field-label">引导强度</span>
-              <input id="cfg" type="number" min="0" max="20" step="0.1" value="1">
-            </label>
-            <label class="field">
-              <span class="field-label">张数</span>
-              <input id="count" type="number" min="1" max="8" value="1">
-            </label>
-            <label class="field">
-              <span class="field-label">种子</span>
-              <span class="inline-control">
-                <input id="seed" type="number" min="0" max="2147483647" step="1" placeholder="每次随机" disabled>
-                <button class="ghost tiny" id="randomSeed" type="button" disabled>随机</button>
+              <span class="field-label">中文描述</span>
+              <span class="composer">
+                <textarea id="natureText" rows="2" placeholder="描述画面，例如：银发红眼的少女，穿黑色卫衣，戴耳机，站在夕阳下的屋顶上眺望城市"></textarea>
+                <button class="ghost tiny composer-action" id="enhanceBtn" type="button">转换为提示词</button>
               </span>
             </label>
-            <label class="field checkbox-field">
-              <span class="field-label">随机种子</span>
-              <span class="switch">
-                <input id="randomSeedMode" type="checkbox" checked>
-                <span class="switch-track"><span class="switch-thumb"></span></span>
-              </span>
-            </label>
-          </div>
-          <div class="field-row">
+
             <label class="field">
-              <span class="field-label">采样器</span>
-              <select id="samplerSelect"></select>
+              <span class="field-label">提示词</span>
+              <textarea id="prompt" rows="4" placeholder="英文提示词，可先在上方用中文描述后一键转换"></textarea>
             </label>
+
             <label class="field">
-              <span class="field-label">调度器</span>
-              <select id="schedulerSelect"></select>
+              <span class="field-label">负向提示词</span>
+              <textarea id="negativePrompt" rows="2" placeholder="需要避免的内容"></textarea>
             </label>
           </div>
-          <div class="field-row">
-            <label class="field">
-              <span class="field-label">重绘强度</span>
-              <input id="denoisingStrength" type="number" min="0.05" max="1" step="0.05" value="0.65">
-            </label>
-            <label class="field checkbox-field">
-              <span class="field-label">实时预览</span>
-              <span class="switch">
-                <input id="previewEnabled" type="checkbox" checked>
-                <span class="switch-track"><span class="switch-thumb"></span></span>
-              </span>
-            </label>
+        </section>
+
+        <section class="inspector-panel" id="panel-params" data-panel="params" role="tabpanel" aria-labelledby="tab-params" hidden>
+          <div class="section">
+            <h2 class="section-title">尺寸</h2>
+            <div class="chips" id="sizePresets">
+              <button class="chip" data-size="512x512" type="button" title="512 × 512">512</button>
+              <button class="chip" data-size="768x768" type="button" title="768 × 768">768</button>
+              <button class="chip" data-size="1024x1024" type="button" title="1024 × 1024">1024</button>
+              <button class="chip" data-size="1024x768" type="button" title="1024 × 768">横版</button>
+              <button class="chip" data-size="768x1024" type="button" title="768 × 1024">竖版</button>
+            </div>
+            <div class="size-fields">
+              <label class="field">
+                <span class="field-label">宽度</span>
+                <input id="width" type="number" min="64" max="4096" step="64" value="512">
+              </label>
+              <button class="icon-button swap" id="swapSize" type="button" title="交换宽高" aria-label="交换宽高">⇄</button>
+              <label class="field">
+                <span class="field-label">高度</span>
+                <input id="height" type="number" min="64" max="4096" step="64" value="512">
+              </label>
+            </div>
           </div>
-          <div class="field-row">
-            <label class="field checkbox-field">
-              <span class="field-label">自动标记 NSFW</span>
-              <span class="switch">
-                <input id="autoNsfw" type="checkbox" checked>
-                <span class="switch-track"><span class="switch-thumb"></span></span>
-              </span>
-            </label>
-            <p class="hint field-hint">根据提示词与 LoRA 名称自动判断；生成后仍可手动修改。</p>
-          </div>
+
+          <div class="section">
+            <h2 class="section-title">采样</h2>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">步数</span>
+                <input id="steps" type="number" min="1" max="100" value="8" list="stepOptions">
+                <datalist id="stepOptions"></datalist>
+              </label>
+              <label class="field">
+                <span class="field-label">引导强度</span>
+                <input id="cfg" type="number" min="0" max="20" step="0.1" value="1">
+              </label>
+              <label class="field">
+                <span class="field-label">张数</span>
+                <input id="count" type="number" min="1" max="8" value="1">
+              </label>
+              <label class="field">
+                <span class="field-label">种子</span>
+                <span class="inline-control">
+                  <input id="seed" type="number" min="0" max="2147483647" step="1" placeholder="每次随机" disabled>
+                  <button class="ghost tiny" id="randomSeed" type="button" disabled>随机</button>
+                </span>
+              </label>
+              <label class="field checkbox-field">
+                <span class="field-label">随机种子</span>
+                <span class="switch">
+                  <input id="randomSeedMode" type="checkbox" checked>
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </span>
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">采样器</span>
+                <select id="samplerSelect"></select>
+              </label>
+              <label class="field">
+                <span class="field-label">调度器</span>
+                <select id="schedulerSelect"></select>
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">重绘强度</span>
+                <input id="denoisingStrength" type="number" min="0.05" max="1" step="0.05" value="0.65">
+              </label>
+              <label class="field checkbox-field">
+                <span class="field-label">实时预览</span>
+                <span class="switch">
+                  <input id="previewEnabled" type="checkbox" checked>
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </span>
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field checkbox-field">
+                <span class="field-label">自动标记 NSFW</span>
+                <span class="switch">
+                  <input id="autoNsfw" type="checkbox" checked>
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </span>
+              </label>
+              <p class="hint field-hint">根据提示词与 LoRA 名称自动判断；生成后仍可手动修改。</p>
+            </div>
         </div>
       </section>
 
@@ -340,10 +346,11 @@
     <footer class="inspector-footer">
       <p class="run-summary" id="runSummary"></p>
       <button class="primary generate" id="generate" type="button">开始生成 · 文生图</button>
-      <p class="shortcut">Ctrl + Enter 生成 · Alt + 1–3 切换面板</p>
+      <p class="shortcut">Ctrl + Enter 生成 · Alt + 1–3 切换面板 · Alt + Shift + 1–3 切换页面</p>
     </footer>
   </aside>
 
+  <section class="workflow-page" id="workflowPage"></section>
 </main>
 
 <footer class="statusbar">
@@ -815,24 +822,7 @@
       </div>
     </header>
     <div class="viewer-body">
-      <div class="viewer-stage" id="viewerStage">
-        <button class="viewer-nav prev" id="viewerPrev" type="button" aria-label="上一张">‹</button>
-        <div class="viewer-canvas" id="viewerCanvas">
-          <img id="viewerImage" alt="生成结果" draggable="false">
-          <div class="viewer-nsfw-cover" id="viewerNsfwCover" hidden>
-            <span class="viewer-nsfw-label">NSFW</span>
-            <button class="primary small" id="viewerNsfwReveal" type="button">显示 NSFW 内容</button>
-          </div>
-        </div>
-        <button class="viewer-nav next" id="viewerNext" type="button" aria-label="下一张">›</button>
-        <div class="viewer-tools" id="viewerTools" role="group" aria-label="图像缩放">
-          <button class="ghost tiny" id="viewerZoomOut" type="button" aria-label="缩小">−</button>
-          <button class="ghost tiny" id="viewerZoomFit" type="button">适应</button>
-          <button class="ghost tiny" id="viewerZoomActual" type="button">1:1</button>
-          <button class="ghost tiny" id="viewerZoomIn" type="button" aria-label="放大">+</button>
-          <span class="viewer-zoom-value" id="viewerZoomValue">100%</span>
-        </div>
-      </div>
+      <div class="viewer-stage" id="viewerStage"></div>
       <aside class="viewer-detail" id="viewerDetail">
         <div class="viewer-actions">
           <button class="ghost small" id="viewerCopy" type="button">复制提示词</button>

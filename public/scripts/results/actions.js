@@ -1,11 +1,12 @@
 // 生成结果的通用操作：下载、作参考图、复用参数与复制提示词。
 
 import { applyPresetDefaults, syncChannel, syncUi } from "../generation/catalog.js";
+import { postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
 import { revealTab } from "../core/layout.js";
 import { addReferences } from "../generation/references.js";
 import { writeSettings } from "../core/settings.js";
-import { MODES, state } from "../core/store.js";
+import { MODES, currentPreset, state } from "../core/store.js";
 
 export function resultImage(result, index) {
   return result.images?.[index] ?? null;
@@ -28,9 +29,25 @@ export function downloadResultImage(result, index) {
   link.click();
 }
 
-export async function useResultAsReference(result, index) {
+export async function useResultAsReference(result, index, mode = null) {
   const image = resultImage(result, index);
   if (image === null) {
+    return;
+  }
+  const preset = currentPreset();
+  if (preset === null || preset.referenceLimit < 1) {
+    setStatus("当前模型不支持参考图", "请先在顶栏选择支持图生图的模型");
+    return;
+  }
+  if (state.references.length >= preset.referenceLimit) {
+    setStatus("参考图数量已满", `当前模型最多接收 ${preset.referenceLimit} 张参考图`);
+    return;
+  }
+  const targetMode = typeof mode === "string" && MODES[mode] !== undefined
+    ? mode
+    : state.mode === "generations" ? "edits" : state.mode;
+  if (targetMode === "inpaint" && preset.mask !== true) {
+    setStatus("当前模型不支持局部重绘", "请先在顶栏选择支持蒙版的模型");
     return;
   }
   try {
@@ -40,10 +57,35 @@ export async function useResultAsReference(result, index) {
     }
     const blob = await response.blob();
     addReferences([blob]);
+    state.mode = targetMode;
+    syncUi();
+    await syncChannel();
+    writeSettings();
     revealTab("compose");
-    setStatus("已加入参考图", "第一张参考图就是这张图");
+    setStatus(
+      targetMode === "inpaint" ? "已进入局部重绘" : targetMode === "edits" ? "已进入图生图" : "已加入参考图",
+      targetMode === "inpaint" ? "在画布上涂抹需要修改的区域" : "第一张参考图就是这张图",
+    );
   } catch (error) {
     setStatus("加入参考图失败", error.message);
+  }
+}
+
+export async function toggleResultFavorite(result) {
+  try {
+    const updated = await postJson(`/api/results/${result.id}/favorite`, {
+      favorite: result.favorite !== true,
+    });
+    if (updated === null) {
+      throw new Error("生成结果不存在");
+    }
+    result.favorite = updated.favorite === true;
+    document.dispatchEvent(new CustomEvent("result-updated", { detail: updated }));
+    setStatus(result.favorite ? "已收藏结果" : "已取消收藏", "");
+    return updated;
+  } catch (error) {
+    setStatus("收藏失败", error.message);
+    return null;
   }
 }
 

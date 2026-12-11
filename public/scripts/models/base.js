@@ -32,7 +32,6 @@ import {
   variantLabel,
 } from "./shared.js";
 import { modelState } from "./state.js";
-import { buildWorkflowSection } from "./workflows.js";
 
 document.addEventListener("model-base-stale", () => {
   if (!el.modelOverlay.hidden && modelState.activeTab === "base") {
@@ -332,15 +331,11 @@ export function renderBase() {
   const add = makeButton("添加模型", "ghost small", () => focusInstall("import"));
   add.title = "本地导入、直链下载或从仓库安装";
   toolbar.append(add);
-  const workflows = makeButton("工作流", "ghost small", () => focusInstall("workflows"));
-  workflows.title = "导入、查看、下载、复制或替换 ComfyUI 工作流";
-  toolbar.append(workflows);
   el.modelBody.append(toolbar);
 
   el.modelBody.append(buildImportInstall(allRoots));
   el.modelBody.append(buildRepositoryInstall(allRoots));
   el.modelBody.append(buildCustomInstall(allRoots));
-  el.modelBody.append(buildWorkflowSection());
 
   el.modelBody.append(sectionTitle("模型", "每个模型可以挂多种运行方式；权重缺失时不能装载"));
   const modelList = create("div", "resource-models");
@@ -371,15 +366,11 @@ export async function loadBase() {
   const ticket = ++modelState.baseRequest;
   statusText("正在读取模型清单…");
   try {
-    const [payload, workflowPayload] = await Promise.all([
-      getJson("/api/models"),
-      getJson("/api/workflows"),
-    ]);
+    const payload = await getJson("/api/models");
     if (ticket !== modelState.baseRequest) {
       return;
     }
     modelState.baseView = payload;
-    modelState.workflows = Array.isArray(workflowPayload.items) ? workflowPayload.items : [];
     if (modelState.activeTab === "base") {
       renderBase();
       statusText("模型清单已更新");
