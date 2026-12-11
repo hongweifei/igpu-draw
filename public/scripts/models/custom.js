@@ -22,7 +22,7 @@ import { modelState } from "./state.js";
 
 async function ensureCustomData() {
   const [payload, workflowPayload, models] = await Promise.all([
-    getJson("/api/model-presets"),
+    getJson("/api/models/custom"),
     getJson("/api/workflows"),
     getJson("/api/models"),
   ]);
@@ -214,7 +214,7 @@ function buildCustomForm() {
     save.disabled = true;
     status.textContent = "正在保存…";
     try {
-      const saved = await postJson("/api/model-presets/save", body);
+      const saved = await postJson("/api/models/custom/save", body);
       modelState.customEditing = null;
       modelState.customDraft = null;
       closeModelEditor();
@@ -234,7 +234,7 @@ function buildCustomForm() {
 
 async function quickAddCheckpoint(checkpoint, label) {
   try {
-    const saved = await postJson("/api/model-presets/save", {
+    const saved = await postJson("/api/models/custom/save", {
       label,
       channel: "comfyui",
       family: label,
@@ -323,7 +323,7 @@ export async function deleteCustomPreset(preset) {
     return;
   }
   try {
-    await postJson("/api/model-presets/delete", { id: preset.id });
+    await postJson("/api/models/custom/delete", { id: preset.id });
     await reloadAfterCustomChange(preset.id);
     setStatus("自定义模型已删除", preset.label);
     showToast("自定义模型已删除", { detail: preset.label, kind: "info" });

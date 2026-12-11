@@ -19,8 +19,8 @@ import {
   PREVIEW_KEY,
   PROXY_KEY,
   TOKEN_KEY,
-  formatBytes,
   formatCount,
+  formatSizeKB,
   readSession,
   showSiteSkeletons,
   clearSiteSkeletons,
@@ -127,10 +127,6 @@ function savePreviewMode() {
   for (const entry of cards) {
     applyPreview(entry);
   }
-}
-
-function formatBytesDownloaded(bytes) {
-  return formatBytes(bytes / 1024);
 }
 
 function selectedFile(entry) {
@@ -281,7 +277,7 @@ function renderDownload(entry, downloadState) {
       downloadState.total > 0 ? Math.min(100, Math.floor((downloadState.received / downloadState.total) * 100)) : null;
     entry.progressFill.style.width = percent === null ? "35%" : `${percent}%`;
     if (percent === null) {
-      const amount = formatBytesDownloaded(downloadState.received);
+      const amount = formatSizeKB(downloadState.received / 1024);
       entry.status.textContent = `${downloadState.phase}${amount === "" ? "" : ` · ${amount}`}`;
     } else {
       entry.status.textContent = `${downloadState.phase} · ${percent}%`;
@@ -378,7 +374,7 @@ function renderDownload(entry, downloadState) {
     entry.status.title = entry.button.title;
     return;
   }
-  entry.status.textContent = formatBytes(file?.sizeKB ?? entry.version.sizeKB);
+  entry.status.textContent = formatSizeKB(file?.sizeKB ?? entry.version.sizeKB);
 }
 
 function populateFiles(entry) {
@@ -393,7 +389,7 @@ function populateFiles(entry) {
       const option = create(
         "option",
         "",
-        `${file.name}${file.sizeKB === null ? "" : ` · ${formatBytes(file.sizeKB)}`}${marks.length === 0 ? "" : ` · ${marks.join(" · ")}`}`,
+        `${file.name}${file.sizeKB === null ? "" : ` · ${formatSizeKB(file.sizeKB)}`}${marks.length === 0 ? "" : ` · ${marks.join(" · ")}`}`,
       );
       option.value = file.name;
       entry.fileSelect.append(option);

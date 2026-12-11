@@ -19,17 +19,17 @@ export const routes = [
   },
   {
     method: "GET",
-    pattern: /^\/api\/model-presets$/,
+    pattern: /^\/api\/models\/custom$/,
     handle: () => ({ items: customPresets() }),
   },
   {
     method: "POST",
-    pattern: /^\/api\/model-presets\/save$/,
+    pattern: /^\/api\/models\/custom\/save$/,
     handle: async (match, request) => saveCustomPreset(await readJsonBody(request)),
   },
   {
     method: "POST",
-    pattern: /^\/api\/model-presets\/delete$/,
+    pattern: /^\/api\/models\/custom\/delete$/,
     handle: async (match, request) => {
       const body = await readJsonBody(request);
       return deleteCustomPreset(body.id);

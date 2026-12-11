@@ -5,6 +5,7 @@
 // /api/downloads/<id>/<pause|resume|cancel|retry|remove>。
 
 import { getJson, postJson } from "./api.js";
+import { formatBytes } from "./format.js";
 import { refreshLoras } from "./catalog.js";
 import { el, setStatus } from "./dom.js";
 import { attachModelFile } from "./models/attach.js";
@@ -41,19 +42,6 @@ function kindLabel(kind) {
   return KIND_LABELS[kind] ?? kind;
 }
 
-function formatBytes(value) {
-  const bytes = Number(value) || 0;
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 ** 2) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  if (bytes < 1024 ** 3) {
-    return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  }
-  return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
-}
 
 function formatSpeed(value) {
   const bytes = Number(value) || 0;

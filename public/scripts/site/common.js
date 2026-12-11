@@ -2,6 +2,8 @@
 
 import { create } from "../ui.js";
 
+export { formatCount, formatSizeKB } from "../format.js";
+
 export const TOKEN_KEY = "igpu-draw-civitai-token";
 export const MIRROR_KEY = "igpu-draw-civitai-mirror";
 export const PROXY_KEY = "igpu-draw-civitai-proxy";
@@ -27,29 +29,6 @@ export function writeSession(key, value) {
   }
 }
 
-export function formatBytes(sizeKB) {
-  if (typeof sizeKB !== "number" || sizeKB <= 0) {
-    return "";
-  }
-  if (sizeKB < 1024) {
-    return `${Math.round(sizeKB)} KB`;
-  }
-  if (sizeKB < 1024 * 1024) {
-    return `${(sizeKB / 1024).toFixed(1)} MB`;
-  }
-  return `${(sizeKB / (1024 * 1024)).toFixed(2)} GB`;
-}
-
-export function formatCount(value) {
-  const number = Number(value) || 0;
-  if (number >= 1000000) {
-    return `${(number / 1000000).toFixed(1)}M`;
-  }
-  if (number >= 1000) {
-    return `${(number / 1000).toFixed(1)}K`;
-  }
-  return String(number);
-}
 
 export function showSiteSkeletons(container, count = 6) {
   container.setAttribute("aria-busy", "true");

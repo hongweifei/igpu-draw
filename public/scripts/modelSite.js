@@ -13,8 +13,8 @@ import {
   PREVIEW_KEY,
   PROXY_KEY,
   TOKEN_KEY,
-  formatBytes,
   formatCount,
+  formatSizeKB,
   readSession,
   showSiteSkeletons,
   clearSiteSkeletons,
@@ -208,7 +208,7 @@ function renderCard(entry) {
   entry.refs.version.value = String(entry.versionIndex);
   entry.refs.file.innerHTML = "";
   for (const [index, item] of version.files.entries()) {
-    const size = formatBytes(item.sizeKB);
+    const size = formatSizeKB(item.sizeKB);
     const option = create("option", "", `${item.name}${size === "" ? "" : ` · ${size}`}${item.installed ? " · 已有" : ""}`);
     option.value = String(index);
     entry.refs.file.append(option);
@@ -443,7 +443,7 @@ function renderDetail(entry, model) {
       const row = create("div", "model-detail-file");
       const name = create("code", "resource-path", file.name);
       const meta = create("span", "hint", [
-        formatBytes(file.sizeKB),
+        formatSizeKB(file.sizeKB),
         file.installed ? "已有同名文件" : "",
       ].filter((value) => value !== "").join(" · "));
       row.append(name, meta);

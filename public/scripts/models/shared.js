@@ -4,6 +4,8 @@ import { el } from "../dom.js";
 import { create } from "../ui.js";
 import { modelState } from "./state.js";
 
+export { formatBytes } from "../format.js";
+
 export function hideModelManager() {
   document.dispatchEvent(new CustomEvent("model-manager-close"));
 }
@@ -58,21 +60,6 @@ export function openModelEditor(title, hint, content) {
 export function closeModelEditor() {
   el.modelEditorOverlay.hidden = true;
   el.modelEditorBody.innerHTML = "";
-}
-
-export function formatBytes(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number) || number <= 0) {
-    return "0 B";
-  }
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let size = number;
-  let unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit += 1;
-  }
-  return `${size.toFixed(unit <= 1 ? 0 : 1)} ${units[unit]}`;
 }
 
 export function statusText(text) {
