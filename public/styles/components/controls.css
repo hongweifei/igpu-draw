@@ -403,6 +403,10 @@
   }
 }
 
+.assistant-context:empty {
+  display: none;
+}
+
 .assistant-context {
   padding: 7px 10px;
   background: var(--bg-surface);

@@ -1,39 +1,14 @@
-// AI 帮画：调用 OpenAI 兼容接口，由助手通过原生工具决定绘图或准备提示词。
+// AI 帮画：使用统一外部模型配置中选定的模型调用 OpenAI 兼容接口。
 //
-// 接口、模型、密钥、图片输入与工具执行方式由用户在助手设置中选择。
-// 密钥可以不填，方便本地 OpenAI 兼容服务。
+// 供应商地址、API Key 与输入输出能力来自模型管理；浏览器只保存模型选择
+// 与提示词格式。
+
+import { externalModel } from "../models/external.mjs";
 
 const CHAT_TIMEOUT_MS = 120000;
-const MODELS_TIMEOUT_MS = 20000;
 const MAX_DESCRIPTION = 6000;
-const MAX_IMAGES = 10;
-
-function cleanBaseUrl(value) {
-  if (typeof value !== "string" || value.trim() === "") {
-    throw new Error("缺少助手接口地址");
-  }
-  let url;
-  try {
-    url = new URL(value.trim());
-  } catch {
-    throw new Error("助手接口地址不合法");
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error("助手接口地址必须使用 http 或 https");
-  }
-  return url.toString().replace(/\/+$/, "");
-}
-
-function cleanModel(value) {
-  if (typeof value !== "string" || value.trim() === "") {
-    throw new Error("缺少助手模型");
-  }
-  return value.trim();
-}
-
-function cleanApiKey(value) {
-  return typeof value === "string" ? value.trim() : "";
-}
+const MAX_MEDIA = 10;
+const MAX_REFERENCES = 10;
 
 function headersFor(settings) {
   const headers = { "Content-Type": "application/json" };
@@ -54,75 +29,68 @@ function errorDetail(text, status) {
   return `在线接口返回 ${status}：${detail}`;
 }
 
-function buildUserContent(description, images) {
-  if (images.length === 0) {
+function cleanMedia(value) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const media = [];
+  for (const item of value.slice(0, MAX_MEDIA)) {
+    if (typeof item !== "object" || item === null) {
+      continue;
+    }
+    const mime = typeof item.mime === "string" ? item.mime.trim().toLowerCase() : "";
+    const data = typeof item.data === "string" ? item.data.trim() : "";
+    if (data === "" || (!mime.startsWith("image/") && !mime.startsWith("video/"))) {
+      continue;
+    }
+    media.push({ mime, data });
+  }
+  return media;
+}
+
+function mediaKind(item) {
+  return item.mime.startsWith("video/") ? "video" : "image";
+}
+
+function inputFor(model) {
+  return {
+    text: model.input.includes("text"),
+    image: model.input.includes("image"),
+    video: model.input.includes("video"),
+  };
+}
+
+function acceptedMedia(media, input) {
+  return media.filter((item) => input[mediaKind(item)] === true);
+}
+
+function mediaCounts(media) {
+  return {
+    images: media.filter((item) => mediaKind(item) === "image").length,
+    videos: media.filter((item) => mediaKind(item) === "video").length,
+  };
+}
+
+function buildUserContent(description, media, input) {
+  if (media.length === 0) {
     return description;
   }
   const content = [];
-  content.push({
-    type: "text",
-    text: description === "" ? "请理解这些参考图，结合文字要求准备绘图" : description,
-  });
-  for (const base64 of images) {
-    content.push({ type: "image_url", image_url: { url: `data:image/png;base64,${base64}` } });
+  if (input.text) {
+    content.push({
+      type: "text",
+      text: description === "" ? "请理解这些附件，结合文字要求准备绘图" : description,
+    });
+  }
+  for (const item of media) {
+    const url = `data:${item.mime};base64,${item.data}`;
+    if (mediaKind(item) === "video") {
+      content.push({ type: "video_url", video_url: { url } });
+    } else {
+      content.push({ type: "image_url", image_url: { url } });
+    }
   }
   return content;
-}
-
-function parseModelIds(payload) {
-  const list = Array.isArray(payload?.data)
-    ? payload.data
-    : Array.isArray(payload?.models)
-      ? payload.models
-      : [];
-  return list
-    .map((item) => (typeof item === "string" ? item : item?.id ?? item?.name ?? ""))
-    .filter((item) => typeof item === "string" && item !== "");
-}
-
-async function requestModels(settings, requireModel) {
-  const response = await fetch(`${settings.baseUrl}/models`, {
-    headers: headersFor(settings),
-    signal: AbortSignal.timeout(MODELS_TIMEOUT_MS),
-  });
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(errorDetail(text, response.status));
-  }
-  let payload;
-  try {
-    payload = JSON.parse(text);
-  } catch {
-    throw new Error("模型列表接口返回的不是 JSON");
-  }
-  const models = parseModelIds(payload);
-  if (requireModel && !models.includes(settings.model)) {
-    return {
-      ok: true,
-      models,
-      count: models.length,
-      modelFound: false,
-      warning: `模型列表中没有 ${settings.model}，仍可尝试直接调用。`,
-    };
-  }
-  return { ok: true, models, count: models.length, modelFound: true };
-}
-
-export async function assistantModels(payload) {
-  const settings = {
-    baseUrl: cleanBaseUrl(payload.baseUrl),
-    apiKey: cleanApiKey(payload.apiKey),
-  };
-  return await requestModels(settings, false);
-}
-
-export async function testAssistant(payload) {
-  const settings = {
-    baseUrl: cleanBaseUrl(payload.baseUrl),
-    apiKey: cleanApiKey(payload.apiKey),
-    model: typeof payload.model === "string" ? payload.model.trim() : "",
-  };
-  return await requestModels(settings, settings.model !== "");
 }
 
 function loraHints(payload) {
@@ -211,23 +179,19 @@ function cleanContext(value) {
     width: Number.isFinite(Number(value.width)) ? Number(value.width) : null,
     height: Number.isFinite(Number(value.height)) ? Number(value.height) : null,
     referenceCount: Number.isFinite(Number(value.referenceCount))
-      ? Math.max(0, Math.min(MAX_IMAGES, Number(value.referenceCount)))
+      ? Math.max(0, Math.min(MAX_REFERENCES, Number(value.referenceCount)))
       : 0,
   };
 }
 
-function cleanVision(value) {
-  return value === "on" || value === "off" ? value : "auto";
+function mediaErrorMessage(message) {
+  return /(not support|unsupported|does not support|invalid.*(content|type|image|video|media|attachment)|unknown.*(content|type)|vision|multimodal|image_url|video_url)/i.test(message);
 }
 
-function visionErrorMessage(message) {
-  return /(not support|unsupported|does not support|invalid.*(content|type|image|media)|unknown.*(content|type)|vision|multimodal|image_url)/i.test(message);
-}
-
-function buildDrawMessages(history, description, images) {
+function buildDrawMessages(history, description, media, input) {
   return [
     ...history.map((item) => ({ role: item.role, content: item.content })),
-    { role: "user", content: buildUserContent(description, images) },
+    { role: "user", content: buildUserContent(description, media, input) },
   ];
 }
 
@@ -283,7 +247,7 @@ function drawTools(presets) {
   ];
 }
 
-function buildAssistantPrompt({ presets, context, imageCount, loras, imagesAvailable }) {
+function buildAssistantPrompt({ presets, context, media, expectedMedia, input, loras }) {
   const modelLines = presets.map((preset) => JSON.stringify(preset)).join("\n");
   const current = presets.find((preset) => preset.id === context.presetId) ?? null;
   const lines = [
@@ -299,11 +263,12 @@ function buildAssistantPrompt({ presets, context, imageCount, loras, imagesAvail
     "- 用户要求改图、继承角色、保持构图或局部重绘时，选择支持参考图的模型，并在 reference_indices 中列出候选图片序号。",
     "- 图片只用于观察风格或氛围时，use_images 为 true，reference_indices 可以为空。",
     `- 提示词格式：${context.styleLabel ?? "自然语言"}。`,
-    `- 本轮候选图片数量：${imageCount}。`,
+    `- 本轮候选附件：${media.images} 张图片、${media.videos} 个视频。`,
     `- 当前已有生成参考图：${context.referenceCount} 张。`,
+    `- 当前外部模型输入支持：${[input.text ? "文本" : "", input.image ? "图片" : "", input.video ? "视频" : ""].filter((item) => item !== "").join("、")}。`,
   ];
-  if (!imagesAvailable) {
-    lines.push("- 当前助手模型只能接收文字，图片没有发送给它。");
+  if (expectedMedia > 0 && media.images + media.videos === 0) {
+    lines.push("- 本轮附件没有发送给模型，请只根据文字理解需求。");
   }
   if (current !== null) {
     lines.push(`- 当前模型：${current.id}（${current.label}，${current.channelLabel}）。`);
@@ -322,23 +287,25 @@ function buildAssistantPrompt({ presets, context, imageCount, loras, imagesAvail
   return lines.join("\n");
 }
 
-async function openDrawStream(settings, history, description, initialImages, presets, context, loras, style, vision, signal) {
-  let images = vision === "off" ? [] : initialImages;
-  let visionFallback = false;
+async function openDrawStream(settings, history, description, initialMedia, input, presets, context, loras, style, signal) {
+  const expectedMedia = acceptedMedia(initialMedia, input).length;
+  let media = acceptedMedia(initialMedia, input);
+  let mediaFallback = false;
   const request = async () => {
     const system = buildAssistantPrompt({
       presets,
       context: { ...context, styleLabel: style === "tags" ? "标签式" : "自然语言" },
-      imageCount: images.length,
+      media: mediaCounts(media),
+      expectedMedia,
+      input,
       loras,
-      imagesAvailable: images.length > 0,
     });
     return fetch(`${settings.baseUrl}/chat/completions`, {
       method: "POST",
       headers: headersFor(settings),
       body: JSON.stringify({
         model: settings.model,
-        messages: [{ role: "system", content: system }, ...buildDrawMessages(history, description, images)],
+        messages: [{ role: "system", content: system }, ...buildDrawMessages(history, description, media, input)],
         tools: drawTools(presets),
         tool_choice: "auto",
         temperature: 0.65,
@@ -352,17 +319,17 @@ async function openDrawStream(settings, history, description, initialImages, pre
   if (!upstream.ok) {
     const text = await upstream.text();
     const error = new Error(errorDetail(text, upstream.status));
-    if (vision !== "auto" || images.length === 0 || !visionErrorMessage(error.message)) {
+    if (media.length === 0 || !mediaErrorMessage(error.message)) {
       throw error;
     }
-    visionFallback = true;
-    images = [];
+    mediaFallback = true;
+    media = [];
     upstream = await request();
     if (!upstream.ok) {
       throw new Error(errorDetail(await upstream.text(), upstream.status));
     }
   }
-  return { upstream, images, visionFallback };
+  return { upstream, media, mediaFallback };
 }
 
 async function readUpstreamEvents(upstream, onContent, onToolCall) {
@@ -453,52 +420,55 @@ function cleanToolCalls(parts, presets, imageCount) {
 }
 
 export async function streamDrawAssistant(payload, response) {
+  const externalModelId = typeof payload.externalModelId === "string" ? payload.externalModelId.trim() : "";
+  const resolved = externalModel(externalModelId);
+  if (resolved === null) {
+    throw new Error("请选择外部模型");
+  }
+  if (!resolved.model.input.includes("text") || !resolved.model.output.includes("text")) {
+    throw new Error("AI 帮画需要文本输入与文本输出能力");
+  }
   const settings = {
-    baseUrl: cleanBaseUrl(payload.baseUrl),
-    apiKey: cleanApiKey(payload.apiKey),
-    model: cleanModel(payload.model),
+    baseUrl: resolved.provider.baseUrl,
+    apiKey: resolved.provider.apiKey,
+    model: resolved.model.name,
   };
+  const input = inputFor(resolved.model);
   const description = typeof payload.description === "string"
     ? payload.description.trim().slice(0, MAX_DESCRIPTION)
     : "";
-  const images = Array.isArray(payload.images)
-    ? payload.images
-        .filter((item) => typeof item === "string" && item.trim() !== "")
-        .map((item) => item.trim())
-        .slice(0, MAX_IMAGES)
-    : [];
-  if (description === "" && images.length === 0) {
-    throw new Error("请说明你想画的内容或添加图片");
+  const media = cleanMedia(payload.media);
+  if (description === "" && media.length === 0) {
+    throw new Error("请说明你想画的内容或添加附件");
   }
   const presets = cleanPresets(payload.presets);
   const context = cleanContext(payload.context);
   const loras = loraHints(payload.loras);
   const history = cleanHistory(payload.history);
   const style = payload.style === "tags" ? "tags" : "natural";
-  const vision = cleanVision(payload.vision);
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
   response.on("close", () => controller.abort());
   let upstream;
-  let sentImages;
-  let visionFallback;
+  let sentMedia;
+  let mediaFallback;
   try {
     const opened = await openDrawStream(
       settings,
       history,
       description,
-      images,
+      media,
+      input,
       presets,
       context,
       loras,
       style,
-      vision,
       controller.signal,
     );
     upstream = opened.upstream;
-    sentImages = opened.images;
-    visionFallback = opened.visionFallback;
+    sentMedia = opened.media;
+    mediaFallback = opened.mediaFallback;
   } catch (error) {
     clearTimeout(timeout);
     throw error;
@@ -517,7 +487,8 @@ export async function streamDrawAssistant(payload, response) {
     }
     response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
-  sendEvent("meta", { visionFallback, imagesSent: sentImages.length });
+  const sentCounts = mediaCounts(sentMedia);
+  sendEvent("meta", { mediaFallback, imagesSent: sentCounts.images, videosSent: sentCounts.videos });
 
   let content = "";
   let lastReply = "";
@@ -550,15 +521,16 @@ export async function streamDrawAssistant(payload, response) {
       }
       toolParts.set(index, existing);
     });
-    const toolCalls = cleanToolCalls(toolParts, presets, sentImages.length);
+    const toolCalls = cleanToolCalls(toolParts, presets, sentCounts.images);
     if (content.trim() === "" && toolCalls.length === 0) {
       throw new Error("模型没有返回文字或工具调用");
     }
     sendEvent("done", {
       reply: content.trim().slice(0, 2000),
       toolCalls,
-      imagesSent: sentImages.length,
-      visionFallback,
+      imagesSent: sentCounts.images,
+      videosSent: sentCounts.videos,
+      mediaFallback,
     });
   } catch (error) {
     if (!response.destroyed) {

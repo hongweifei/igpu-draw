@@ -1,61 +1,36 @@
-// AI 助手设置：接口地址、模型、密钥、提示词格式、图片输入与工具执行方式。
+// AI 助手设置：从统一外部模型配置中选择模型，并设置提示词格式与绘图执行方式。
 
-import { postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
 import { ASSISTANT_KEY, readStored, writeStored } from "../core/store.js";
-
-const STYLE_LABELS = { tags: "标签式", natural: "自然语言" };
+import { openModelManager } from "../models/manager.js";
+import {
+  assistantExternalModels,
+  externalModelById,
+  externalModelCapabilities,
+  externalModelLabel,
+  loadExternalOptions,
+} from "../models/external-options.js";
 
 let previousFocus = null;
-let testBusy = false;
-
-function normalizeBaseUrl(value) {
-  return value.trim().replace(/\/+$/, "");
-}
 
 function storedSettings() {
   const stored = readStored(ASSISTANT_KEY);
   if (stored === null || typeof stored !== "object") {
-    return { baseUrl: "", model: "", apiKey: "", style: "natural", vision: "auto", toolMode: "auto" };
+    return { externalModelId: "", style: "natural", toolMode: "auto" };
   }
   return {
-    baseUrl: typeof stored.baseUrl === "string" ? normalizeBaseUrl(stored.baseUrl) : "",
-    model: typeof stored.model === "string" ? stored.model.trim() : "",
-    apiKey: typeof stored.apiKey === "string" ? stored.apiKey.trim() : "",
+    externalModelId: typeof stored.externalModelId === "string" ? stored.externalModelId.trim() : "",
     style: stored.style === "tags" ? "tags" : "natural",
-    vision: stored.vision === "on" || stored.vision === "off" ? stored.vision : "auto",
     toolMode: stored.toolMode === "confirm" ? "confirm" : "auto",
   };
 }
 
 function formSettings() {
   return {
-    baseUrl: normalizeBaseUrl(el.assistantUrl.value),
-    model: el.assistantModel.value.trim(),
-    apiKey: el.assistantKey.value.trim(),
+    externalModelId: el.assistantExternalModel.value,
     style: el.assistantPromptStyle.value === "tags" ? "tags" : "natural",
-    vision: el.assistantVision.value === "on" || el.assistantVision.value === "off"
-      ? el.assistantVision.value
-      : "auto",
     toolMode: el.assistantToolMode.value === "confirm" ? "confirm" : "auto",
   };
-}
-
-function endpointSettings() {
-  return {
-    baseUrl: normalizeBaseUrl(el.assistantUrl.value),
-    apiKey: el.assistantKey.value.trim(),
-    model: el.assistantModel.value.trim(),
-  };
-}
-
-function validBaseUrl(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
 }
 
 export function assistantSettings() {
@@ -63,12 +38,21 @@ export function assistantSettings() {
 }
 
 export function assistantSettingsIssue(settings) {
-  return settingsIssue(settings);
+  if (settings.externalModelId === "") {
+    return { field: el.assistantExternalModel, message: "请选择外部模型。" };
+  }
+  const resolved = externalModelById(settings.externalModelId);
+  if (resolved === null) {
+    return { field: el.assistantExternalModel, message: "选择的外部模型不存在，请重新选择。" };
+  }
+  if (!resolved.model.input.includes("text") || !resolved.model.output.includes("text")) {
+    return { field: el.assistantExternalModel, message: "AI 帮画需要文本输入与文本输出能力。" };
+  }
+  return null;
 }
 
 export function assistantConfigured() {
-  const settings = storedSettings();
-  return isConfigured(settings);
+  return assistantSettingsIssue(storedSettings()) === null;
 }
 
 export function updateAssistantStyle(style) {
@@ -78,45 +62,10 @@ export function updateAssistantStyle(style) {
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: next }));
 }
 
-function isConfigured(settings) {
-  return validBaseUrl(settings.baseUrl) && settings.model !== "";
-}
-
-function settingsIssue(settings) {
-  if (settings.baseUrl === "") {
-    return { field: el.assistantUrl, message: "请填写助手接口地址。" };
-  }
-  if (!validBaseUrl(settings.baseUrl)) {
-    return { field: el.assistantUrl, message: "接口地址需要是有效的 http 或 https 地址。" };
-  }
-  if (settings.model === "") {
-    return { field: el.assistantModel, message: "请填写模型名称。" };
-  }
-  return null;
-}
-
-function updateContext(settings) {
-  const vision = settings.vision === "on" ? "始终发送图片" : settings.vision === "off" ? "只发送文字" : "自动判断图片输入";
-  el.assistantContext.textContent =
-    `输出格式：${STYLE_LABELS[settings.style]}。${vision}。助手按当前格式准备提示词，并通过工具决定是否立即绘图。`;
-}
-
 function clearError() {
   el.assistantError.hidden = true;
   el.assistantError.textContent = "";
-  for (const field of [el.assistantUrl, el.assistantModel, el.assistantKey]) {
-    field.removeAttribute("aria-invalid");
-  }
-}
-
-function testStatus(message, kind = "") {
-  el.assistantTestStatus.textContent = message;
-  el.assistantTestStatus.classList.toggle("error", kind === "error");
-  el.assistantTestStatus.classList.toggle("success", kind === "success");
-}
-
-function clearTestStatus() {
-  testStatus("");
+  el.assistantExternalModel.removeAttribute("aria-invalid");
 }
 
 function showError(message, field) {
@@ -129,55 +78,83 @@ function showError(message, field) {
 
 function focusField(field) {
   field.focus();
-  if (typeof field.select === "function") {
-    field.select();
-  }
 }
 
-function resetKeyVisibility() {
-  el.assistantKey.type = "password";
-  el.assistantKeyToggle.textContent = "显示";
-  el.assistantKeyToggle.setAttribute("aria-pressed", "false");
+function updateCapabilities() {
+  const resolved = externalModelById(el.assistantExternalModel.value);
+  if (resolved === null) {
+    el.assistantModelCapabilities.textContent = assistantExternalModels().length === 0
+      ? "没有可用的外部模型。请先在模型管理中新增。"
+      : "请选择一个支持文本输入与输出的外部模型。";
+    el.assistantContext.textContent = "";
+    return;
+  }
+  el.assistantModelCapabilities.textContent = externalModelCapabilities(resolved.model);
+  el.assistantContext.textContent = `${resolved.provider.name} · ${externalModelLabel(resolved.model)}`;
+}
+
+function renderModelOptions(settings) {
+  const models = assistantExternalModels();
+  const groups = new Map();
+  for (const model of models) {
+    const group = groups.get(model.providerId) ?? { name: model.providerName, models: [] };
+    group.models.push(model);
+    groups.set(model.providerId, group);
+  }
+  el.assistantExternalModel.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = models.length === 0 ? "没有可用的外部模型" : "请选择外部模型";
+  el.assistantExternalModel.append(placeholder);
+  for (const group of groups.values()) {
+    const optgroup = document.createElement("optgroup");
+    optgroup.label = group.name;
+    for (const model of group.models) {
+      const option = document.createElement("option");
+      option.value = model.id;
+      option.textContent = externalModelLabel(model);
+      optgroup.append(option);
+    }
+    el.assistantExternalModel.append(optgroup);
+  }
+  const stored = models.some((model) => model.id === settings.externalModelId);
+  el.assistantExternalModel.value = stored ? settings.externalModelId : "";
+  updateCapabilities();
 }
 
 function fillForm(settings) {
-  el.assistantUrl.value = settings.baseUrl;
-  el.assistantModel.value = settings.model;
-  el.assistantKey.value = settings.apiKey;
   el.assistantPromptStyle.value = settings.style;
-  el.assistantVision.value = settings.vision;
   el.assistantToolMode.value = settings.toolMode;
-  resetKeyVisibility();
+  renderModelOptions(settings);
   clearError();
-  clearTestStatus();
 }
 
-function firstEmptyField(settings) {
-  if (settings.baseUrl === "") {
-    return el.assistantUrl;
+async function refreshOptions(settings) {
+  el.assistantModelCapabilities.textContent = "正在读取外部模型…";
+  try {
+    await loadExternalOptions();
+    renderModelOptions(settings);
+  } catch (error) {
+    el.assistantModelCapabilities.textContent = `读取外部模型失败：${error.message}`;
+    showError(`读取外部模型失败：${error.message}`, null);
   }
-  if (settings.model === "") {
-    return el.assistantModel;
-  }
-  return el.assistantUrl;
 }
 
 export function openAssistantSettings(message = "", field = null) {
   previousFocus = document.activeElement;
   const settings = storedSettings();
   fillForm(settings);
-  updateContext(settings);
   el.assistantOverlay.hidden = false;
   if (message !== "") {
     showError(message, field);
   }
-  focusField(field ?? firstEmptyField(settings));
+  void refreshOptions(settings);
+  el.assistantExternalModel.focus();
 }
 
 function hideAssistantSettings() {
   el.assistantOverlay.hidden = true;
   clearError();
-  clearTestStatus();
   const target = previousFocus !== null && previousFocus.isConnected && previousFocus.disabled !== true
     ? previousFocus
     : null;
@@ -193,112 +170,26 @@ export function closeAssistantSettings() {
 
 function saveAssistantSettings() {
   const settings = formSettings();
-  const issue = settingsIssue(settings);
+  const issue = assistantSettingsIssue(settings);
   if (issue !== null) {
     showError(issue.message, issue.field);
     focusField(issue.field);
     return;
   }
   writeStored(ASSISTANT_KEY, settings);
+  const resolved = externalModelById(settings.externalModelId);
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: settings }));
   hideAssistantSettings();
-  setStatus("助手设置已保存", `${settings.model} · ${STYLE_LABELS[settings.style]}`);
+  setStatus("助手设置已保存", resolved === null ? "" : externalModelLabel(resolved.model));
 }
 
 function clearAssistantSettings() {
   localStorage.removeItem(ASSISTANT_KEY);
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: null }));
   el.assistantPromptStyle.value = "natural";
-  el.assistantModelList.innerHTML = "";
+  el.assistantExternalModel.value = "";
   hideAssistantSettings();
   setStatus("助手设置已清除", "");
-}
-
-function toggleKeyVisibility() {
-  const visible = el.assistantKey.type === "password";
-  el.assistantKey.type = visible ? "text" : "password";
-  el.assistantKeyToggle.textContent = visible ? "隐藏" : "显示";
-  el.assistantKeyToggle.setAttribute("aria-pressed", String(visible));
-}
-
-function populateModels(models) {
-  el.assistantModelList.innerHTML = "";
-  for (const model of models) {
-    const option = document.createElement("option");
-    option.value = model;
-    el.assistantModelList.append(option);
-  }
-  if (el.assistantModel.value.trim() === "" && models.length > 0) {
-    el.assistantModel.value = models[0];
-  }
-}
-
-function validateEndpointFields() {
-  const settings = endpointSettings();
-  if (!validBaseUrl(settings.baseUrl)) {
-    showError("请先填写有效的接口地址。", el.assistantUrl);
-    focusField(el.assistantUrl);
-    return null;
-  }
-  clearError();
-  return settings;
-}
-
-async function fetchModels() {
-  if (testBusy) {
-    return;
-  }
-  const settings = validateEndpointFields();
-  if (settings === null) {
-    return;
-  }
-  testBusy = true;
-  el.assistantFetchModels.disabled = true;
-  el.assistantTest.disabled = true;
-  testStatus("正在读取模型…");
-  try {
-    const result = await postJson("/api/assistant/models", {
-      baseUrl: settings.baseUrl,
-      apiKey: settings.apiKey,
-    });
-    populateModels(result.models ?? []);
-    testStatus(`连接成功 · 读取到 ${result.count ?? 0} 个模型`, "success");
-  } catch (error) {
-    testStatus(error.message, "error");
-  } finally {
-    testBusy = false;
-    el.assistantFetchModels.disabled = false;
-    el.assistantTest.disabled = false;
-  }
-}
-
-async function testConnection() {
-  if (testBusy) {
-    return;
-  }
-  const settings = validateEndpointFields();
-  if (settings === null) {
-    return;
-  }
-  testBusy = true;
-  el.assistantFetchModels.disabled = true;
-  el.assistantTest.disabled = true;
-  testStatus("正在测试连接…");
-  try {
-    const result = await postJson("/api/assistant/test", settings);
-    populateModels(result.models ?? []);
-    if (result.modelFound === false) {
-      testStatus(result.warning ?? `模型列表中没有 ${settings.model}`, "error");
-    } else {
-      testStatus(`连接成功 · ${result.count ?? 0} 个模型`, "success");
-    }
-  } catch (error) {
-    testStatus(error.message, "error");
-  } finally {
-    testBusy = false;
-    el.assistantFetchModels.disabled = false;
-    el.assistantTest.disabled = false;
-  }
 }
 
 export function startAssistantSettings() {
@@ -313,21 +204,20 @@ export function startAssistantSettings() {
     event.preventDefault();
     saveAssistantSettings();
   });
-  el.assistantKeyToggle.addEventListener("click", toggleKeyVisibility);
-  el.assistantClear.addEventListener("click", clearAssistantSettings);
-  el.assistantFetchModels.addEventListener("click", () => {
-    void fetchModels();
+  el.assistantManageModels.addEventListener("click", () => {
+    closeAssistantSettings();
+    openModelManager("external");
   });
-  el.assistantTest.addEventListener("click", () => {
-    void testConnection();
+  el.assistantExternalModel.addEventListener("change", () => {
+    clearError();
+    updateCapabilities();
   });
   el.assistantPromptStyle.addEventListener("change", () => {
-    updateContext(formSettings());
+    clearError();
   });
-  for (const field of [el.assistantUrl, el.assistantModel, el.assistantKey]) {
-    field.addEventListener("input", () => {
-      clearError();
-      clearTestStatus();
-    });
-  }
+  document.addEventListener("external-options-changed", () => {
+    if (!el.assistantOverlay.hidden) {
+      renderModelOptions(formSettings());
+    }
+  });
 }

@@ -3,6 +3,7 @@
 import { el } from "../core/dom.js";
 import { openLoraSite } from "../sites/lora-site.js";
 import { loadBase } from "./base.js";
+import { loadExternalModels, saveExternalModels } from "./external.js";
 import { loadLoras } from "./loras.js";
 import { closeModelEditor, statusText } from "./shared.js";
 import { modelState } from "./state.js";
@@ -14,8 +15,15 @@ function setTab(tab) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
   }
+  const external = tab === "external";
+  el.modelExternalSave.hidden = !external;
+  el.modelSiteOpen.hidden = external;
+  el.modelSite.hidden = external;
+  el.modelDownloads.hidden = external;
   if (tab === "loras") {
     void loadLoras();
+  } else if (tab === "external") {
+    void loadExternalModels();
   } else {
     void loadBase();
   }
@@ -34,6 +42,8 @@ export function closeModelManager() {
 export function refreshModelManager() {
   if (modelState.activeTab === "loras") {
     void loadLoras();
+  } else if (modelState.activeTab === "external") {
+    void loadExternalModels(true);
   } else {
     void loadBase();
   }
@@ -50,6 +60,9 @@ export function startModels() {
     }
   });
   el.modelRefresh.addEventListener("click", refreshModelManager);
+  el.modelExternalSave.addEventListener("click", () => {
+    void saveExternalModels();
+  });
   el.modelOverlay.addEventListener("click", (event) => {
     if (event.target === el.modelOverlay) {
       closeModelManager();

@@ -401,7 +401,7 @@
           <option value="tags">标签式</option>
         </select>
       </label>
-      <input id="aiDrawImages" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+      <input id="aiDrawMedia" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" multiple hidden>
       <button class="ghost tiny" id="aiDrawAttach" type="button">添加图片</button>
     </div>
     <div class="ai-draw-candidates" id="aiDrawCandidates" hidden></div>
@@ -421,7 +421,7 @@
     <header class="modal-head">
       <div>
         <h3 id="assistantTitle">AI 助手设置</h3>
-        <p class="hint">配置 AI 帮画的接口、模型、提示词格式、图片输入与绘图执行。密钥只保存在本浏览器。</p>
+        <p class="hint">AI 帮画统一使用外部模型配置中的模型；这里只选择模型、提示词格式与绘图执行方式。</p>
       </div>
       <div class="modal-actions">
         <button class="icon-button" id="assistantClose" type="button" aria-label="关闭">×</button>
@@ -431,34 +431,18 @@
       <p class="assistant-context" id="assistantContext"></p>
       <p class="form-error" id="assistantError" role="alert" hidden></p>
       <label class="field">
-        <span class="field-label">接口地址</span>
-        <input id="assistantUrl" type="url" placeholder="https://api.deepseek.com/v1" autocomplete="url">
+        <span class="field-label">外部模型</span>
+        <select id="assistantExternalModel"></select>
+        <span class="hint" id="assistantModelCapabilities"></span>
       </label>
-      <label class="field">
-        <span class="field-label">模型</span>
-        <input id="assistantModel" type="text" list="assistantModelList" placeholder="deepseek-chat" autocomplete="off">
-        <datalist id="assistantModelList"></datalist>
-      </label>
-      <label class="field">
-        <span class="field-label">API Key（本地接口可留空）</span>
-        <span class="secret-field">
-          <input id="assistantKey" type="password" placeholder="sk-..." autocomplete="off">
-          <button class="ghost tiny secret-toggle" id="assistantKeyToggle" type="button" aria-pressed="false">显示</button>
-        </span>
-      </label>
+      <div class="assistant-model-actions">
+        <button class="ghost tiny" id="assistantManageModels" type="button">管理外部模型</button>
+      </div>
       <label class="field">
         <span class="field-label">提示词格式</span>
         <select id="assistantPromptStyle">
           <option value="tags">标签式 · 英文逗号分隔标签</option>
           <option value="natural">自然语言 · 连贯英文描述</option>
-        </select>
-      </label>
-      <label class="field">
-        <span class="field-label">图片输入</span>
-        <select id="assistantVision">
-          <option value="auto">自动 · 先尝试图片，模型不支持时改用纯文本</option>
-          <option value="on">支持 · 始终发送图片</option>
-          <option value="off">不支持 · 只发送文字</option>
         </select>
       </label>
       <label class="field">
@@ -468,15 +452,10 @@
           <option value="confirm">先确认 · 在对话中点击执行</option>
         </select>
       </label>
-      <div class="assistant-tools">
-        <button class="ghost tiny" id="assistantFetchModels" type="button">读取模型</button>
-        <button class="ghost tiny" id="assistantTest" type="button">测试连接</button>
-        <span class="assistant-test-status" id="assistantTestStatus" role="status"></span>
-      </div>
-      <p class="hint">自动模式会先发送图片；接口明确拒绝图片输入时，会改用纯文本重试。API Key 只保存在本浏览器。</p>
+      <p class="hint">外部模型的供应商、接口与输入输出能力在模型管理中统一维护。</p>
     </form>
     <footer class="modal-foot">
-      <span class="hint">设置保存在浏览器本地。</span>
+      <span class="hint">模型选择保存在浏览器本地。</span>
       <button class="ghost tiny" id="assistantClear" type="button" title="清除本地保存的助手设置">清除设置</button>
       <span class="modal-foot-actions">
         <button class="ghost small" id="assistantCancel" type="button">取消</button>
@@ -538,8 +517,8 @@
   <div class="modal resource-modal" role="dialog" aria-modal="true" aria-labelledby="modelTitle">
     <header class="modal-head">
       <div>
-        <h3 id="modelTitle">模型与 LoRA 管理</h3>
-        <p class="hint">管理模型与运行方式、安装权重、编辑运行参数与清理本地文件。</p>
+        <h3 id="modelTitle">模型、LoRA 与外部模型</h3>
+        <p class="hint">管理模型与运行方式、外部模型配置、安装权重与清理本地文件。</p>
       </div>
       <div class="modal-actions">
         <button class="icon-button" id="modelRefresh" type="button" title="刷新清单" aria-label="刷新清单">↻</button>
@@ -549,11 +528,13 @@
     <div class="resource-tabs" id="modelTabs" role="tablist" aria-label="资源类型">
       <button class="resource-tab active" data-tab="base" role="tab" aria-selected="true" type="button">模型</button>
       <button class="resource-tab" data-tab="loras" role="tab" aria-selected="false" type="button">LoRA</button>
+      <button class="resource-tab" data-tab="external" role="tab" aria-selected="false" type="button">外部模型</button>
     </div>
     <div class="modal-body resource-body" id="modelBody"></div>
     <footer class="modal-foot">
       <span class="hint" id="modelStatus" role="status">正在读取模型清单…</span>
       <span class="modal-foot-actions">
+        <button class="primary small" id="modelExternalSave" type="button" hidden>保存外部模型</button>
         <button class="ghost small" id="modelSiteOpen" type="button">模型站点</button>
         <button class="ghost small" id="modelSite" type="button">LoRA 站点</button>
         <button class="ghost small" id="modelDownloads" type="button">下载管理器</button>

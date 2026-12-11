@@ -14,6 +14,11 @@ import {
   openAssistantSettings,
   updateAssistantStyle,
 } from "./settings.js";
+import {
+  externalModelById,
+  externalModelLabel,
+  loadExternalOptions,
+} from "../models/external-options.js";
 const INSPIRATIONS = [
   [
     {
@@ -87,7 +92,7 @@ let streaming = null;
 let streamNodes = null;
 let previousFocus = null;
 let candidates = [];
-const VISION_CACHE_PREFIX = "igpu-draw-assistant-vision:";
+
 
 function clearError() {
   el.aiDrawError.hidden = true;
@@ -99,19 +104,41 @@ function showError(message) {
   el.aiDrawError.hidden = false;
 }
 
-function visionCacheKey(settings) {
-  return `${VISION_CACHE_PREFIX}${settings.baseUrl}|${settings.model}`;
-}
-
-function effectiveVision(settings) {
-  if (settings.vision === "on" || settings.vision === "off") {
-    return settings.vision;
+function mediaKind(file) {
+  if (file.type.startsWith("image/")) {
+    return "image";
   }
-  return localStorage.getItem(visionCacheKey(settings)) === "off" ? "off" : "auto";
+  if (file.type.startsWith("video/")) {
+    return "video";
+  }
+  return null;
 }
 
-function markVisionUnsupported(settings) {
-  localStorage.setItem(visionCacheKey(settings), "off");
+function selectedModel(settings = assistantSettings()) {
+  return externalModelById(settings.externalModelId);
+}
+
+function mediaAccepted(settings, kind) {
+  const selected = selectedModel(settings);
+  return selected !== null && selected.model.input.includes(kind);
+}
+
+function acceptedMedia(settings) {
+  return ["image", "video"].filter((kind) => mediaAccepted(settings, kind));
+}
+
+function candidateKind(item) {
+  return mediaKind(item.file);
+}
+
+function attachmentLabel(settings) {
+  if (mediaAccepted(settings, "image") && mediaAccepted(settings, "video")) {
+    return "添加图片或视频";
+  }
+  if (mediaAccepted(settings, "video")) {
+    return "添加视频";
+  }
+  return "添加图片";
 }
 
 function clearCandidates() {
@@ -131,12 +158,17 @@ function renderCandidates() {
   candidates.forEach((item, index) => {
     const box = create("div", "ai-candidate");
     box.title = item.file.name;
-    const image = create("img");
-    image.src = item.url;
-    image.alt = `候选图片 ${index + 1}`;
+    const media = item.file.type.startsWith("video/") ? create("video", "ai-candidate-media") : create("img", "ai-candidate-media");
+    media.src = item.url;
+    if (media instanceof HTMLVideoElement) {
+      media.muted = true;
+      media.preload = "metadata";
+    } else {
+      media.alt = `候选附件 ${index + 1}`;
+    }
     const remove = create("button", "ai-candidate-remove", "×");
     remove.type = "button";
-    remove.setAttribute("aria-label", `移除候选图片 ${index + 1}`);
+    remove.setAttribute("aria-label", `移除候选附件 ${index + 1}`);
     remove.addEventListener("click", () => {
       const [removed] = candidates.splice(index, 1);
       if (removed !== undefined) {
@@ -145,7 +177,7 @@ function renderCandidates() {
       renderCandidates();
       renderContext();
     });
-    box.append(image, remove);
+    box.append(media, remove);
     el.aiDrawCandidates.append(box);
   });
   const clear = create("button", "ghost tiny ai-candidate-clear", "清空");
@@ -158,9 +190,18 @@ function renderCandidates() {
 }
 
 function addCandidates(files) {
+  const settings = assistantSettings();
+  const accepted = acceptedMedia(settings);
+  if (accepted.length === 0) {
+    showError("当前外部模型没有启用附件输入。");
+    return;
+  }
   let added = false;
+  let rejected = false;
   for (const file of files) {
-    if (!file.type.startsWith("image/")) {
+    const kind = mediaKind(file);
+    if (kind === null || !mediaAccepted(settings, kind)) {
+      rejected = true;
       continue;
     }
     if (candidates.length >= 10) {
@@ -169,6 +210,11 @@ function addCandidates(files) {
     candidates.push({ file, url: URL.createObjectURL(file) });
     added = true;
   }
+  if (rejected) {
+    showError(`当前外部模型只接受${accepted.map((kind) => (kind === "image" ? "图片" : "视频")).join("与")}。`);
+  } else {
+    clearError();
+  }
   if (!added) {
     return;
   }
@@ -176,17 +222,37 @@ function addCandidates(files) {
   renderContext();
 }
 
+function filterCandidates(settings) {
+  if (selectedModel(settings) === null) {
+    return;
+  }
+  const kept = candidates.filter((item) => mediaAccepted(settings, candidateKind(item)));
+  for (const item of candidates) {
+    if (!kept.includes(item)) {
+      URL.revokeObjectURL(item.url);
+    }
+  }
+  candidates = kept;
+  renderCandidates();
+}
+
 function renderContext() {
   const preset = currentPreset();
   const settings = assistantSettings();
-  const vision = effectiveVision(settings);
+  const selected = selectedModel(settings);
   const chips = [
     preset === null ? "未选择模型" : preset.label,
     MODES[state.mode].label,
     `${el.width.value} × ${el.height.value}`,
+    selected === null ? "外部模型未配置" : `${selected.provider.name} · ${externalModelLabel(selected.model)}`,
   ];
-  if (candidates.length > 0) {
-    chips.push(`候选图片 ${candidates.length}`);
+  const images = candidates.filter((item) => candidateKind(item) === "image").length;
+  const videos = candidates.filter((item) => candidateKind(item) === "video").length;
+  if (images > 0) {
+    chips.push(`候选图片 ${images}`);
+  }
+  if (videos > 0) {
+    chips.push(`候选视频 ${videos}`);
   }
   if (state.references.length > 0) {
     chips.push(`已有参考图 ${state.references.length}`);
@@ -195,8 +261,11 @@ function renderContext() {
     chips.push(`LoRA ${state.loras.length}`);
   }
   const chipNodes = chips.map((text) => create("span", "ai-context-chip", text));
-  if (candidates.length > 0 && vision === "off") {
+  if (images > 0 && !mediaAccepted(settings, "image")) {
     chipNodes.push(create("span", "ai-context-chip is-warning", "助手不接收图片"));
+  }
+  if (videos > 0 && !mediaAccepted(settings, "video")) {
+    chipNodes.push(create("span", "ai-context-chip is-warning", "助手不接收视频"));
   }
   if (preset !== null && state.references.length > 0 && preset.referenceLimit === 0) {
     chipNodes.push(create("span", "ai-context-chip is-warning", "当前模型不支持参考图"));
@@ -204,7 +273,11 @@ function renderContext() {
     chipNodes.push(create("span", "ai-context-chip is-warning", `最多 ${preset.referenceLimit} 张参考图`));
   }
   el.aiDrawContext.replaceChildren(...chipNodes);
-  el.aiDrawAttach.textContent = "添加图片";
+  el.aiDrawAttach.textContent = attachmentLabel(settings);
+  el.aiDrawAttach.hidden = acceptedMedia(settings).length === 0;
+  el.aiDrawMedia.accept = acceptedMedia(settings)
+    .map((kind) => (kind === "image" ? "image/png,image/jpeg,image/webp" : "video/mp4,video/webm"))
+    .join(",");
 }
 
 function greeting() {
@@ -215,6 +288,7 @@ function greeting() {
 
 function refreshConfig() {
   const settings = assistantSettings();
+  filterCandidates(settings);
   el.aiDrawStyleSelect.value = settings.style === "tags" ? "tags" : "natural";
   el.aiDrawSettings.textContent = assistantConfigured() ? "助手设置" : "配置助手";
   renderContext();
@@ -231,7 +305,7 @@ function intro() {
   );
   if (!assistantConfigured()) {
     box.append(
-      create("p", "hint", "助手尚未配置。先在右上角填写接口地址与模型，保存后就能开始对话。"),
+      create("p", "hint", "助手尚未配置。先在右上角选择外部模型，保存后就能开始对话。"),
     );
   }
   const cards = create("div", "ai-draw-cards");
@@ -338,8 +412,8 @@ function toolCard(result, call) {
       ? `保持 ${preset.label}`
       : `推荐 ${preset.label}`));
   }
-  if (result.visionFallback) {
-    chips.push(create("span", "ai-message-model is-warning", "图片未发送 · 模型不支持"));
+  if (result.mediaFallback) {
+    chips.push(create("span", "ai-message-model is-warning", "附件未发送 · 模型不支持"));
   } else if (result.candidateCount > 0 && call.arguments?.useImages === true) {
     chips.push(create("span", "ai-message-model", "已参考候选图片"));
   }
@@ -389,16 +463,22 @@ function resultBubble(result) {
 
 function userBubble(item) {
   const message = create("div", "ai-message user");
-  if (Array.isArray(item.images) && item.images.length > 0) {
-    const images = create("div", "ai-message-images");
-    for (const image of item.images) {
-      const picture = create("img");
-      picture.src = image.url;
-      picture.alt = image.file.name;
-      picture.title = image.file.name;
-      images.append(picture);
+  if (Array.isArray(item.media) && item.media.length > 0) {
+    const media = create("div", "ai-message-media");
+    for (const itemMedia of item.media) {
+      const node = itemMedia.file.type.startsWith("video/") ? create("video", "ai-message-media-node") : create("img", "ai-message-media-node");
+      node.src = itemMedia.url;
+      node.title = itemMedia.file.name;
+      if (node instanceof HTMLVideoElement) {
+        node.muted = true;
+        node.controls = true;
+        node.preload = "metadata";
+      } else {
+        node.alt = itemMedia.file.name;
+      }
+      media.append(node);
     }
-    message.append(images);
+    message.append(media);
   }
   if (item.content !== "") {
     message.append(create("p", "ai-message-reply", item.content));
@@ -413,8 +493,8 @@ function updateStreaming() {
   const hasReply = streaming.reply !== "";
   streamNodes.spinner.hidden = hasReply;
   streamNodes.reply.textContent = hasReply ? streaming.reply : "正在理解画面…";
-  streamNodes.status.textContent = streaming.visionFallback
-    ? "图片未发送，正在改用文字…"
+  streamNodes.status.textContent = streaming.mediaFallback
+    ? "附件未发送，正在改用文字…"
     : "正在生成…";
   el.aiDrawChat.scrollTop = el.aiDrawChat.scrollHeight;
 }
@@ -477,14 +557,17 @@ async function send() {
   }
   const content = el.aiDrawInput.value.trim();
   if (content === "" && candidates.length === 0) {
-    showError("请描述你想画的内容，或添加图片。");
+    showError("请描述你想画的内容，或添加附件。");
     el.aiDrawInput.focus();
     return;
   }
   if (!assistantConfigured()) {
-    showError("请先配置助手接口与模型。");
-    openAssistantSettings("请先配置助手接口与模型。");
-    return;
+    try {
+      await loadExternalOptions();
+    } catch (error) {
+      showError(error.message);
+      return;
+    }
   }
   const settings = assistantSettings();
   const issue = assistantSettingsIssue(settings);
@@ -493,22 +576,29 @@ async function send() {
     openAssistantSettings(issue.message, issue.field);
     return;
   }
-  const vision = effectiveVision(settings);
-  if (vision === "off" && content === "" && candidates.length > 0) {
-    showError("当前助手不接收图片，请补充文字描述。");
+  const selected = selectedModel(settings);
+  if (selected === null) {
+    showError("请选择外部模型。");
+    openAssistantSettings("请选择外部模型。");
+    return;
+  }
+  if (content !== "" && !selected.model.input.includes("text")) {
+    showError("当前外部模型未启用文本输入，请只发送图片或视频。");
     el.aiDrawInput.focus();
     return;
   }
 
-  const candidateImages = candidates.slice();
-  let images = [];
-  if (vision !== "off") {
-    try {
-      images = await Promise.all(candidateImages.map((item) => blobToBase64(item.file)));
-    } catch (error) {
-      showError(error.message);
-      return;
-    }
+  const candidateMedia = candidates.slice();
+  const candidateImages = candidateMedia.filter((item) => candidateKind(item) === "image");
+  let media = [];
+  try {
+    media = await Promise.all(candidateMedia.map(async (item) => ({
+      mime: item.file.type,
+      data: await blobToBase64(item.file),
+    })));
+  } catch (error) {
+    showError(error.message);
+    return;
   }
 
   clearError();
@@ -518,13 +608,13 @@ async function send() {
       ? item.result.reply || "已生成提示词。"
       : item.content,
   }));
-  messages.push({ role: "user", content, images: candidateImages });
+  messages.push({ role: "user", content, media: candidateMedia });
   candidates = [];
   renderCandidates();
   renderContext();
   el.aiDrawInput.value = "";
   el.aiDrawInput.style.height = "";
-  streaming = { reply: "", visionFallback: false };
+  streaming = { reply: "", mediaFallback: false };
   busy = true;
   el.aiDrawSend.disabled = true;
   el.aiDrawSend.textContent = "生成中";
@@ -539,10 +629,9 @@ async function send() {
       .map((item) => ({ label: item.label, trigger: item.trigger }));
     await postEventStream("/api/assistant/draw/stream", {
       ...settings,
-      vision,
       description: content,
       history: previousMessages,
-      images,
+      media,
       loras,
       presets: compactPresets(),
       context: {
@@ -554,9 +643,8 @@ async function send() {
       },
     }, (event, data) => {
       if (event === "meta") {
-        if (data.visionFallback === true && streaming !== null) {
-          streaming.visionFallback = true;
-          markVisionUnsupported(settings);
+        if (data.mediaFallback === true && streaming !== null) {
+          streaming.mediaFallback = true;
           renderContext();
           updateStreaming();
         }
@@ -576,9 +664,8 @@ async function send() {
         const result = data;
         result.candidateImages = candidateImages;
         result.candidateCount = candidateImages.length;
-        result.visionMode = vision;
-        if (result.visionFallback) {
-          markVisionUnsupported(settings);
+        result.candidateMedia = candidateMedia;
+        if (result.mediaFallback) {
           renderContext();
         }
         messages.push({
@@ -638,6 +725,7 @@ export function openAiDraw() {
   renderChat();
   el.aiDrawOverlay.hidden = false;
   el.aiDrawInput.focus();
+  void loadExternalOptions().then(refreshConfig).catch((error) => showError(error.message));
 }
 
 export function closeAiDraw() {
@@ -652,13 +740,13 @@ export function closeAiDraw() {
   previousFocus = null;
 }
 
-function revokeMessageImages() {
+function revokeMessageMedia() {
   for (const item of messages) {
-    if (!Array.isArray(item.images)) {
+    if (!Array.isArray(item.media)) {
       continue;
     }
-    for (const image of item.images) {
-      URL.revokeObjectURL(image.url);
+    for (const media of item.media) {
+      URL.revokeObjectURL(media.url);
     }
   }
 }
@@ -667,7 +755,7 @@ function resetChat() {
   if (busy) {
     return;
   }
-  revokeMessageImages();
+  revokeMessageMedia();
   messages = [];
   streaming = null;
   streamNodes = null;
@@ -692,14 +780,14 @@ export function startAiDraw() {
     updateAssistantStyle(el.aiDrawStyleSelect.value);
   });
   el.aiDrawAttach.addEventListener("click", () => {
-    el.aiDrawImages.click();
+    el.aiDrawMedia.click();
   });
-  el.aiDrawImages.addEventListener("change", () => {
-    const files = Array.from(el.aiDrawImages.files ?? []);
+  el.aiDrawMedia.addEventListener("change", () => {
+    const files = Array.from(el.aiDrawMedia.files ?? []);
     if (files.length > 0) {
       addCandidates(files);
     }
-    el.aiDrawImages.value = "";
+    el.aiDrawMedia.value = "";
   });
   el.aiDrawOverlay.addEventListener("click", (event) => {
     if (event.target === el.aiDrawOverlay) {
@@ -721,5 +809,6 @@ export function startAiDraw() {
     }
   });
   document.addEventListener("assistant-settings-changed", refreshConfig);
+  document.addEventListener("external-options-changed", refreshConfig);
   document.addEventListener("model-selected", renderContext);
 }

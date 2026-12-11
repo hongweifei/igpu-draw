@@ -424,7 +424,7 @@
   background: var(--bg-inset);
 }
 
-.ai-candidate img {
+.ai-candidate-media {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -460,14 +460,14 @@
 }
 
 /* AI 帮画：消息图片与流式输出。 */
-.ai-message-images {
+.ai-message-media {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
 }
 
-.ai-message-images img {
+.ai-message-media-node {
   width: 86px;
   height: 86px;
   object-fit: cover;
