@@ -70,7 +70,7 @@ function updateContentFilterButtons() {
 }
 
 function updateCount() {
-  el.resultCount.textContent = `${state.results} 张`;
+  el.resultCount.textContent = `${state.results} 个`;
   document.dispatchEvent(new CustomEvent("result-count-change", { detail: state.results }));
   el.emptyState.hidden = state.results > 0;
   if (!loading && state.results === 0) {
@@ -89,22 +89,22 @@ function applyCardPrivacy(card, result = card._result) {
     return;
   }
   const cover = card.querySelector(".card-nsfw-cover");
-  const image = card.querySelector(".card-media img");
+  const media = card.querySelector(".card-media img, .card-media video");
   const tag = card.querySelector(".card-nsfw-tag");
   if (tag !== null) {
     tag.hidden = result.nsfw !== true;
   }
-  if (cover === null || image === null) {
+  if (cover === null || media === null) {
     return;
   }
   const hidden = isNsfwHidden(result);
   cover.hidden = !hidden;
-  const source = image.dataset.src;
-  if (source !== undefined && image.getAttribute("src") !== source) {
-    image.src = source;
+  const source = media.dataset.src;
+  if (source !== undefined && media.getAttribute("src") !== source) {
+    media.src = source;
   }
-  image.hidden = false;
-  image.classList.toggle("card-image-blurred", hidden);
+  media.hidden = false;
+  media.classList.toggle("card-image-blurred", hidden);
 }
 
 function updateResultFlags(result) {
@@ -122,12 +122,20 @@ function createCard(result, index) {
   card.dataset.key = cardKey(result, index);
 
   const media = create("div", "card-media");
-  const img = create("img");
-  img.dataset.src = image.url;
-  img.src = image.url;
-  img.alt = result.prompt === "" ? result.modeLabel : result.prompt;
-  img.loading = "lazy";
-  img.decoding = "async";
+  const isVideo = image.kind === "video" || image.mime?.startsWith("video/");
+  const preview = isVideo ? create("video") : create("img");
+  preview.dataset.src = image.url;
+  preview.src = image.url;
+  if (isVideo) {
+    preview.muted = true;
+    preview.loop = true;
+    preview.playsInline = true;
+    preview.preload = "metadata";
+  } else {
+    preview.alt = result.prompt === "" ? result.modeLabel : result.prompt;
+    preview.loading = "lazy";
+    preview.decoding = "async";
+  }
   media.tabIndex = 0;
   media.setAttribute("role", "button");
   media.setAttribute("aria-label", "查看生成详情");
@@ -161,7 +169,7 @@ function createCard(result, index) {
     event.stopPropagation();
     reveal();
   });
-  media.append(img, create("span", "card-badge", channelLabel(result.channel)), nsfwCover, menuButton);
+  media.append(preview, create("span", "card-badge", channelLabel(result.channel)), nsfwCover, menuButton);
   if (result.favorite === true) {
     media.append(createFavorite());
   }
@@ -196,7 +204,7 @@ function createCard(result, index) {
     create("span", "", `种子 ${result.seed}`),
   );
   if (result.imageCount > 1) {
-    info.append(create("span", "", `第 ${index + 1} / ${result.imageCount} 张`));
+    info.append(create("span", "", `第 ${index + 1} / ${result.imageCount} 个`));
   }
   const nsfwTag = create("span", "card-nsfw-tag", "NSFW");
   nsfwTag.hidden = result.nsfw !== true;
@@ -245,9 +253,12 @@ function openCardMenu(result, index, button) {
   button.setAttribute("aria-expanded", "true");
   el.cardMenu.innerHTML = "";
   menuItem("下载", () => downloadResultImage(result, index));
-  menuItem("作参考图", () => {
-    void useResultAsReference(result, index);
-  });
+  const media = result.images[index];
+  if (media.kind !== "video" && !media.mime?.startsWith("video/")) {
+    menuItem("作参考图", () => {
+      void useResultAsReference(result, index);
+    });
+  }
   menuItem("复用参数", () => {
     void replayResult(result);
   });

@@ -519,7 +519,8 @@
   pointer-events: none;
 }
 
-.card-media img {
+.card-media img,
+.card-media video {
   position: absolute;
   inset: 0;
   display: block;
@@ -529,17 +530,20 @@
   transition: transform 0.25s ease, filter 0.2s ease;
 }
 
-.card:hover .card-media img {
+.card:hover .card-media img,
+.card:hover .card-media video {
   transform: scale(1.015);
 }
 
-.card-media img.card-image-blurred {
+.card-media img.card-image-blurred,
+.card-media video.card-image-blurred {
   object-fit: cover;
   filter: blur(26px) saturate(0.78) brightness(0.72);
   transform: scale(1.08);
 }
 
-.card:hover .card-media img.card-image-blurred {
+.card:hover .card-media img.card-image-blurred,
+.card:hover .card-media video.card-image-blurred {
   transform: scale(1.1);
 }
 

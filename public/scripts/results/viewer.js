@@ -32,6 +32,9 @@ function renderDetails() {
   el.viewerNsfw.textContent = result.nsfw === true ? "取消 NSFW 标记" : "标记 NSFW";
   el.viewerPrivate.textContent = result.private === true ? "移出私密空间" : "移入私密空间";
   el.viewerMeta.textContent = result.id;
+  const media = result.images[index];
+  el.viewerReference.disabled = media?.kind === "video" || media?.mime?.startsWith("video/");
+  el.viewerReference.title = el.viewerReference.disabled ? "视频不能作为参考图" : "";
   renderFacts(el.viewerFacts, result);
   const hasLoras = renderLoras(el.viewerLoras, result);
   el.viewerLorasBlock.hidden = !hasLoras;

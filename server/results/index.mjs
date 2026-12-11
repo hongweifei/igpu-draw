@@ -78,13 +78,23 @@ function imageDimensions(buffer, mime) {
   return { width: 0, height: 0 };
 }
 
-function decodeImage(value) {
+function decodeMedia(value) {
   const text = typeof value === "string" ? value : "";
-  const base64 = text.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "").trim();
+  const base64 = text.replace(/^data:[^;]+;base64,/, "").trim();
   if (base64 === "") {
-    throw new Error("生成结果包含空图片");
+    throw new Error("生成结果包含空媒体");
   }
   return Buffer.from(base64, "base64");
+}
+
+function videoFormat(mime) {
+  if (mime === "video/webm") {
+    return { ext: ".webm", mime: "video/webm" };
+  }
+  if (mime === "video/quicktime") {
+    return { ext: ".mov", mime: "video/quicktime" };
+  }
+  return { ext: ".mp4", mime: "video/mp4" };
 }
 
 function normalizeOptions(options) {
@@ -120,6 +130,7 @@ function normalizeOptions(options) {
 function publicImage(id, image, index) {
   return {
     index,
+    kind: "image",
     url: `/api/results/${id}/image/${index}`,
     width: image.width,
     height: image.height,
@@ -128,7 +139,24 @@ function publicImage(id, image, index) {
   };
 }
 
+function publicVideo(id, video, index) {
+  return {
+    index,
+    kind: "video",
+    url: `/api/results/${id}/video/${index}`,
+    width: video.width,
+    height: video.height,
+    bytes: video.bytes,
+    mime: video.mime,
+  };
+}
+
 export function resultView(result) {
+  const videos = Array.isArray(result.videos) ? result.videos : [];
+  const media = [
+    ...result.images.map((image, index) => publicImage(result.id, image, index)),
+    ...videos.map((video, index) => publicVideo(result.id, video, index)),
+  ];
   return {
     id: result.id,
     createdAt: result.createdAt,
@@ -159,8 +187,10 @@ export function resultView(result) {
     favorite: result.favorite === true,
     nsfw: result.nsfw === true,
     private: result.private === true,
-    imageCount: result.images.length,
-    images: result.images.map((image, index) => publicImage(result.id, image, index)),
+    imageCount: media.length,
+    imageFileCount: result.images.length,
+    videoCount: videos.length,
+    images: media,
   };
 }
 
@@ -175,7 +205,7 @@ async function writeJsonAtomic(file, value) {
   }
 }
 
-export async function saveGeneration({ channel, preset, options, images, started, finished }) {
+export async function saveGeneration({ channel, preset, options, images, videos = [], started, finished }) {
   const id = randomUUID();
   const createdAt = new Date(started).toISOString();
   const finishedAt = new Date(finished).toISOString();
@@ -187,7 +217,7 @@ export async function saveGeneration({ channel, preset, options, images, started
   try {
     const savedImages = [];
     for (const [index, base64] of images.entries()) {
-      const buffer = decodeImage(base64);
+      const buffer = decodeMedia(base64);
       const format = imageMime(buffer);
       const dimensions = imageDimensions(buffer, format.mime);
       const file = `image-${index}${format.ext}`;
@@ -197,6 +227,21 @@ export async function saveGeneration({ channel, preset, options, images, started
         mime: format.mime,
         width: dimensions.width,
         height: dimensions.height,
+        bytes: buffer.length,
+        sha256: createHash("sha256").update(buffer).digest("hex"),
+      });
+    }
+    const savedVideos = [];
+    for (const [index, video] of videos.entries()) {
+      const buffer = decodeMedia(video.data);
+      const format = videoFormat(video.mime);
+      const file = `video-${index}${format.ext}`;
+      await writeFile(path.join(staging, file), buffer);
+      savedVideos.push({
+        file,
+        mime: format.mime,
+        width: 0,
+        height: 0,
         bytes: buffer.length,
         sha256: createHash("sha256").update(buffer).digest("hex"),
       });
@@ -216,7 +261,9 @@ export async function saveGeneration({ channel, preset, options, images, started
       presetLabel: preset.label,
       recipe: preset.recipe,
       mode: normalized.mode,
-      modeLabel: MODE_LABELS[normalized.mode] ?? normalized.mode,
+      modeLabel: preset.external?.output === "video"
+        ? (normalized.mode === "edits" ? "图生视频" : "文生视频")
+        : MODE_LABELS[normalized.mode] ?? normalized.mode,
       prompt: normalized.prompt,
       negativePrompt: normalized.negativePrompt,
       width: normalized.width,
@@ -236,6 +283,7 @@ export async function saveGeneration({ channel, preset, options, images, started
       nsfw: detection.nsfw === true,
       private: false,
       images: savedImages,
+      videos: savedVideos,
     };
     await writeFile(path.join(staging, RESULT_FILE), `${JSON.stringify(result, null, 2)}\n`, "utf8");
     await rename(staging, directory);
@@ -276,6 +324,9 @@ async function readResult(id) {
   }
   if (result === null || typeof result !== "object" || !Array.isArray(result.images)) {
     return null;
+  }
+  if (!Array.isArray(result.videos)) {
+    result.videos = [];
   }
   if (typeof result.nsfw !== "boolean") {
     result.nsfw = detectNsfw({ prompt: result.prompt, loras: result.loras }).nsfw;
@@ -338,18 +389,27 @@ export async function getResult(id) {
   return result === null ? null : resultView(result);
 }
 
-export async function getResultImage(id, index) {
+async function resultMedia(id, index, key) {
   const result = await readResult(id);
   const position = Number(index);
-  if (result === null || !Number.isInteger(position) || position < 0 || position >= result.images.length) {
+  const list = result === null ? [] : result[key];
+  if (!Number.isInteger(position) || position < 0 || position >= list.length) {
     return null;
   }
-  const image = result.images[position];
-  const file = path.join(resultDirectory(id), image.file);
+  const item = list[position];
+  const file = path.join(resultDirectory(id), item.file);
   if (!existsSync(file)) {
     return null;
   }
-  return { file, mime: image.mime, bytes: image.bytes };
+  return { file, mime: item.mime, bytes: item.bytes };
+}
+
+export async function getResultImage(id, index) {
+  return await resultMedia(id, index, "images");
+}
+
+export async function getResultVideo(id, index) {
+  return await resultMedia(id, index, "videos");
 }
 
 export function writeResultImage(response, image) {

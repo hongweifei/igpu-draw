@@ -63,6 +63,9 @@ export function submit(preset, options) {
 
 // 单独装载模型的作业，供界面上的「装载」按钮使用。
 export function submitLoad(preset, channel) {
+  if (preset.channel === "external") {
+    throw new Error("外部模型无需装载");
+  }
   if (activeJobView() !== null) {
     throw new Error("已有作业正在运行，结束或停止后再装载模型");
   }

@@ -4,6 +4,7 @@ import {
   deleteResult,
   getResult,
   getResultImage,
+  getResultVideo,
   listResults,
   reclassifyResult,
   setFavorite,
@@ -24,6 +25,19 @@ export const routes = [
         ? url.searchParams.get("content")
         : "all",
     }),
+  },
+  {
+    method: "GET",
+    pattern: /^\/api\/results\/([^/]+)\/video\/(\d+)$/,
+    handle: async (match, request, url, response) => {
+      const video = await getResultVideo(match[1], match[2]);
+      if (video === null) {
+        replyJson(response, 404, { error: "生成结果视频不存在" });
+        return undefined;
+      }
+      writeResultImage(response, video);
+      return undefined;
+    },
   },
   {
     method: "GET",

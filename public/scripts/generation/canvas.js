@@ -93,14 +93,16 @@ function fillActions(result) {
   const maskSupported = preset !== null && preset.mask === true;
   actionsHost.replaceChildren();
 
+  const currentMedia = result.images[stage.index()];
+  const video = currentMedia?.kind === "video" || currentMedia?.mime?.startsWith("video/");
   const img2img = actionButton(
     "图生图",
-    referenceSupported ? "把当前图片用作参考图，切换到图生图" : "当前模型不支持参考图，请先选择支持图生图的模型",
+    video ? "视频不能作为参考图" : referenceSupported ? "把当前图片用作参考图，切换到图生图" : "当前模型不支持参考图，请先选择支持图生图的模型",
     () => {
       void useResultAsReference(result, stage.index(), "edits");
     },
   );
-  img2img.disabled = !referenceSupported;
+  img2img.disabled = !referenceSupported || video;
   const inpaint = actionButton(
     "局部重绘",
     maskSupported ? "把当前图片用作底图，切换到局部重绘" : "当前模型不支持蒙版，请先选择支持局部重绘的模型",
@@ -108,7 +110,7 @@ function fillActions(result) {
       void useResultAsReference(result, stage.index(), "inpaint");
     },
   );
-  inpaint.disabled = !maskSupported;
+  inpaint.disabled = !maskSupported || video;
   const favorite = actionButton(
     result.favorite === true ? "已收藏" : "收藏",
     "收藏或取消收藏这张结果",

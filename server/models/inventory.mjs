@@ -264,7 +264,9 @@ export function modelView() {
   const roots = modelRoots();
   const scans = roots.map(scanRoot);
   const scanById = new Map(scans.map((scan) => [scan.id, scan]));
-  const presets = allPresets().map((preset) => presetView(preset, new Map(roots.map((root) => [root.id, root]))));
+  const presets = allPresets()
+    .filter((preset) => preset.channel !== "external")
+    .map((preset) => presetView(preset, new Map(roots.map((root) => [root.id, root]))));
 
   const usage = new Map();
   for (const preset of presets) {

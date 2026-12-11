@@ -39,7 +39,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器；完成的模型可以直接接入为运行方式。
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
 - **模型管理**：按模型分组管理运行方式、自定义模型、权重文件、本地导入与仓库安装。
-- **外部模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力；配置保存在 `config/external-models.json`。
+- **外部模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力；配置保存在 `config/external-models.json`。外部图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。
 - **AI 帮画**：以多模态对话理解创作意图并流式回复；助手从统一外部模型配置中选择模型，按该模型的输入能力发送文本、图片或视频。需要创作时，助手通过原生工具把英文提示词、负向词、运行方式与参考图填入画布，并决定立即绘图还是只准备提示词。附件被接口拒绝时自动改用纯文本。
 - **创作画布**：创作页直接显示最近结果，支持缩放、拖动、图片切换与详情侧栏；生成进度与实时预览叠加在画布内，集成图生图、局部重绘、复用参数、收藏与下载。当前模型不支持的能力会禁用并说明原因。
@@ -202,6 +202,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 | GET | `/api/models` | 模型清单、目录与依赖状态 |
 | GET | `/api/external-models` | 外部模型供应商、模型与能力汇总 |
 | POST | `/api/external-models/save` | 保存完整的供应商与模型配置 |
+| POST | `/api/external/generate` | 使用外部模型生成文本、图片或视频 |
 | GET | `/api/workflows` | ComfyUI 工作流清单与校验信息 |
 | GET | `/api/workflows/:name` | 查看工作流详情 |
 | POST | `/api/workflows/import` | 导入或替换 API 格式工作流 |
@@ -218,6 +219,8 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 | GET | `/api/engines` | 引擎、安装、版本与权重准备状态 |
 | GET | `/api/engines/versions` | 检查引擎最新版本 |
 | GET | `/metrics` | 内存、CPU 与 GPU 指标 |
+
+外部模型生成采用 OpenAI 兼容约定：文本使用 `/chat/completions`，图片使用 `/images/generations` 与 `/images/edits`，视频优先使用 `/videos/generations`，缺失时回退到 `/videos` 作业接口与 `/videos/:id/content`。视频生成可能耗时较长。
 
 完整路由见 `server/api/`。
 
@@ -247,7 +250,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 - **LoRA management**: local LoRA inventory, trigger words, details, channel filtering, and VigenFlow manifest registration.
 - **Model and LoRA sites**: search Civitai, inspect details, choose versions and files, and send downloads to the unified download manager.
 - **Model management**: one model page for runnable presets, custom models, weight files, local imports, and repository installs.
-- **External models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities. The configuration lives in `config/external-models.json`.
+- **External models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities. The configuration lives in `config/external-models.json`. External image and video models join the model picker and share the creation, job, result, and library structure with local models.
 - **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions.
 - **AI drawing assistant**: multimodal chat answers in a stream. The assistant selects a model from the unified external model configuration and sends text, images, or video according to that model's input capabilities. When creation is needed, it fills English prompts, negative prompts, a runnable preset, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Attachments fall back to text-only when the endpoint rejects them.
 - **Result management**: persistent results, detail viewer, zoom and pan, favorites, automatic NSFW detection, manual overrides, all / SFW / NSFW filters, and a private space.
@@ -387,6 +390,7 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 | GET | `/api/models` | Model inventory and dependency state |
 | GET | `/api/external-models` | External providers, models, and capability summary |
 | POST | `/api/external-models/save` | Save the complete provider and model configuration |
+| POST | `/api/external/generate` | Generate text, images, or video with an external model |
 | GET | `/api/workflows` | Workflow list and validation details |
 | GET | `/api/workflows/:name` | Inspect a workflow |
 | POST | `/api/workflows/import` | Import or replace an API-format workflow |
@@ -403,6 +407,8 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 | GET | `/api/engines` | Engine, install, version, and weight state |
 | GET | `/api/engines/versions` | Check latest engine releases |
 | GET | `/metrics` | Memory, CPU, and GPU metrics |
+
+External generation follows OpenAI-compatible conventions: text uses `/chat/completions`, images use `/images/generations` and `/images/edits`, and video prefers `/videos/generations` with a fallback to the `/videos` job API and `/videos/:id/content`. Video generation can take a while.
 
 See `server/api/` for the full route table.
 

@@ -113,7 +113,7 @@ async function finishGeneration(jobId) {
     document.dispatchEvent(new CustomEvent("result-saved", { detail: job.result }));
     setStatus(
       "生成完成",
-      `${job.result.imageCount} 张，用时 ${(job.result.durationMs / 1000).toFixed(1)} 秒`,
+      `${job.result.imageCount} 个结果，用时 ${(job.result.durationMs / 1000).toFixed(1)} 秒`,
     );
     return job;
   }

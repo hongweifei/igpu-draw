@@ -1,5 +1,6 @@
 import { installedCheckpointPresets } from "./installed-checkpoints.mjs";
 import { customPresets } from "./custom.mjs";
+import { externalModelsView } from "./external.mjs";
 
 // 模型目录：通道能力、预设与请求校验。
 //
@@ -43,6 +44,15 @@ const CHANNELS = [
     mask: true,
     loras: 8,
     preview: true,
+  },
+  {
+    id: "external",
+    label: "外部模型",
+    note: "统一外部模型配置中的图片或视频生成模型",
+    references: 1,
+    mask: false,
+    loras: 0,
+    preview: false,
   },
 ];
 
@@ -303,7 +313,49 @@ export const PRESETS = [
   },
 ];
 
-// 内置预设与用户自定义模型合并后的完整目录。
+const EXTERNAL_OUTPUT_LABELS = { image: "图片", video: "视频" };
+
+function externalGenerationPresets() {
+  return externalModelsView().models
+    .filter((model) => model.input.includes("text") && (model.output.includes("image") || model.output.includes("video")))
+    .map((model) => {
+      const output = model.output.includes("image") ? "image" : "video";
+      const referenceLimit = model.input.includes("image") ? 1 : 0;
+      const inputs = [model.input.includes("text") ? "文本" : "", model.input.includes("image") ? "图片" : ""]
+        .filter((item) => item !== "")
+        .join("、");
+      return {
+        id: `external:${model.id}`,
+        label: `${model.label}（${model.providerName}）`,
+        note: `外部${EXTERNAL_OUTPUT_LABELS[output]} · 输入 ${inputs}`,
+        recipe: "external",
+        modelId: `external:${model.providerId}`,
+        family: model.providerName,
+        modelLabel: model.providerName,
+        promptStyle: "natural",
+        steps: 1,
+        cfgScale: 1,
+        width: 1024,
+        height: 1024,
+        sizeMultiple: 64,
+        maxSize: 4096,
+        stepsOptions: [1],
+        channel: "external",
+        siteBaseModels: [],
+        config: { referenceLimit },
+        external: {
+          modelId: model.id,
+          output,
+          providerId: model.providerId,
+          providerName: model.providerName,
+        },
+        fixedBatch: true,
+        weightsReady: true,
+      };
+    });
+}
+
+// 内置预设、外部模型与用户自定义模型合并后的完整目录。
 export function allPresets() {
   const custom = customPresets();
   const attached = new Set(
@@ -314,7 +366,7 @@ export function allPresets() {
   const installed = installedCheckpointPresets().filter(
     (preset) => !attached.has(preset.config.checkpoint),
   );
-  return [...PRESETS, ...custom, ...installed];
+  return [...PRESETS, ...externalGenerationPresets(), ...custom, ...installed];
 }
 
 // 当前 VigenFlow 模型接收的基础模型；站点下载用它判定能否注册。
@@ -365,6 +417,9 @@ function presetReferenceLimit(preset) {
   }
   if (preset.channel === "sd-cpp") {
     return config.nativeReferences === true ? channel.references : 1;
+  }
+  if (preset.channel === "external") {
+    return config.referenceLimit ?? 0;
   }
   return 0;
 }
@@ -417,6 +472,8 @@ export function catalogView(backend) {
       loraLimit: presetLoraLimit(preset),
       custom: preset.custom === true,
       npu: preset.channel === "npu" ? preset.config : null,
+      external: preset.external ?? null,
+      fixedBatch: preset.fixedBatch === true,
     })),
     channels: CHANNELS,
     backend,

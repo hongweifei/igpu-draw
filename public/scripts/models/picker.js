@@ -111,7 +111,7 @@ function buildRow(preset, model, loaded) {
   copy.append(create("span", "model-picker-item-name", name));
   const details = [
     channelMatchesVariant(name, preset.channelLabel) ? "" : preset.channelLabel,
-    `${preset.steps} 步`,
+    preset.external === null || preset.external === undefined ? `${preset.steps} 步` : `外部${preset.external.output === "video" ? "视频" : "图片"}`,
     `${preset.width}×${preset.height}`,
     preset.custom === true ? "自定义" : "",
   ].filter((value) => value !== "");
@@ -121,6 +121,27 @@ function buildRow(preset, model, loaded) {
   const stateText = [selected ? "当前" : "", loaded ? "已装载" : ""].filter((value) => value !== "").join(" · ");
   const status = create("span", stateText === "" ? "model-picker-state" : "model-picker-state ready", stateText);
   row.append(status);
+
+  if (preset.external !== null && preset.external !== undefined) {
+    const badge = create("span", "model-picker-state ready", "外部");
+    row.append(badge);
+    row.addEventListener("click", (event) => {
+      if (event.target.closest(".model-picker-state") !== null) {
+        return;
+      }
+      selectPreset(preset);
+    });
+    row.addEventListener("keydown", (event) => {
+      if (event.target !== row) {
+        return;
+      }
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectPreset(preset);
+      }
+    });
+    return row;
+  }
 
   const action = create("button", loaded ? "ghost tiny danger-text model-picker-action" : "ghost tiny model-picker-action", loaded ? "卸载" : "装载");
   action.type = "button";

@@ -138,6 +138,9 @@ export function applyPresetDefaults() {
   el.height.step = String(preset.sizeMultiple);
   el.steps.value = preset.steps;
   el.cfg.value = preset.cfgScale;
+  if (preset.fixedBatch === true) {
+    el.count.value = "1";
+  }
   applyModelProfile(preset);
   renderChannelBadge();
 }
@@ -175,6 +178,9 @@ function renderNotice() {
   }
   if (features.mask) {
     messages.push("局部重绘只使用第一张参考图。");
+  }
+  if (preset.channel === "external") {
+    messages.push(preset.external?.output === "video" ? "外部视频生成可能需要较长时间。" : "由外部模型生成，参数由供应商接口决定。");
   }
   showNotice(messages.join(" "));
 }
@@ -252,6 +258,18 @@ export function syncControls() {
   const samplerReady = channel === "sd-cpp" || channel === "thenoise";
   el.samplerSelect.disabled = !samplerReady || state.samplers.length === 0;
   el.schedulerSelect.disabled = channel !== "sd-cpp" || state.schedulers.length === 0;
+  const external = channel === "external";
+  if (external) {
+    el.steps.value = "1";
+    el.count.value = "1";
+  }
+  el.steps.disabled = external;
+  el.cfg.disabled = external;
+  el.count.disabled = external;
+  el.denoisingStrength.disabled = external;
+  el.randomSeedMode.disabled = external;
+  el.randomSeed.disabled = external || randomSeed;
+  el.seed.disabled = external || randomSeed;
   const previewReady = channelSupportsPreview(channel);
   el.previewEnabled.disabled = !previewReady;
   el.previewEnabled.title = previewReady

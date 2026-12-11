@@ -29,6 +29,7 @@ export function startJob({ kind, channel, preset, options, run }) {
     previewMime: "image/png",
     previewVersion: 0,
     images: [],
+    videos: [],
     result: null,
     started: Date.now(),
     cancelled: false,
@@ -64,13 +65,15 @@ export function startJob({ kind, channel, preset, options, run }) {
         return;
       }
       const images = result?.images ?? [];
-      if (job.kind === "generate" && images.length > 0) {
+      const videos = result?.videos ?? [];
+      if (job.kind === "generate" && (images.length > 0 || videos.length > 0)) {
         job.progress = { ...job.progress, stage: "saving" };
         const saved = await queueSaveGeneration({
           channel: job.channel,
           preset,
           options,
           images,
+          videos,
           started: job.started,
           finished: Date.now(),
         });
@@ -80,8 +83,10 @@ export function startJob({ kind, channel, preset, options, run }) {
         }
         job.result = saved;
         job.images = [];
+        job.videos = [];
       } else {
         job.images = images;
+        job.videos = videos;
       }
       job.preview = null;
       job.status = "completed";
@@ -114,6 +119,7 @@ export function jobView(id, sincePreview = null) {
     previewMime: job.previewMime,
     previewVersion: job.previewVersion,
     images: job.images,
+    videos: job.videos,
     result: job.result,
   };
 }

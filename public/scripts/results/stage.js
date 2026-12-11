@@ -20,6 +20,12 @@ export function createResultStage(options = {}) {
   const canvas = create("div", "viewer-canvas");
   const image = create("img");
   image.draggable = false;
+  const video = create("video");
+  video.controls = true;
+  video.loop = true;
+  video.playsInline = true;
+  video.draggable = false;
+  video.hidden = true;
   const cover = create("div", "viewer-nsfw-cover");
   cover.hidden = true;
   const coverLabel = create("span", "viewer-nsfw-label", "NSFW");
@@ -29,7 +35,7 @@ export function createResultStage(options = {}) {
   const previewWait = create("div", "viewer-preview-wait");
   previewWait.hidden = true;
   previewWait.append(create("span", "preview-spinner"), create("span", "", "等待首帧"));
-  canvas.append(image, cover, previewWait);
+  canvas.append(image, video, cover, previewWait);
 
   const count = create("span", "viewer-stage-index");
   count.hidden = true;
@@ -79,11 +85,18 @@ export function createResultStage(options = {}) {
     return Math.min(maximum, Math.max(minimum, value));
   }
 
+  function activeMedia() {
+    return video.hidden ? image : video;
+  }
+
   function measureImage() {
-    view.baseWidth = image.offsetWidth || image.naturalWidth || 0;
-    view.baseHeight = image.offsetHeight || image.naturalHeight || 0;
-    view.naturalWidth = image.naturalWidth || view.baseWidth;
-    view.naturalHeight = image.naturalHeight || view.baseHeight;
+    const media = activeMedia();
+    const naturalWidth = media === video ? video.videoWidth : image.naturalWidth;
+    const naturalHeight = media === video ? video.videoHeight : image.naturalHeight;
+    view.baseWidth = media.offsetWidth || naturalWidth || 0;
+    view.baseHeight = media.offsetHeight || naturalHeight || 0;
+    view.naturalWidth = naturalWidth || view.baseWidth;
+    view.naturalHeight = naturalHeight || view.baseHeight;
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     view.fitScale = view.baseWidth > 0 && view.baseHeight > 0
@@ -108,6 +121,7 @@ export function createResultStage(options = {}) {
   function applyTransform() {
     clampTranslation();
     image.style.transform = `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale})`;
+    video.style.transform = image.style.transform;
     canvas.classList.toggle("zoomed", canPan());
     canvas.classList.toggle("dragging", view.dragging);
     const percent = view.baseWidth > 0
@@ -177,12 +191,29 @@ export function createResultStage(options = {}) {
     }
     const item = current.result.images[current.index];
     const hidden = isNsfwHidden(current.result);
+    const isVideo = item.kind === "video" || item.mime?.startsWith("video/");
     cover.hidden = !hidden;
     image.classList.toggle("viewer-image-blurred", hidden);
-    if (image.dataset.url !== item.url) {
-      image.dataset.url = item.url;
-      image.src = item.url;
-      image.alt = current.result.prompt || current.result.modeLabel || "生成结果";
+    video.classList.toggle("viewer-image-blurred", hidden);
+    video.controls = !hidden;
+    if (isVideo) {
+      if (video.dataset.url !== item.url) {
+        video.dataset.url = item.url;
+        video.src = item.url;
+      }
+      image.hidden = true;
+      video.hidden = false;
+    } else {
+      if (!video.hidden) {
+        video.pause();
+      }
+      video.hidden = true;
+      image.hidden = false;
+      if (image.dataset.url !== item.url) {
+        image.dataset.url = item.url;
+        image.src = item.url;
+        image.alt = current.result.prompt || current.result.modeLabel || "生成结果";
+      }
     }
   }
 
@@ -238,7 +269,7 @@ export function createResultStage(options = {}) {
   zoomIn.addEventListener("click", () => setZoom(view.scale * 1.35));
   fit.addEventListener("click", reset);
   actual.addEventListener("click", setActualSize);
-  image.addEventListener("load", () => {
+  function mediaLoaded() {
     if (previewing) {
       if (previewNeedsFit) {
         previewNeedsFit = false;
@@ -249,7 +280,10 @@ export function createResultStage(options = {}) {
     if (current !== null) {
       requestAnimationFrame(reset);
     }
-  });
+  }
+
+  image.addEventListener("load", mediaLoaded);
+  video.addEventListener("loadedmetadata", mediaLoaded);
   canvas.addEventListener("wheel", (event) => {
     if (current === null) {
       return;
@@ -259,7 +293,7 @@ export function createResultStage(options = {}) {
     setZoom(view.scale * Math.exp(-delta * 0.0018), event.clientX, event.clientY);
   }, { passive: false });
   canvas.addEventListener("dblclick", (event) => {
-    if (event.target === image) {
+    if (event.target === image || event.target === video) {
       event.preventDefault();
       toggleActualSize();
     }
@@ -270,7 +304,7 @@ export function createResultStage(options = {}) {
   }
 
   function onPointerDown(event) {
-    if (event.target.closest(".viewer-nsfw-cover") !== null || (event.pointerType === "mouse" && event.button !== 0)) {
+    if (event.target === video || event.target.closest(".viewer-nsfw-cover") !== null || (event.pointerType === "mouse" && event.button !== 0)) {
       return;
     }
     canvas.setPointerCapture(event.pointerId);
@@ -375,6 +409,9 @@ export function createResultStage(options = {}) {
     previewWait.hidden = false;
     cover.hidden = true;
     image.classList.remove("viewer-image-blurred");
+    video.classList.remove("viewer-image-blurred");
+    video.hidden = true;
+    image.hidden = false;
     updateNavigation();
   }
 
@@ -394,9 +431,12 @@ export function createResultStage(options = {}) {
       previewWait.hidden = true;
       cover.hidden = true;
       image.classList.remove("viewer-image-blurred");
+      video.classList.remove("viewer-image-blurred");
       delete image.dataset.url;
       image.src = source;
       image.alt = "实时预览";
+      image.hidden = false;
+      video.hidden = true;
     };
     if (loader.complete && loader.naturalWidth > 0) {
       commit();
@@ -417,6 +457,11 @@ export function createResultStage(options = {}) {
       image.removeAttribute("src");
       delete image.dataset.url;
       image.alt = "";
+      video.pause();
+      video.removeAttribute("src");
+      delete video.dataset.url;
+      video.hidden = true;
+      image.hidden = false;
     } else {
       applyImage();
     }

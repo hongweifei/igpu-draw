@@ -12,9 +12,19 @@ export function resultImage(result, index) {
   return result.images?.[index] ?? null;
 }
 
+function extensionFor(mime) {
+  if (mime === "image/jpeg") return "jpg";
+  if (mime === "image/webp") return "webp";
+  if (mime === "image/gif") return "gif";
+  if (mime === "video/webm") return "webm";
+  if (mime === "video/quicktime") return "mov";
+  if (mime?.startsWith("video/")) return "mp4";
+  return "png";
+}
+
 function scopedName(result, index) {
   const stamp = String(result.createdAt ?? "").replace(/[^0-9]/g, "").slice(0, 14) || Date.now();
-  const extension = resultImage(result, index)?.mime === "image/jpeg" ? "jpg" : "png";
+  const extension = extensionFor(resultImage(result, index)?.mime);
   return `igpu-draw-${stamp}-${index + 1}.${extension}`;
 }
 
@@ -32,6 +42,10 @@ export function downloadResultImage(result, index) {
 export async function useResultAsReference(result, index, mode = null) {
   const image = resultImage(result, index);
   if (image === null) {
+    return;
+  }
+  if (image.kind === "video" || image.mime?.startsWith("video/")) {
+    setStatus("视频不能作为参考图", "请选择图片结果");
     return;
   }
   const preset = currentPreset();

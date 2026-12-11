@@ -183,6 +183,9 @@ async function comfyuiItems(local) {
 }
 
 export async function channelLoras(channel, model) {
+  if (channel === "external") {
+    return { items: [] };
+  }
   if (channel === "npu") {
     if (model === "") {
       return { items: [] };

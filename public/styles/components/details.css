@@ -88,7 +88,8 @@
   touch-action: none;
 }
 
-.viewer-canvas img {
+.viewer-canvas img,
+.viewer-canvas video {
   display: block;
   width: auto;
   height: auto;
