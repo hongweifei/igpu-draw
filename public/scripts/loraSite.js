@@ -22,6 +22,9 @@ import {
   formatBytes,
   formatCount,
   readSession,
+  showSiteSkeletons,
+  clearSiteSkeletons,
+  siteError,
   writeSession,
 } from "./site/common.js";
 
@@ -832,7 +835,7 @@ async function loadPage(page, reset = false) {
     pageCache.clear();
     currentPage = 1;
     cards.length = 0;
-    el.loraSiteResults.innerHTML = "";
+    showSiteSkeletons(el.loraSiteResults);
     el.loraSitePage.value = "1";
   }
   const resetting = reset || changed;
@@ -888,6 +891,7 @@ async function loadPage(page, reset = false) {
 
     currentPage = target;
     cards.length = 0;
+    clearSiteSkeletons(el.loraSiteResults);
     el.loraSiteResults.innerHTML = "";
     for (const model of payload.items) {
       el.loraSiteResults.append(createCard(model));
@@ -907,7 +911,9 @@ async function loadPage(page, reset = false) {
     el.loraSiteStatus.textContent = `搜索失败：${error.message}`;
     el.loraSitePage.value = String(currentPage);
     if (resetting && cards.length === 0) {
-      appendEmpty("搜索失败，请检查网络后重试。");
+      clearSiteSkeletons(el.loraSiteResults);
+      el.loraSiteResults.innerHTML = "";
+      el.loraSiteResults.append(siteError("搜索失败，请检查网络后重试。"));
     }
   } finally {
     if (ticket === searchTicket) {

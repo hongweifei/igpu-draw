@@ -15,6 +15,9 @@ import {
   formatBytes,
   formatCount,
   readSession,
+  showSiteSkeletons,
+  clearSiteSkeletons,
+  siteError,
   writeSession,
 } from "./site/common.js";
 
@@ -482,6 +485,7 @@ export function closeModelDetail() {
 }
 
 function renderResults() {
+  clearSiteSkeletons(el.modelSiteResults);
   el.modelSiteResults.innerHTML = "";
   if (cards.length === 0) {
     el.modelSiteResults.append(create("p", "site-empty", "没有找到可下载的模型。"));
@@ -537,10 +541,13 @@ function updatePager() {
 async function search(page = 1, reset = false) {
   const target = Math.max(1, Number(page) || 1);
   const key = searchKey();
-  if (reset || key !== activeSearchKey) {
+  const resetting = reset || key !== activeSearchKey;
+  if (resetting) {
     activeSearchKey = key;
     pageCache.clear();
     currentPage = 1;
+    cards = [];
+    showSiteSkeletons(el.modelSiteResults);
     if (target !== 1) {
       page = 1;
     }
@@ -549,7 +556,7 @@ async function search(page = 1, reset = false) {
   el.modelSiteSearch.disabled = true;
   el.modelSitePrev.disabled = true;
   el.modelSiteNext.disabled = true;
-  setStatusText(`正在读取第 ${page} 页…`);
+  setStatusText(resetting ? "正在搜索模型…" : `正在读取第 ${page} 页…`);
   try {
     let payload = null;
     let cursor = null;
@@ -590,7 +597,16 @@ async function search(page = 1, reset = false) {
       startPolling();
     }
   } catch (error) {
+    if (ticket !== searchTicket) {
+      return;
+    }
     setStatusText(`搜索失败：${error.message}`);
+    if (resetting) {
+      cards = [];
+      clearSiteSkeletons(el.modelSiteResults);
+      el.modelSiteResults.innerHTML = "";
+      el.modelSiteResults.append(siteError("搜索失败，请检查网络后重试。"));
+    }
     updatePager();
   } finally {
     el.modelSiteSearch.disabled = false;

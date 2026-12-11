@@ -1,4 +1,6 @@
-// 站点共用：会话存储键、会话读写与数量格式化。
+// 站点共用：会话存储、数量格式化与加载骨架。
+
+import { create } from "../ui.js";
 
 export const TOKEN_KEY = "igpu-draw-civitai-token";
 export const MIRROR_KEY = "igpu-draw-civitai-mirror";
@@ -47,4 +49,34 @@ export function formatCount(value) {
     return `${(number / 1000).toFixed(1)}K`;
   }
   return String(number);
+}
+
+export function showSiteSkeletons(container, count = 6) {
+  container.setAttribute("aria-busy", "true");
+  container.innerHTML = "";
+  const fragment = document.createDocumentFragment();
+  for (let index = 0; index < count; index += 1) {
+    const card = create("article", "site-card site-skeleton");
+    card.setAttribute("aria-hidden", "true");
+    const preview = create("div", "site-preview");
+    const body = create("div", "site-body");
+    body.append(
+      create("span", "skeleton-line skeleton-title"),
+      create("span", "skeleton-line skeleton-meta"),
+      create("span", "skeleton-line skeleton-copy"),
+      create("span", "skeleton-line skeleton-copy skeleton-short"),
+      create("span", "skeleton-line skeleton-action"),
+    );
+    card.append(preview, body);
+    fragment.append(card);
+  }
+  container.append(fragment);
+}
+
+export function clearSiteSkeletons(container) {
+  container.removeAttribute("aria-busy");
+}
+
+export function siteError(message) {
+  return create("p", "site-empty", message);
 }
