@@ -29,11 +29,25 @@
   </div>
 
   <div class="model-bar">
-    <label class="field-inline" for="modelSelect">
-      <span class="field-label">模型</span>
-      <select id="modelSelect"></select>
-    </label>
-    <span class="channel-badge" id="channelBadge">—</span>
+    <div class="model-picker" id="modelPicker">
+      <button class="model-picker-trigger" id="modelPickerToggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPickerPanel">
+        <span class="field-label">模型</span>
+        <span class="model-picker-name" id="modelPickerName">读取中…</span>
+        <span class="channel-badge" id="channelBadge">—</span>
+        <span class="model-picker-caret" aria-hidden="true">⌄</span>
+      </button>
+      <div class="model-picker-panel" id="modelPickerPanel" hidden>
+        <div class="model-picker-search">
+          <input class="search" id="modelPickerSearch" type="search" placeholder="搜索模型、通道或系列" aria-label="搜索模型">
+        </div>
+        <div class="model-picker-list" id="modelPickerList" role="listbox" aria-label="可用模型"></div>
+        <div class="model-picker-foot">
+          <button class="ghost small" id="modelPickerManage" type="button">管理模型</button>
+          <button class="ghost small" id="modelPickerSite" type="button">模型站点</button>
+        </div>
+      </div>
+    </div>
+    <select id="modelSelect" hidden aria-hidden="true" tabindex="-1"></select>
   </div>
 
   <div class="topbar-actions">

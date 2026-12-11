@@ -9,6 +9,7 @@ import { startLayout } from "./layout.js";
 import { bindLoraDetail } from "./loraDetail.js";
 import { startLoraSite } from "./loraSite.js";
 import { startMetrics } from "./metrics.js";
+import { startModelPicker } from "./modelPicker.js";
 import { startModels } from "./models/manager.js";
 import { startModelSite } from "./modelSite.js";
 import { restoreAssistant, startAssistant } from "./prompt.js";
@@ -37,7 +38,8 @@ async function boot() {
   startLoraSite();
   bindLoraDetail();
   startModels();
-    startModelSite();
+  startModelPicker();
+  startModelSite();
   startDownloads();
   bindViewer();
   startPreview();

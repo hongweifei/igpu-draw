@@ -72,6 +72,7 @@ export async function replayResult(result) {
     state.presetId = preset.id;
     el.modelSelect.value = preset.id;
     applyPresetDefaults();
+    document.dispatchEvent(new CustomEvent("model-selected"));
   }
 
   if (typeof result.mode === "string" && MODES[result.mode] !== undefined) {
