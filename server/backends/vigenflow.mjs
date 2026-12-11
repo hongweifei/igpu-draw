@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { engineHome, engineWeights, findEngine, requireEngine } from "../engines/registry.mjs";
 import { killTree, portOwnerPid, waitPortReleased } from "../engines/processes.mjs";
-import { sleep } from "../util.mjs";
+import { sleep } from "../core/util.mjs";
 
 export const channel = "npu";
 export const engineId = "vigenflow";

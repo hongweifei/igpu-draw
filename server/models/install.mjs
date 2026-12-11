@@ -10,7 +10,7 @@ import path from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { downloadFile, enqueue } from "../downloads/index.mjs";
-import { validateSafetensors } from "../safetensors.mjs";
+import { validateSafetensors } from "../core/safetensors.mjs";
 import { findModelInRoot, modelRoots, rootById, safeModelPath } from "./roots.mjs";
 import { findCachedSource, repositoryUrl, sourceById, sourceUrl } from "./sources.mjs";
 

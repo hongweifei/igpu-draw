@@ -1,4 +1,4 @@
-import { readJsonBody, replyJson } from "../http.mjs";
+import { readJsonBody, replyJson } from "../core/http.mjs";
 import {
   clearResults,
   deleteResult,
@@ -9,7 +9,7 @@ import {
   setFavorite,
   setResultFlags,
   writeResultImage,
-} from "../results.mjs";
+} from "../results/index.mjs";
 
 export const routes = [
   {

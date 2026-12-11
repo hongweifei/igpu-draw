@@ -1,4 +1,4 @@
-import { activeJobView, cancelJob, jobView } from "../jobs.mjs";
+import { activeJobView, cancelJob, jobView } from "../generation/jobs.mjs";
 
 export const routes = [
   {

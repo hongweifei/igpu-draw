@@ -2,7 +2,7 @@
 //
 // 处理函数返回载荷时统一序列化为 JSON；已经直接写响应的接口返回 undefined。
 
-import { replyJson } from "../http.mjs";
+import { replyJson } from "../core/http.mjs";
 import { routes as assistantRoutes } from "./assistant.mjs";
 import { routes as catalogRoutes } from "./catalog.mjs";
 import { routes as downloadRoutes } from "./downloads.mjs";

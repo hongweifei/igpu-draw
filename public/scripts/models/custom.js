@@ -1,11 +1,11 @@
 // 自定义模型编辑器：把检查点、组件、recipe 或 VigenFlow 模型接入为运行方式。
 
-import { getJson, postJson } from "../api.js";
-import { applyPresetDefaults, loadCatalog, syncChannel } from "../catalog.js";
-import { setStatus } from "../dom.js";
-import { state } from "../store.js";
-import { showToast } from "../toast.js";
-import { create, makeButton } from "../ui.js";
+import { getJson, postJson } from "../core/api.js";
+import { applyPresetDefaults, loadCatalog, syncChannel } from "../generation/catalog.js";
+import { setStatus } from "../core/dom.js";
+import { state } from "../core/store.js";
+import { showToast } from "../core/toast.js";
+import { create, makeButton } from "../core/ui.js";
 import {
   customCheckbox,
   customSelect,

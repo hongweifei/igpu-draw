@@ -7,10 +7,10 @@
 
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { LORA_DIR, MODEL_DIR } from "../paths.mjs";
+import { LORA_DIR, MODEL_DIR } from "../core/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
-import { sleep } from "../util.mjs";
+import { sleep } from "../core/util.mjs";
 
 export const channel = "thenoise";
 export const engineId = "thenoise";

@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { enqueue, taskBySubject } from "../downloads/index.mjs";
-import { allPresets } from "../catalog.mjs";
+import { allPresets } from "../models/catalog.mjs";
 import { stop as stopVigenflow, weightsDirectory, weightsRoot } from "../backends/vigenflow.mjs";
 import { killTree } from "./processes.mjs";
 import { engineHome } from "./registry.mjs";

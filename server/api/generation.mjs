@@ -1,7 +1,7 @@
-import { findPreset } from "../catalog.mjs";
+import { findPreset } from "../models/catalog.mjs";
 import { unloadModel } from "../backends/status.mjs";
-import { submit, submitLoad } from "../generation.mjs";
-import { readJsonBody } from "../http.mjs";
+import { submit, submitLoad } from "../generation/index.mjs";
+import { readJsonBody } from "../core/http.mjs";
 
 export const routes = [
   {

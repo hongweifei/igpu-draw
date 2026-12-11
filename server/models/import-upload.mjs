@@ -10,7 +10,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { findModelInRoot, rootById, safeModelPath } from "./roots.mjs";
 import { recordCompleted } from "../downloads/index.mjs";
-import { validateSafetensors } from "../safetensors.mjs";
+import { validateSafetensors } from "../core/safetensors.mjs";
 
 const MIN_FREE_BYTES = 256 * 1024 * 1024;
 

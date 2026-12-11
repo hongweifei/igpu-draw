@@ -1,7 +1,7 @@
-import { readJsonBody } from "../http.mjs";
-import { channelLoras } from "../loras.mjs";
-import { deleteLora, loraManagerView } from "../loras-manage.mjs";
-import { downloadStates, searchLoras, startDownload } from "../loras-site.mjs";
+import { readJsonBody } from "../core/http.mjs";
+import { channelLoras } from "../loras/index.mjs";
+import { deleteLora, loraManagerView } from "../loras/manage.mjs";
+import { downloadStates, searchLoras, startDownload } from "../loras/site.mjs";
 
 export const routes = [
   {

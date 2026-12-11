@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ENGINES_DIR, ROOT } from "../paths.mjs";
+import { ENGINES_DIR, ROOT } from "../core/paths.mjs";
 import { resolveSdCppInstall, resolveVigenflowInstall } from "./releases.mjs";
 import { resolveThennoiseInstall } from "./thenoise-release.mjs";
 

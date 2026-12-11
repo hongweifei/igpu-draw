@@ -5,10 +5,10 @@
 
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { MODEL_DIR } from "../paths.mjs";
+import { MODEL_DIR } from "../core/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
-import { sleep } from "../util.mjs";
+import { sleep } from "../core/util.mjs";
 
 export const channel = "sd-cpp";
 export const engineId = "sd-cpp";

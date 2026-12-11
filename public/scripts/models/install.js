@@ -1,9 +1,9 @@
 // 基础模型安装：本地导入、直链下载、仓库安装与表单。
 
-import { postJson } from "../api.js";
-import { el, setStatus } from "../dom.js";
-import { showToast } from "../toast.js";
-import { create, makeButton } from "../ui.js";
+import { postJson } from "../core/api.js";
+import { el, setStatus } from "../core/dom.js";
+import { showToast } from "../core/toast.js";
+import { create, makeButton } from "../core/ui.js";
 import {
   badge,
   fileNameFromAddress,

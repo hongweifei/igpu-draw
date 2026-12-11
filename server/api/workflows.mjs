@@ -1,4 +1,4 @@
-import { readJsonBody } from "../http.mjs";
+import { readJsonBody } from "../core/http.mjs";
 import { copyWorkflow, deleteUserWorkflow, importWorkflow, listWorkflows, workflowDetail } from "../workflows/index.mjs";
 
 export const routes = [

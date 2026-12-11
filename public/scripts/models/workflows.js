@@ -1,8 +1,8 @@
 // 模型页签中的 ComfyUI 工作流库：导入、检查、详情、下载、复制、替换与删除。
 
-import { getJson, postJson } from "../api.js";
-import { showToast } from "../toast.js";
-import { create, makeButton } from "../ui.js";
+import { getJson, postJson } from "../core/api.js";
+import { showToast } from "../core/toast.js";
+import { create, makeButton } from "../core/ui.js";
 import { badge, formatBytes, statusText } from "./shared.js";
 import { modelState } from "./state.js";
 

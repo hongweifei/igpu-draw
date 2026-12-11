@@ -49,19 +49,27 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 
 ```mermaid
 flowchart LR
-  UI["Browser UI<br/>public"] --> API["HTTP API<br/>server/api"]
-  API --> JOBS["Generation jobs<br/>server/jobs.mjs"]
-  API --> DOWNLOADS["Download manager"]
-  API --> MODELS["Model inventory"]
-  API --> LORAS["LoRA management"]
-  JOBS --> SD["stable-diffusion.cpp"]
-  JOBS --> TN["TheNoise"]
-  JOBS --> CF["ComfyUI"]
-  JOBS --> VF["VigenFlow"]
-  JOBS --> RESULTS["Result store"]
+  UI["Browser UI<br/>public/scripts"] --> API["HTTP API<br/>server/api"]
+  API --> CORE["Core<br/>server/core"]
+  API --> MODELS["Models<br/>server/models"]
+  API --> WORKFLOWS["Workflows<br/>server/workflows"]
+  API --> GENERATION["Generation<br/>server/generation"]
+  API --> DOWNLOADS["Downloads<br/>server/downloads"]
+  API --> ENGINES["Engines<br/>server/engines"]
+  API --> LORAS["LoRAs<br/>server/loras"]
+  API --> RESULTS["Results<br/>server/results"]
+  API --> ASSISTANT["Assistant<br/>server/assistant"]
+  GENERATION --> BACKENDS["Backends<br/>server/backends"]
+  BACKENDS --> SD["stable-diffusion.cpp"]
+  BACKENDS --> TN["TheNoise"]
+  BACKENDS --> CF["ComfyUI"]
+  BACKENDS --> VF["VigenFlow"]
+  GENERATION --> RESULTS
 ```
 
-服务端只监听 `127.0.0.1`，通过原生 Node.js HTTP 服务提供 API 与静态文件。每个推理后端在自己的模块里维护进程、协议与模型状态；生成请求由 `server/generation.mjs` 校验后交给 `server/jobs.mjs`，作业状态由界面轮询。
+服务端只监听 `127.0.0.1`，通过原生 Node.js HTTP 服务提供 API 与静态文件。每个推理后端在自己的模块里维护进程、协议与模型状态；生成请求由 `server/generation/index.mjs` 校验后交给 `server/generation/jobs.mjs`，作业状态由界面轮询。
+
+服务端按核心、接口、后端、引擎、模型、生成、工作流、LoRA、结果、下载与助手分层；浏览器端按核心、生成、模型、站点、结果、下载、引擎、LoRA 与助手分层。
 
 模型是用户选择的单位，运行方式是模型下的一种配置。模型由 `modelId` 与模型系列标识，运行方式保留推理通道、工作流、权重依赖与默认参数。界面按模型分组展示运行方式；生成、装载与卸载始终作用于具体的运行方式。
 
@@ -242,7 +250,9 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 
 ### Architecture
 
-The server listens on `127.0.0.1` only and uses the native Node.js HTTP stack for both the API and static files. Each inference backend owns its process, protocol, and model state. `server/generation.mjs` validates a request, `server/jobs.mjs` tracks the job, and the browser polls job state.
+The server listens on `127.0.0.1` only and uses the native Node.js HTTP stack for both the API and static files. Each inference backend owns its process, protocol, and model state. `server/generation/index.mjs` validates a request, `server/generation/jobs.mjs` tracks the job, and the browser polls job state.
+
+The server is split into core, API, backends, engines, models, generation, workflows, LoRAs, results, downloads, and assistant layers. The browser is split into core, generation, models, sites, results, downloads, engines, LoRAs, and assistant layers.
 
 ### Requirements
 

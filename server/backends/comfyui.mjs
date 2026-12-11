@@ -14,10 +14,10 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { CONFIG_DIR, ROOT } from "../paths.mjs";
+import { CONFIG_DIR, ROOT } from "../core/paths.mjs";
 import { loadWorkflow } from "../workflows/index.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
-import { sleep } from "../util.mjs";
+import { sleep } from "../core/util.mjs";
 import { applyLoras, resolveLoraFiles } from "./comfyui-lora.mjs";
 
 export const channel = "comfyui";

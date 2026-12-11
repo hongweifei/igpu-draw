@@ -3,8 +3,8 @@
 // 生成请求只负责校验与派发；运行状态在这里统一汇总，避免生成模块同时承担
 // 后端探测与生命周期管理。
 
-import { allPresets, channelLabel } from "../catalog.mjs";
-import { activeJobView } from "../jobs.mjs";
+import { allPresets, channelLabel } from "../models/catalog.mjs";
+import { activeJobView } from "../generation/jobs.mjs";
 import { byChannel } from "./index.mjs";
 import * as comfyui from "./comfyui.mjs";
 import * as sdCpp from "./sd-cpp.mjs";

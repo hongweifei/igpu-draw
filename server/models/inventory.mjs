@@ -8,8 +8,8 @@ import { readdirSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { weightsReady } from "../backends/vigenflow.mjs";
-import { allPresets, channelLabel, presetModelId, presetModelLabel } from "../catalog.mjs";
-import { readModelMetadata } from "../safetensors.mjs";
+import { allPresets, channelLabel, presetModelId, presetModelLabel } from "./catalog.mjs";
+import { readModelMetadata } from "../core/safetensors.mjs";
 import { MODEL_EXTENSIONS, findModelInRoot, modelRoots, rootById, rootForPreset, safeModelPath } from "./roots.mjs";
 import { MODEL_SOURCES, findCachedSource, sourceForPath, sourceUrl } from "./sources.mjs";
 

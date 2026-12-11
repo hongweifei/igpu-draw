@@ -1,0 +1,259 @@
+// 顶栏模型选择器：按模型分组展示运行方式，并支持搜索、切换、装载与卸载。
+
+import { el, setStatus } from "../core/dom.js";
+import { loadModelById } from "../generation/generator.js";
+import { openModelManager } from "./manager.js";
+import { groupModels, variantLabel } from "./shared.js";
+import { unloadAll } from "../generation/status.js";
+import { currentPreset, state } from "../core/store.js";
+import { create } from "../core/ui.js";
+
+function loadedPresetIds() {
+  return new Set(
+    Object.values(state.loaded ?? {})
+      .map((entry) => entry.presetId)
+      .filter((id) => typeof id === "string" && id !== ""),
+  );
+}
+
+function matchesPreset(preset, keyword) {
+  if (keyword === "") {
+    return true;
+  }
+  return [
+    preset.label,
+    preset.modelLabel,
+    preset.note,
+    preset.channelLabel,
+    preset.family,
+    preset.recipe,
+  ]
+    .filter((value) => typeof value === "string")
+    .some((value) => value.toLowerCase().includes(keyword));
+}
+
+function channelMatchesVariant(variant, channel) {
+  return variant !== "" && (channel === variant || channel.startsWith(variant));
+}
+
+function matchesModel(model, keyword) {
+  return [model.label, model.id]
+    .filter((value) => typeof value === "string")
+    .some((value) => value.toLowerCase().includes(keyword));
+}
+
+function renderTrigger() {
+  const preset = currentPreset();
+  const model = preset === null ? "" : preset.modelLabel ?? preset.family ?? preset.label;
+  el.modelPickerName.textContent = preset === null ? "没有可用模型" : model;
+  el.modelPickerName.title = preset === null ? "" : `${model} · ${preset.note}`;
+  const variant = preset === null ? "" : variantLabel(preset);
+  const channel = preset === null ? "" : preset.channelLabel;
+  el.modelPickerVariant.textContent = variant;
+  el.modelPickerVariant.hidden = variant === "" || variant === model || channelMatchesVariant(variant, channel);
+  el.channelBadge.textContent = preset === null ? "—" : preset.channelLabel;
+  el.channelBadge.title = preset === null ? "" : preset.note;
+}
+
+function selectPreset(preset) {
+  el.modelSelect.value = preset.id;
+  el.modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  closePicker();
+}
+
+function startLoad(preset) {
+  if (state.busy) {
+    setStatus("当前有作业正在运行", "结束或停止后再装载模型");
+    return;
+  }
+  if (preset.weightsReady === false) {
+    setStatus("权重尚未准备", "先在模型管理或引擎面板准备 VigenFlow 权重");
+    return;
+  }
+  closePicker();
+  setStatus("正在装载模型", preset.label);
+  loadModelById(preset.id, preset.channel).catch((error) => {
+    setStatus("装载失败", error.message);
+  });
+}
+
+async function unloadPreset(preset, button) {
+  if (state.busy) {
+    setStatus("当前有作业正在运行", "结束或停止后再卸载模型");
+    return;
+  }
+  button.disabled = true;
+  try {
+    await unloadAll(preset.channel);
+    setStatus("模型已卸载", preset.label);
+  } catch (error) {
+    setStatus("卸载失败", error.message);
+    button.disabled = false;
+  }
+}
+
+function rowTitle(preset, model) {
+  const variant = variantLabel(preset);
+  return variant === model ? "默认运行方式" : variant;
+}
+
+function buildRow(preset, model, loaded) {
+  const selected = preset.id === state.presetId;
+  const row = create("div", "model-picker-row");
+  row.tabIndex = 0;
+  row.setAttribute("role", "option");
+  row.setAttribute("aria-selected", String(selected));
+  row.classList.toggle("selected", selected);
+  row.title = `${preset.label} · ${preset.note}`;
+
+  const copy = create("span", "model-picker-copy");
+  const name = rowTitle(preset, model);
+  copy.append(create("span", "model-picker-item-name", name));
+  const details = [
+    channelMatchesVariant(name, preset.channelLabel) ? "" : preset.channelLabel,
+    `${preset.steps} 步`,
+    `${preset.width}×${preset.height}`,
+    preset.custom === true ? "自定义" : "",
+  ].filter((value) => value !== "");
+  copy.append(create("span", "model-picker-meta", details.join(" · ")));
+  row.append(copy);
+
+  const stateText = [selected ? "当前" : "", loaded ? "已装载" : ""].filter((value) => value !== "").join(" · ");
+  const status = create("span", stateText === "" ? "model-picker-state" : "model-picker-state ready", stateText);
+  row.append(status);
+
+  const action = create("button", loaded ? "ghost tiny danger-text model-picker-action" : "ghost tiny model-picker-action", loaded ? "卸载" : "装载");
+  action.type = "button";
+  action.disabled = state.busy || (!loaded && preset.weightsReady === false);
+  action.title = loaded
+    ? `卸载 ${preset.label}`
+    : preset.weightsReady === false
+      ? "先在引擎面板准备 VigenFlow 权重"
+      : `装载 ${preset.label}`;
+  action.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (loaded) {
+      void unloadPreset(preset, action);
+    } else {
+      startLoad(preset);
+    }
+  });
+  row.append(action);
+
+  row.addEventListener("click", (event) => {
+    if (event.target.closest(".model-picker-action") !== null) {
+      return;
+    }
+    selectPreset(preset);
+  });
+  row.addEventListener("keydown", (event) => {
+    if (event.target !== row) {
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      selectPreset(preset);
+    }
+  });
+  return row;
+}
+
+function buildModel(model, keyword, loaded) {
+  const variants = matchesModel(model, keyword)
+    ? model.variants
+    : model.variants.filter((preset) => matchesPreset(preset, keyword));
+  if (variants.length === 0) {
+    return null;
+  }
+  const section = create("section", "model-picker-group");
+  section.setAttribute("role", "group");
+  section.setAttribute("aria-label", model.label);
+  const head = create("div", "model-picker-group-head");
+  head.append(create("strong", "", model.label));
+  head.append(create("span", "model-picker-group-count", `${variants.length} 种运行方式`));
+  section.append(head);
+  for (const preset of variants) {
+    section.append(buildRow(preset, model.label, loaded.has(preset.id)));
+  }
+  return section;
+}
+
+function renderList() {
+  const keyword = el.modelPickerSearch.value.trim().toLowerCase();
+  const groups = groupModels(state.catalog.presets);
+  const loaded = loadedPresetIds();
+  el.modelPickerList.innerHTML = "";
+  let count = 0;
+  for (const model of groups) {
+    const section = buildModel(model, keyword, loaded);
+    if (section !== null) {
+      el.modelPickerList.append(section);
+      count += 1;
+    }
+  }
+  if (count === 0) {
+    el.modelPickerList.append(
+      create("p", "model-picker-empty", state.catalog.presets.length === 0 ? "模型目录尚未读取。" : "没有匹配的模型。"),
+    );
+  }
+}
+
+function refresh() {
+  renderTrigger();
+  if (!el.modelPickerPanel.hidden) {
+    renderList();
+  }
+}
+
+function openPicker() {
+  el.modelPickerSearch.value = "";
+  el.modelPickerPanel.hidden = false;
+  el.modelPickerToggle.setAttribute("aria-expanded", "true");
+  renderList();
+  el.modelPickerSearch.focus();
+}
+
+function closePicker() {
+  if (el.modelPickerPanel.hidden) {
+    return;
+  }
+  el.modelPickerPanel.hidden = true;
+  el.modelPickerToggle.setAttribute("aria-expanded", "false");
+  el.modelPickerSearch.value = "";
+}
+
+export function startModelPicker() {
+  el.modelPickerToggle.addEventListener("click", () => {
+    if (el.modelPickerPanel.hidden) {
+      openPicker();
+    } else {
+      closePicker();
+    }
+  });
+  el.modelPickerSearch.addEventListener("input", renderList);
+  el.modelPickerManage.addEventListener("click", () => {
+    closePicker();
+    openModelManager("base");
+  });
+  el.modelPickerSite.addEventListener("click", () => {
+    closePicker();
+    document.dispatchEvent(new CustomEvent("open-model-site"));
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!el.modelPickerPanel.hidden && event.target.closest("#modelPicker") === null) {
+      closePicker();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !el.modelPickerPanel.hidden) {
+      event.preventDefault();
+      closePicker();
+      el.modelPickerToggle.focus();
+    }
+  });
+  window.addEventListener("resize", closePicker);
+  for (const name of ["catalog-updated", "model-selected", "loaded-models-changed", "job-state-change"]) {
+    document.addEventListener(name, refresh);
+  }
+  refresh();
+}

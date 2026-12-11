@@ -1,7 +1,7 @@
 // 模型管理器外壳：页签切换、打开关闭与共享服务入口。
 
-import { el } from "../dom.js";
-import { openLoraSite } from "../loraSite.js";
+import { el } from "../core/dom.js";
+import { openLoraSite } from "../sites/lora-site.js";
 import { loadBase } from "./base.js";
 import { loadLoras } from "./loras.js";
 import { closeModelEditor, statusText } from "./shared.js";

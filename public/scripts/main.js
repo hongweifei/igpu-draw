@@ -1,27 +1,27 @@
 // 启动流程：读取本地设置，拉取目录，绑定事件、面板与布局。
 
-import { applyCurrentModelProfile, applyPresetDefaults, loadCatalog, renderSizeChips, syncChannel, syncControls } from "./catalog.js";
-import { el, readPersistedStatus, restoreStatus, setStatus } from "./dom.js";
-import { bindEvents } from "./events.js";
-import { startDownloads } from "./downloads.js";
-import { startInspector } from "./inspector.js";
-import { startLayout } from "./layout.js";
-import { bindLoraDetail } from "./loraDetail.js";
-import { startLoraSite } from "./loraSite.js";
-import { startMetrics } from "./metrics.js";
-import { startModelPicker } from "./modelPicker.js";
+import { applyCurrentModelProfile, applyPresetDefaults, loadCatalog, renderSizeChips, syncChannel, syncControls } from "./generation/catalog.js";
+import { el, readPersistedStatus, restoreStatus, setStatus } from "./core/dom.js";
+import { bindEvents } from "./core/events.js";
+import { startDownloads } from "./downloads/index.js";
+import { startInspector } from "./core/inspector.js";
+import { startLayout } from "./core/layout.js";
+import { bindLoraDetail } from "./sites/lora-detail.js";
+import { startLoraSite } from "./sites/lora-site.js";
+import { startMetrics } from "./core/metrics.js";
+import { startModelPicker } from "./models/picker.js";
 import { startModels } from "./models/manager.js";
-import { startModelSite } from "./modelSite.js";
-import { restoreAssistant, startAssistant } from "./prompt.js";
-import { renderReferences } from "./references.js";
-import { startPreview } from "./preview.js";
-import { restoreSettings } from "./settings.js";
-import { recoverActiveJob } from "./generator.js";
-import { refreshStatus } from "./status.js";
-import { startTheme } from "./theme.js";
-import { startGallery } from "./gallery.js";
-import { bindViewer } from "./viewer.js";
-import { state } from "./store.js";
+import { startModelSite } from "./sites/model-site.js";
+import { restoreAssistant, startAssistant } from "./assistant/prompt.js";
+import { renderReferences } from "./generation/references.js";
+import { startPreview } from "./generation/preview.js";
+import { restoreSettings } from "./core/settings.js";
+import { recoverActiveJob } from "./generation/generator.js";
+import { refreshStatus } from "./generation/status.js";
+import { startTheme } from "./core/theme.js";
+import { startGallery } from "./results/gallery.js";
+import { bindViewer } from "./results/viewer.js";
+import { state } from "./core/store.js";
 
 async function boot() {
   const previousStatus = readPersistedStatus();

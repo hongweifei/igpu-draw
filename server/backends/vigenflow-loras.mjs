@@ -9,7 +9,7 @@ import { existsSync, statSync } from "node:fs";
 import { readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { engineHome } from "../engines/registry.mjs";
-import { LORA_DIR } from "../paths.mjs";
+import { LORA_DIR } from "../core/paths.mjs";
 import { weightsDirectory } from "./vigenflow.mjs";
 
 function manifestPath(model) {

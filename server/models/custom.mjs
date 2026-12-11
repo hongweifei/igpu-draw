@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { CUSTOM_MODELS_FILE, CONFIG_DIR } from "../paths.mjs";
+import { CUSTOM_MODELS_FILE, CONFIG_DIR } from "../core/paths.mjs";
 import { workflowExists } from "../workflows/index.mjs";
 
 const CHANNELS = new Set(["comfyui", "thenoise", "sd-cpp", "npu"]);

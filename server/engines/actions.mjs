@@ -3,7 +3,7 @@
 // 安装与权重准备是后台作业，接口立即返回，界面轮询 /api/engines 看进度。
 // 启动与停止等待后端完成，失败时把原因交给调用方。
 
-import { findPreset } from "../catalog.mjs";
+import { findPreset } from "../models/catalog.mjs";
 import { byEngine } from "../backends/index.mjs";
 import { installEngine, installState } from "./installer.mjs";
 import { ENGINES, engineStates, findEngine } from "./registry.mjs";

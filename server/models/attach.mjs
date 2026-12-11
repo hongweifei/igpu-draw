@@ -6,7 +6,7 @@
 
 import { statSync } from "node:fs";
 import path from "node:path";
-import { allPresets } from "../catalog.mjs";
+import { allPresets } from "./catalog.mjs";
 import { saveCustomPreset } from "./custom.mjs";
 import { rootById, safeModelPath } from "./roots.mjs";
 

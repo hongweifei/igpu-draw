@@ -1,13 +1,13 @@
 // 模型页签：模型、运行方式、模型文件与装载状态。
 
-import { getJson, postJson } from "../api.js";
-import { el, setStatus } from "../dom.js";
-import { openEnginePanel } from "../engines.js";
-import { loadModelById } from "../generator.js";
-import { unloadAll as unloadModels } from "../status.js";
-import { state } from "../store.js";
-import { showToast } from "../toast.js";
-import { create, makeButton } from "../ui.js";
+import { getJson, postJson } from "../core/api.js";
+import { el, setStatus } from "../core/dom.js";
+import { openEnginePanel } from "../engines/index.js";
+import { loadModelById } from "../generation/generator.js";
+import { unloadAll as unloadModels } from "../generation/status.js";
+import { state } from "../core/store.js";
+import { showToast } from "../core/toast.js";
+import { create, makeButton } from "../core/ui.js";
 import {
   buildCustomInstall,
   buildImportInstall,

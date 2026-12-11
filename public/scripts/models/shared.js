@@ -1,10 +1,10 @@
 // 模型管理器共享的格式化、摘要与表单字段。
 
-import { el } from "../dom.js";
-import { create } from "../ui.js";
+import { el } from "../core/dom.js";
+import { create } from "../core/ui.js";
 import { modelState } from "./state.js";
 
-export { formatBytes } from "../format.js";
+export { formatBytes } from "../core/format.js";
 
 export function hideModelManager() {
   document.dispatchEvent(new CustomEvent("model-manager-close"));

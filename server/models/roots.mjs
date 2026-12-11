@@ -6,7 +6,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { MODEL_DIR } from "../paths.mjs";
+import { MODEL_DIR } from "../core/paths.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 
 export const MODEL_EXTENSIONS = new Set([".safetensors", ".ckpt", ".pt", ".pth", ".gguf", ".bin"]);

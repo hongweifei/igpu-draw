@@ -1,15 +1,15 @@
 // LoRA 页签：本地清单、搜索、定位、删除与 VigenFlow 清单。
 
-import { getJson, postJson } from "../api.js";
-import { refreshLoras } from "../catalog.js";
-import { el, setStatus } from "../dom.js";
-import { openEnginePanel } from "../engines.js";
-import { revealTab } from "../layout.js";
-import { locateLora } from "../loras.js";
-import { openLoraDetail } from "../loraDetail.js";
-import { openLoraSite } from "../loraSite.js";
-import { state } from "../store.js";
-import { create, makeButton } from "../ui.js";
+import { getJson, postJson } from "../core/api.js";
+import { refreshLoras } from "../generation/catalog.js";
+import { el, setStatus } from "../core/dom.js";
+import { openEnginePanel } from "../engines/index.js";
+import { revealTab } from "../core/layout.js";
+import { locateLora } from "../loras/index.js";
+import { openLoraDetail } from "../sites/lora-detail.js";
+import { openLoraSite } from "../sites/lora-site.js";
+import { state } from "../core/store.js";
+import { create, makeButton } from "../core/ui.js";
 import {
   badge,
   formatBytes,

@@ -1,5 +1,5 @@
-import { assistantModels, enhancePrompt, testAssistant } from "../enhance.mjs";
-import { readJsonBody } from "../http.mjs";
+import { assistantModels, enhancePrompt, testAssistant } from "../assistant/enhance.mjs";
+import { readJsonBody } from "../core/http.mjs";
 
 export const routes = [
   {

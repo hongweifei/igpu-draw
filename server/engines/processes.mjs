@@ -5,7 +5,7 @@
 // 回收之前先确认那个进程确实属于这个引擎，不能误伤别的程序。
 
 import { spawnSync } from "node:child_process";
-import { sleep } from "../util.mjs";
+import { sleep } from "../core/util.mjs";
 
 // 进程的命令行，用来确认占用端口的进程属于哪个引擎。
 function processCommandLine(pid) {

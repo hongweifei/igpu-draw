@@ -1,8 +1,8 @@
 // 模型文件接入：检查点直接生成运行方式，其他文件打开预填表单。
 
-import { postJson } from "../api.js";
-import { setStatus } from "../dom.js";
-import { showToast } from "../toast.js";
+import { postJson } from "../core/api.js";
+import { setStatus } from "../core/dom.js";
+import { showToast } from "../core/toast.js";
 import { openCustomEditor, reloadAfterCustomChange } from "./custom.js";
 
 function fileLabel(relative) {

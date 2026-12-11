@@ -11,8 +11,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { ROOT } from "../paths.mjs";
-import { validateSafetensors } from "../safetensors.mjs";
+import { ROOT } from "../core/paths.mjs";
+import { validateSafetensors } from "../core/safetensors.mjs";
 import { downloadFile } from "./transfer.mjs";
 
 const STORE_DIR = path.join(ROOT, ".tmp");

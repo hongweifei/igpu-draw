@@ -1,5 +1,5 @@
 import { paths as sdPaths } from "../backends/sd-cpp.mjs";
-import { catalogView } from "../catalog.mjs";
+import { catalogView } from "../models/catalog.mjs";
 import { runtimeStatus } from "../backends/status.mjs";
 import { weightModels } from "../engines/weights.mjs";
 
