@@ -13,6 +13,7 @@ import { applyMask, bindMaskCanvas, clearMask, closeMaskEditor, openMaskEditor }
 import { startMetrics, stopMetrics } from "./metrics.js";
 import { MAX_SEED, randomSeedValue } from "./params.js";
 import { closeModelManager } from "./models/manager.js";
+import { closeModelEditor } from "./models/shared.js";
 import { closeAssistantSettings } from "./prompt.js";
 import { addReferences, clearReferences, renderReferences } from "./references.js";
 import { writeSettings } from "./settings.js";
@@ -212,6 +213,10 @@ function bindStage() {
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      if (!el.modelEditorOverlay.hidden) {
+        closeModelEditor();
+        return;
+      }
       if (!el.viewerOverlay.hidden) {
         closeViewer();
         return;

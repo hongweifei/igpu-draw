@@ -236,6 +236,7 @@ function presetView(preset, roots) {
     rootLabel: npu ? "VigenFlow 权重" : root?.label ?? (rootId === "comfyui" ? "ComfyUI 模型" : "工作台模型"),
     rootDirectory: npu ? "" : root?.directory ?? "",
     rootAvailable: npu ? true : root?.available === true,
+    custom: preset.custom === true,
     note: npu
       ? "权重由 VigenFlow 的 prepare_base 工具管理，在引擎面板准备。"
       : preset.channel === "comfyui"

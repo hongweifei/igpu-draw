@@ -1,4 +1,4 @@
-// 模型参数页签：每个模型独立的默认生成参数与能力展示。
+// 模型参数编辑器：保存单个模型的默认生成参数。
 
 import { applyPresetDefaults, syncUi } from "../catalog.js";
 import { el, setStatus } from "../dom.js";
@@ -8,7 +8,7 @@ import { writeSettings } from "../settings.js";
 import { state } from "../store.js";
 import { showToast } from "../toast.js";
 import { create, makeButton } from "../ui.js";
-import { badge, numericField, sectionTitle, selectorField, summary } from "./shared.js";
+import { badge, numericField, openModelEditor, selectorField } from "./shared.js";
 
 function stepsField(preset, profile) {
   const value = profile?.steps ?? preset.steps;
@@ -29,7 +29,7 @@ function stepsField(preset, profile) {
   return field;
 }
 
-function buildModelSettingsCard(preset) {
+function buildModelSettingsCard(preset, refresh) {
   const profile = profileFor(preset.id);
   const card = create("article", "resource-preset model-config");
   const head = create("div", "resource-preset-head");
@@ -125,7 +125,7 @@ function buildModelSettingsCard(preset) {
       syncUi();
       writeSettings();
     }
-    renderModelSettings();
+    refresh();
     setStatus("模型参数已恢复", preset.label);
     showToast("已清除自定义参数", { detail: `${preset.label} 恢复目录默认值`, kind: "info" });
   });
@@ -155,7 +155,6 @@ function buildModelSettingsCard(preset) {
       custom.hidden = false;
       clear.disabled = false;
       stateText.textContent = "已保存为当前模型的默认值";
-      updateModelSettingsSummary();
       setStatus("模型参数已保存", preset.label);
       showToast("模型参数已保存", {
         detail: `${preset.label} 切换回来时会自动应用`,
@@ -172,33 +171,19 @@ function buildModelSettingsCard(preset) {
   return card;
 }
 
-function updateModelSettingsSummary() {
-  const presets = state.catalog.presets ?? [];
-  const customized = presets.filter((preset) => profileFor(preset.id) !== null).length;
-  const title = el.modelBody.querySelector(".resource-summary strong");
-  if (title !== null) {
-    title.textContent = `${presets.length} 个模型 · ${customized} 个已自定义`;
-  }
-}
-
-export function renderModelSettings() {
-  el.modelBody.innerHTML = "";
-  const presets = state.catalog.presets ?? [];
-  if (presets.length === 0) {
-    el.modelBody.append(create("p", "resource-empty", "模型目录尚未读取。"));
+export function openModelSettings(presetId = null) {
+  const targetId = presetId ?? state.presetId;
+  const preset = state.catalog.presets.find((item) => item.id === targetId) ?? null;
+  if (preset === null) {
+    setStatus("模型参数不可用", "先选择一个模型");
     return;
   }
-  const customized = presets.filter((preset) => profileFor(preset.id) !== null).length;
-  el.modelBody.append(
-    summary(
-      `${presets.length} 个模型 · ${customized} 个已自定义`,
-      "每个模型保存独立的默认生成参数；切换模型时自动应用。",
-    ),
-  );
-  el.modelBody.append(sectionTitle("默认生成参数", "采样器与调度器来自当前后端的可用清单"));
-  const list = create("div", "model-config-list");
-  for (const preset of presets) {
-    list.append(buildModelSettingsCard(preset));
-  }
-  el.modelBody.append(list);
+  const show = () => {
+    openModelEditor(
+      "模型参数",
+      `${preset.label} · ${preset.channelLabel}`,
+      buildModelSettingsCard(preset, show),
+    );
+  };
+  show();
 }

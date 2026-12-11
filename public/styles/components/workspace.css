@@ -893,20 +893,6 @@
   opacity: 0.55;
 }
 
-.model-item {
-  grid-template-columns: 15px minmax(0, 1fr) auto auto;
-  cursor: pointer;
-}
-
-.model-item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.model-load {
-  white-space: nowrap;
-}
-
 .lora-check {
   display: grid;
   place-items: center;

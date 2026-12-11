@@ -10,7 +10,7 @@ export const MODES = {
   inpaint: { label: "局部重绘", mask: true },
 };
 
-export const INSPECTOR_TABS = ["compose", "params", "models", "loras"];
+export const INSPECTOR_TABS = ["compose", "params", "loras"];
 
 export const state = {
   catalog: { presets: [], channels: [], backend: {} },

@@ -1,75 +1,44 @@
-// 自定义模型页签：检查点、组件、recipe 与 VigenFlow 模型的接入表单。
+// 自定义模型编辑器：把检查点、组件、recipe 或 VigenFlow 模型接入为预设。
 
 import { getJson, postJson } from "../api.js";
 import { applyPresetDefaults, loadCatalog, syncChannel } from "../catalog.js";
-import { el, setStatus } from "../dom.js";
+import { setStatus } from "../dom.js";
 import { state } from "../store.js";
 import { showToast } from "../toast.js";
 import { create, makeButton } from "../ui.js";
 import {
-  badge,
   customCheckbox,
   customSelect,
   fileField,
   modelFileOptions,
   numericField,
+  openModelEditor,
+  closeModelEditor,
   sectionTitle,
-  statusText,
-  summary,
   textField,
   textareaField,
 } from "./shared.js";
 import { modelState } from "./state.js";
 
-function buildCustomCard(preset) {
-  const card = create("article", "resource-preset");
-  const head = create("div", "resource-preset-head");
-  head.append(create("strong", "", preset.label));
-  head.append(badge(preset.family, "used"));
-  card.append(head);
-  const config = preset.config;
-  let detail = "";
-  if (preset.channel === "comfyui") {
-    detail = config.checkpoint !== undefined
-      ? `检查点 · ${config.checkpoint}`
-      : `组件 · ${config.unet} / ${config.clip} / ${config.vae}`;
-  } else if (preset.channel === "sd-cpp") {
-    detail = `recipe ${config.recipe} · ${Object.entries(config.models).map(([slot, file]) => `${slot}=${file}`).join(" · ")}`;
-  } else if (preset.channel === "thenoise") {
-    detail = `${config.dit} · ${config.vae} · ${config.textEncoder}`;
-  } else {
-    detail = config.model;
+async function ensureCustomData() {
+  const [payload, models] = await Promise.all([
+    getJson("/api/model-presets"),
+    getJson("/api/models"),
+  ]);
+  modelState.customView = {
+    items: Array.isArray(payload.items) ? payload.items : [],
+    workflows: Array.isArray(payload.workflows) ? payload.workflows : [],
+  };
+  modelState.baseView = models;
+}
+
+async function reloadAfterCustomChange(touchedId = null) {
+  const changed = await loadCatalog();
+  if (changed || (touchedId !== null && touchedId === state.presetId)) {
+    applyPresetDefaults();
   }
-  card.append(create("code", "resource-path", detail));
-  const channelLabels = { comfyui: "ComfyUI", "sd-cpp": "stable-diffusion.cpp", thenoise: "TheNoise", npu: "VigenFlow（NPU）" };
-  card.append(create("span", "resource-meta", `${channelLabels[preset.channel] ?? preset.channel} · ${preset.promptStyle === "tags" ? "标签式" : "自然语言"} · ${preset.width}×${preset.height} · ${preset.steps} 步`));
-  const actions = create("div", "resource-actions");
-  actions.append(
-    makeButton("编辑", "ghost tiny", () => {
-      modelState.customEditing = preset;
-      renderCustom();
-    }),
-    makeButton("删除", "ghost tiny danger-text", async () => {
-      if (!window.confirm(`删除自定义模型？\n\n${preset.label}\n\n只删除自定义配置，不删除模型文件。`)) {
-        return;
-      }
-      try {
-        await postJson("/api/model-presets/delete", { id: preset.id });
-        if (modelState.customEditing?.id === preset.id) {
-          modelState.customEditing = null;
-        }
-        await reloadAfterCustomChange(preset.id);
-        await loadCustom();
-        setStatus("自定义模型已删除", preset.label);
-        showToast("自定义模型已删除", { detail: preset.label, kind: "info" });
-      } catch (error) {
-        setStatus("删除自定义模型失败", error.message);
-        showToast("删除自定义模型失败", { detail: error.message, kind: "error" });
-      }
-    }),
-  );
-  card.append(actions);
-  return card;
+  await syncChannel();
+  document.dispatchEvent(new CustomEvent("model-base-stale"));
 }
 
 function buildCustomForm() {
@@ -175,11 +144,10 @@ function buildCustomForm() {
   const status = create("span", "hint", editing === null ? "新建自定义模型" : `正在编辑：${editing.label}`);
   const save = create("button", "primary small", editing === null ? "添加模型" : "保存修改");
   save.type = "submit";
-  const cancel = makeButton("取消编辑", "ghost small", () => {
+  const cancel = makeButton("取消", "ghost small", () => {
     modelState.customEditing = null;
-    renderCustom();
+    closeModelEditor();
   });
-  cancel.hidden = editing === null;
   actions.append(status, cancel, save);
   form.append(actions);
 
@@ -228,9 +196,9 @@ function buildCustomForm() {
     status.textContent = "正在保存…";
     try {
       const saved = await postJson("/api/model-presets/save", body);
-      modelState.customEditing = saved;
+      modelState.customEditing = null;
+      closeModelEditor();
       await reloadAfterCustomChange(saved.id);
-      await loadCustom();
       setStatus("自定义模型已保存", saved.label);
       showToast("自定义模型已保存", { detail: `${saved.label} 已加入模型列表`, kind: "success" });
     } catch (error) {
@@ -245,7 +213,6 @@ function buildCustomForm() {
 }
 
 async function quickAddCheckpoint(checkpoint, label) {
-  statusText(`正在接入 ${label}…`);
   try {
     const saved = await postJson("/api/model-presets/save", {
       label,
@@ -261,13 +228,12 @@ async function quickAddCheckpoint(checkpoint, label) {
       maxSize: 2048,
       checkpoint,
     });
-    modelState.customEditing = saved;
+    modelState.customEditing = null;
+    closeModelEditor();
     await reloadAfterCustomChange(saved.id);
-    await loadCustom();
     setStatus("自定义模型已添加", saved.label);
     showToast("自定义模型已添加", { detail: saved.label, kind: "success" });
   } catch (error) {
-    statusText(`接入失败：${error.message}`);
     setStatus("自定义模型添加失败", error.message);
     showToast("自定义模型添加失败", { detail: error.message, kind: "error" });
   }
@@ -299,66 +265,47 @@ function buildQuickCheckpoints() {
   return section;
 }
 
-export function renderCustom() {
-  el.modelBody.innerHTML = "";
-  if (modelState.customView === null) {
-    el.modelBody.append(create("p", "resource-empty", "正在读取自定义模型…"));
+export async function openCustomEditor(presetId = null) {
+  try {
+    await ensureCustomData();
+  } catch (error) {
+    setStatus("自定义模型读取失败", error.message);
     return;
   }
-  el.modelBody.append(
-    summary(
-      `${modelState.customView.items.length} 个自定义模型`,
-      "接入已安装的检查点、组件、recipe 或 VigenFlow 模型。",
-    ),
+  const editing = presetId === null
+    ? null
+    : modelState.customView.items.find((item) => item.id === presetId) ?? null;
+  if (presetId !== null && editing === null) {
+    setStatus("自定义模型不存在", presetId);
+    return;
+  }
+  modelState.customEditing = editing;
+  const content = create("div", "model-editor-content");
+  if (editing === null) {
+    const quick = buildQuickCheckpoints();
+    if (quick !== null) {
+      content.append(quick);
+    }
+  }
+  content.append(buildCustomForm());
+  openModelEditor(
+    editing === null ? "新建模型" : "编辑模型",
+    editing === null ? "把已安装的权重接入为一个可运行预设。" : editing.label,
+    content,
   );
-  const quick = buildQuickCheckpoints();
-  if (quick !== null) {
-    el.modelBody.append(quick);
-  }
-  el.modelBody.append(sectionTitle("已接入模型"));
-  if (modelState.customView.items.length === 0) {
-    el.modelBody.append(create("p", "resource-empty", "还没有自定义模型。"));
-  } else {
-    const list = create("div", "custom-model-list");
-    for (const preset of modelState.customView.items) {
-      list.append(buildCustomCard(preset));
-    }
-    el.modelBody.append(list);
-  }
-  el.modelBody.append(sectionTitle(modelState.customEditing === null ? "新增自定义模型" : "编辑自定义模型", "配置保存在 config/models.json"));
-  el.modelBody.append(buildCustomForm());
 }
 
-export async function loadCustom() {
-  const ticket = ++modelState.customRequest;
-  statusText("正在读取自定义模型…");
+export async function deleteCustomPreset(preset) {
+  if (!window.confirm(`删除自定义模型？\n\n${preset.label}\n\n只删除自定义配置，不删除模型文件。`)) {
+    return;
+  }
   try {
-    const [payload, models] = await Promise.all([
-      getJson("/api/model-presets"),
-      getJson("/api/models"),
-    ]);
-    if (ticket !== modelState.customRequest) {
-      return;
-    }
-    modelState.customView = {
-      items: Array.isArray(payload.items) ? payload.items : [],
-      workflows: Array.isArray(payload.workflows) ? payload.workflows : [],
-    };
-    modelState.baseView = models;
-    if (modelState.activeTab === "custom") {
-      renderCustom();
-      statusText("自定义模型已就绪");
-    }
+    await postJson("/api/model-presets/delete", { id: preset.id });
+    await reloadAfterCustomChange(preset.id);
+    setStatus("自定义模型已删除", preset.label);
+    showToast("自定义模型已删除", { detail: preset.label, kind: "info" });
   } catch (error) {
-    statusText(`自定义模型读取失败：${error.message}`);
-    setStatus("自定义模型读取失败", error.message);
+    setStatus("删除自定义模型失败", error.message);
+    showToast("删除自定义模型失败", { detail: error.message, kind: "error" });
   }
-}
-
-async function reloadAfterCustomChange(touchedId = null) {
-  const changed = await loadCatalog();
-  if (changed || (touchedId !== null && touchedId === state.presetId)) {
-    applyPresetDefaults();
-  }
-  await syncChannel();
 }

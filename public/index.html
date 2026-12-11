@@ -117,8 +117,7 @@
       <div class="inspector-tabs" id="inspectorTabs" role="tablist" aria-label="控制面板">
         <button class="tab active" id="tab-compose" data-tab="compose" role="tab" aria-selected="true" aria-controls="panel-compose" title="Alt + 1" type="button">创作</button>
         <button class="tab" id="tab-params" data-tab="params" role="tab" aria-selected="false" aria-controls="panel-params" title="Alt + 2" type="button">参数</button>
-        <button class="tab" id="tab-models" data-tab="models" role="tab" aria-selected="false" aria-controls="panel-models" title="Alt + 3" type="button">模型</button>
-        <button class="tab" id="tab-loras" data-tab="loras" role="tab" aria-selected="false" aria-controls="panel-loras" title="Alt + 4" type="button">
+        <button class="tab" id="tab-loras" data-tab="loras" role="tab" aria-selected="false" aria-controls="panel-loras" title="Alt + 3" type="button">
           LoRA<span class="tab-count" id="loraTabCount" hidden>0</span>
         </button>
       </div>
@@ -290,26 +289,6 @@
         </div>
       </section>
 
-      <section class="inspector-panel" id="panel-models" data-panel="models" role="tabpanel" aria-labelledby="tab-models" hidden>
-        <div class="section">
-          <div class="section-head">
-            <h2 class="section-title">模型</h2>
-            <span class="section-actions">
-              <span class="counter" id="modelTabCount">0</span>
-              <button class="ghost tiny" id="modelTabManage" type="button" title="打开模型与 LoRA 管理">管理</button>
-              <button class="ghost tiny" id="modelTabSite" type="button" title="浏览 Civitai 模型">站点</button>
-            </span>
-          </div>
-          <p class="lora-source" id="modelTabSource">尚未选择模型</p>
-          <input class="search" id="modelTabSearch" type="search" placeholder="搜索模型名称或通道">
-        </div>
-
-        <div class="section">
-          <h2 class="section-title">可用模型</h2>
-          <div class="lora-list" id="modelTabList"></div>
-        </div>
-      </section>
-
       <section class="inspector-panel" id="panel-loras" data-panel="loras" role="tabpanel" aria-labelledby="tab-loras" hidden>
         <div class="section">
           <div class="section-head">
@@ -344,7 +323,7 @@
     <footer class="inspector-footer">
       <p class="run-summary" id="runSummary"></p>
       <button class="primary generate" id="generate" type="button">开始生成 · 文生图</button>
-      <p class="shortcut">Ctrl + Enter 生成 · Alt + 1–4 切换面板</p>
+      <p class="shortcut">Ctrl + Enter 生成 · Alt + 1–3 切换面板</p>
     </footer>
   </aside>
 
@@ -489,7 +468,7 @@
     <header class="modal-head">
       <div>
         <h3 id="modelTitle">模型与 LoRA 管理</h3>
-        <p class="hint">检查预设依赖、安装基础模型、接入任意模型、管理默认生成参数、清理本地文件与 VigenFlow 注册。</p>
+        <p class="hint">管理可运行模型、安装权重、编辑模型参数与清理本地文件。</p>
       </div>
       <div class="modal-actions">
         <button class="icon-button" id="modelRefresh" type="button" title="刷新清单" aria-label="刷新清单">↻</button>
@@ -497,9 +476,7 @@
       </div>
     </header>
     <div class="resource-tabs" id="modelTabs" role="tablist" aria-label="资源类型">
-      <button class="resource-tab active" data-tab="base" role="tab" aria-selected="true" type="button">基础模型</button>
-      <button class="resource-tab" data-tab="custom" role="tab" aria-selected="false" type="button">自定义模型</button>
-      <button class="resource-tab" data-tab="params" role="tab" aria-selected="false" type="button">模型参数</button>
+      <button class="resource-tab active" data-tab="base" role="tab" aria-selected="true" type="button">模型</button>
       <button class="resource-tab" data-tab="loras" role="tab" aria-selected="false" type="button">LoRA</button>
     </div>
     <div class="modal-body resource-body" id="modelBody"></div>
@@ -694,6 +671,21 @@
         </span>
       </span>
     </footer>
+  </div>
+</div>
+
+<div class="overlay" id="modelEditorOverlay" hidden>
+  <div class="modal resource-modal model-editor-modal" role="dialog" aria-modal="true" aria-labelledby="modelEditorTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="modelEditorTitle">模型</h3>
+        <p class="hint" id="modelEditorHint"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-button" id="modelEditorClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="modal-body resource-body" id="modelEditorBody"></div>
   </div>
 </div>
 

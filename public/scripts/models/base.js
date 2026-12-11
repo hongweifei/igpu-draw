@@ -1,6 +1,6 @@
-// 基础模型页签：预设依赖、已安装模型与装载状态。
+// 模型页签：可运行预设、模型文件与装载状态。
 
-import { getJson } from "../api.js";
+import { getJson, postJson } from "../api.js";
 import { el, setStatus } from "../dom.js";
 import { openEnginePanel } from "../engines.js";
 import { loadModelById } from "../generator.js";
@@ -17,7 +17,9 @@ import {
   focusImportFor,
   installSource,
 } from "./install.js";
-import { badge, formatBytes, roots, sectionTitle, statusText, summary } from "./shared.js";
+import { deleteCustomPreset, openCustomEditor } from "./custom.js";
+import { openModelSettings } from "./settings.js";
+import { badge, formatBytes, hideModelManager, roots, sectionTitle, statusText, summary } from "./shared.js";
 import { modelState } from "./state.js";
 
 document.addEventListener("model-base-stale", () => {
@@ -36,7 +38,7 @@ function loadPresetFromManager(preset) {
     statusText("当前有作业正在运行，结束或停止后再装载模型");
     return;
   }
-  closeModelManager();
+  hideModelManager();
   setStatus("正在装载模型", preset.label);
   loadModelById(preset.id, preset.channel).catch((error) => {
     setStatus("装载失败", error.message);
@@ -85,6 +87,17 @@ function buildPresetActions(preset) {
     }
     row.append(load);
   }
+  if (preset.custom === true) {
+    row.append(makeButton("编辑", "ghost tiny", () => {
+      void openCustomEditor(preset.id);
+    }));
+    row.append(makeButton("删除", "ghost tiny danger-text", () => {
+      void deleteCustomPreset(preset);
+    }));
+  }
+  row.append(makeButton("参数", "ghost tiny", () => {
+    openModelSettings(preset.id);
+  }));
   return row;
 }
 
@@ -93,6 +106,9 @@ function buildPreset(preset, sources) {
   const head = create("div", "resource-preset-head");
   head.append(create("strong", "", preset.label));
   head.append(badge(preset.channelLabel, "channel"));
+  if (preset.custom === true) {
+    head.append(badge("自定义", "custom"));
+  }
   if (!preset.npu) {
     head.append(badge(preset.rootLabel, "used"));
   }
@@ -116,7 +132,7 @@ function buildPreset(preset, sources) {
     copy.append(create("span", "resource-path", "由 prepare_base 工具准备"));
     row.append(copy, badge("引擎管理", "channel"));
     const open = makeButton("引擎面板", "ghost tiny", () => {
-      closeModelManager();
+      hideModelManager();
       void openEnginePanel();
     });
     row.append(open, buildPresetActions(preset));
@@ -242,37 +258,44 @@ export function renderBase() {
   const count = allRoots.reduce((sum, root) => sum + root.count, 0);
   const totalBytes = allRoots.reduce((sum, root) => sum + root.totalBytes, 0);
   const loadedCount = Object.values(modelState.baseView.loaded ?? {}).filter((entry) => entry.presetId !== null).length;
+  const presetCount = modelState.baseView.presets.length;
+  const customCount = modelState.baseView.presets.filter((preset) => preset.custom === true).length;
   const rootLabels = allRoots.map((root) => root.label).join(" · ");
   el.modelBody.append(
     summary(
-      `${count} 个模型 · ${formatBytes(totalBytes)}`,
-      [rootLabels, loadedCount > 0 ? `已装载 ${loadedCount} 个` : "未装载模型"].join(" · "),
+      `${presetCount} 个可运行模型 · ${count} 个模型文件 · ${formatBytes(totalBytes)}`,
+      [
+        customCount > 0 ? `其中 ${customCount} 个自定义` : "",
+        rootLabels,
+        loadedCount > 0 ? `已装载 ${loadedCount} 个` : "未装载模型",
+      ].filter((value) => value !== "").join(" · "),
     ),
   );
 
   const toolbar = create("div", "resource-toolbar");
-  toolbar.append(
-    makeButton("模型站点", "ghost small", () => {
-      document.dispatchEvent(new CustomEvent("open-model-site"));
-    }),
-  );
-  toolbar.append(makeButton("导入本地模型", "ghost small", () => focusInstall("import")));
-  toolbar.append(makeButton("下载模型", "ghost small", () => focusInstall("download")));
-  toolbar.append(makeButton("直链下载", "ghost small", () => focusInstall("url")));
+  toolbar.append(makeButton("新建模型", "ghost small", () => {
+    void openCustomEditor();
+  }));
+  toolbar.append(makeButton("模型参数", "ghost small", () => {
+    openModelSettings();
+  }));
+  const add = makeButton("添加模型", "ghost small", () => focusInstall("import"));
+  add.title = "本地导入、直链下载或从仓库安装";
+  toolbar.append(add);
   el.modelBody.append(toolbar);
 
   el.modelBody.append(buildImportInstall(allRoots));
   el.modelBody.append(buildRepositoryInstall(allRoots));
   el.modelBody.append(buildCustomInstall(allRoots));
 
-  el.modelBody.append(sectionTitle("预设依赖", "依赖按通道落到各自的模型目录，可直接装载与卸载"));
+  el.modelBody.append(sectionTitle("可运行模型", "内置与自定义预设；权重缺失时不能装载"));
   const presets = create("div", "resource-presets");
   for (const preset of modelState.baseView.presets) {
     presets.append(buildPreset(preset, sources));
   }
   el.modelBody.append(presets);
 
-  el.modelBody.append(sectionTitle("已安装模型", "工作台与 ComfyUI 分别管理"));
+  el.modelBody.append(sectionTitle("模型文件", "工作台与 ComfyUI 分别管理"));
   for (const root of allRoots) {
     el.modelBody.append(buildRootSection(root));
   }

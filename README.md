@@ -33,7 +33,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **实时预览**：支持预览帧的通道会在生成过程中推送首帧与后续进度。
 - **LoRA 管理**：本地 LoRA 清单、触发词、详情、按通道筛选、VigenFlow 清单注册。
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器。
-- **模型管理**：本地导入、直链安装、ModelScope / Hugging Face 仓库安装、删除与目录浏览。
+- **模型管理**：一个模型页统一管理可运行预设、自定义模型、权重文件、本地导入与仓库安装。
 - **下载管理器**：网络与进程任务统一排队，支持暂停、继续、取消、重试、清理与打开所在目录。
 - **提示词助手**：调用 OpenAI 兼容接口，把中文描述、参考图与当前模型信息转换为英文提示词。
 - **结果管理**：持久化结果、详情查看、缩放拖动、收藏、NSFW 自动判断、手动标记、全部 / SFW / NSFW 筛选、私密空间。
@@ -216,7 +216,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 - **Live preview**: channels that expose preview frames stream the first frame and later progress during generation.
 - **LoRA management**: local LoRA inventory, trigger words, details, channel filtering, and VigenFlow manifest registration.
 - **Model and LoRA sites**: search Civitai, inspect details, choose versions and files, and send downloads to the unified download manager.
-- **Model management**: local import, direct URLs, ModelScope / Hugging Face repository installs, removal, and directory browsing.
+- **Model management**: one model page for runnable presets, custom models, weight files, local imports, and repository installs.
 - **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions.
 - **Prompt assistant**: calls an OpenAI-compatible endpoint to turn Chinese descriptions, references, and the current model into an English prompt.
 - **Result management**: persistent results, detail viewer, zoom and pan, favorites, automatic NSFW detection, manual overrides, all / SFW / NSFW filters, and a private space.

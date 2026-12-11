@@ -3,10 +3,8 @@
 import { el } from "../dom.js";
 import { openLoraSite } from "../loraSite.js";
 import { loadBase } from "./base.js";
-import { loadCustom, renderCustom } from "./custom.js";
 import { loadLoras } from "./loras.js";
-import { renderModelSettings } from "./settings.js";
-import { statusText } from "./shared.js";
+import { closeModelEditor, statusText } from "./shared.js";
 import { modelState } from "./state.js";
 
 function setTab(tab) {
@@ -16,20 +14,10 @@ function setTab(tab) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
   }
-  if (tab === "base") {
-    void loadBase();
-  } else if (tab === "custom") {
-    if (modelState.customView === null) {
-      void loadCustom();
-    } else {
-      renderCustom();
-      statusText("自定义模型已就绪");
-    }
-  } else if (tab === "params") {
-    renderModelSettings();
-    statusText("模型参数已就绪");
-  } else {
+  if (tab === "loras") {
     void loadLoras();
+  } else {
+    void loadBase();
   }
 }
 
@@ -44,15 +32,10 @@ export function closeModelManager() {
 }
 
 export function refreshModelManager() {
-  if (modelState.activeTab === "base") {
-    void loadBase();
-  } else if (modelState.activeTab === "custom") {
-    void loadCustom();
-  } else if (modelState.activeTab === "params") {
-    renderModelSettings();
-    statusText("模型参数已更新");
-  } else {
+  if (modelState.activeTab === "loras") {
     void loadLoras();
+  } else {
+    void loadBase();
   }
 }
 
@@ -60,6 +43,12 @@ export function startModels() {
   el.modelToggle.addEventListener("click", () => openModelManager("base"));
   el.loraManage.addEventListener("click", () => openModelManager("loras"));
   el.modelClose.addEventListener("click", closeModelManager);
+  el.modelEditorClose.addEventListener("click", closeModelEditor);
+  el.modelEditorOverlay.addEventListener("click", (event) => {
+    if (event.target === el.modelEditorOverlay) {
+      closeModelEditor();
+    }
+  });
   el.modelRefresh.addEventListener("click", refreshModelManager);
   el.modelOverlay.addEventListener("click", (event) => {
     if (event.target === el.modelOverlay) {

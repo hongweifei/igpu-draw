@@ -10,7 +10,6 @@ import { bindLoraDetail } from "./loraDetail.js";
 import { startLoraSite } from "./loraSite.js";
 import { startMetrics } from "./metrics.js";
 import { startModels } from "./models/manager.js";
-import { startModelsPanel } from "./modelsPanel.js";
 import { startModelSite } from "./modelSite.js";
 import { restoreAssistant, startAssistant } from "./prompt.js";
 import { renderReferences } from "./references.js";
@@ -38,8 +37,7 @@ async function boot() {
   startLoraSite();
   bindLoraDetail();
   startModels();
-  startModelsPanel();
-  startModelSite();
+    startModelSite();
   startDownloads();
   bindViewer();
   startPreview();

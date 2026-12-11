@@ -12,6 +12,21 @@ export function roots() {
   return modelState.baseView?.roots ?? [];
 }
 
+
+export function openModelEditor(title, hint, content) {
+  el.modelEditorTitle.textContent = title;
+  el.modelEditorHint.textContent = hint;
+  el.modelEditorHint.hidden = hint === "";
+  el.modelEditorBody.innerHTML = "";
+  el.modelEditorBody.append(content);
+  el.modelEditorOverlay.hidden = false;
+}
+
+export function closeModelEditor() {
+  el.modelEditorOverlay.hidden = true;
+  el.modelEditorBody.innerHTML = "";
+}
+
 export function formatBytes(value) {
   const number = Number(value);
   if (!Number.isFinite(number) || number <= 0) {
