@@ -1,0 +1,725 @@
+// AI 帮画：对话生成提示词、负向词，并从当前模型目录推荐运行方式。
+
+import { postEventStream } from "../core/api.js";
+import { blobToBase64, el, setStatus } from "../core/dom.js";
+import { revealTab } from "../core/layout.js";
+import { writeSettings } from "../core/settings.js";
+import { MODES, currentPreset, state } from "../core/store.js";
+import { create } from "../core/ui.js";
+import { addReferences } from "../generation/references.js";
+import {
+  assistantConfigured,
+  assistantSettings,
+  assistantSettingsIssue,
+  openAssistantSettings,
+  updateAssistantStyle,
+} from "./settings.js";
+const INSPIRATIONS = [
+  [
+    {
+      title: "人物立绘",
+      hint: "银发红眼，雨夜霓虹街头，电影感",
+      prompt: "银发红眼的少女，黑色卫衣，站在雨夜霓虹街头，电影感构图，冷色调，精细人物立绘",
+    },
+    {
+      title: "产品摄影",
+      hint: "蓝色马克杯，木质桌面，柔和棚拍光",
+      prompt: "一只蓝色陶瓷马克杯，放在浅色木质桌面，柔和棚拍光，干净背景，产品摄影",
+    },
+    {
+      title: "场景",
+      hint: "黄昏灯塔，薄雾，胶片质感",
+      prompt: "黄昏的海边灯塔，薄雾笼罩，胶片质感，广角构图，安静而辽阔",
+    },
+    {
+      title: "二次元",
+      hint: "夏日祭典，浴衣少女，烟花",
+      prompt: "夏日祭典上的浴衣少女，烟花在夜空绽放，暖色灯笼，热闹的街道，精致二次元插画",
+    },
+    {
+      title: "概念设计",
+      hint: "机械鲸鱼，云海，巨大尺度",
+      prompt: "巨大的机械鲸鱼游过云海，渺小的人类站在浮空岛边缘，史诗感概念设计",
+    },
+    {
+      title: "海报",
+      hint: "极简构成，黑红配色，大面积留白",
+      prompt: "极简主义艺术展海报，大面积留白，黑红配色，几何构成，现代平面设计",
+    },
+  ],
+  [
+    {
+      title: "角色设定",
+      hint: "赛博朋克医生，义体细节，三视图",
+      prompt: "赛博朋克风格的女性医生，机械义体和发光纹路，冷静神情，角色设定三视图，细节丰富",
+    },
+    {
+      title: "室内空间",
+      hint: "日式庭院，午后光线，木质长廊",
+      prompt: "安静的日式庭院，木质长廊，午后斑驳的光线，绿植与石灯笼，建筑摄影",
+    },
+    {
+      title: "美食",
+      hint: "热气腾腾的拉面，近距离特写",
+      prompt: "一碗热气腾腾的豚骨拉面，溏心蛋与叉烧，蒸汽升腾，木质吧台，暖光美食摄影",
+    },
+    {
+      title: "幻想生物",
+      hint: "水晶鹿，森林晨雾，神秘氛围",
+      prompt: "由水晶构成的鹿，站在晨雾弥漫的森林中，微光折射，神秘幻想插画",
+    },
+    {
+      title: "服装设计",
+      hint: "未来主义礼服，金属与丝绸",
+      prompt: "未来主义高级定制礼服，金属质感与流动丝绸结合，秀场灯光，时尚服装设计",
+    },
+    {
+      title: "电影镜头",
+      hint: "雨夜车窗，霓虹倒影，中景",
+      prompt: "雨夜出租车窗外，霓虹灯倒影在玻璃上，中景构图，电影镜头，浅景深",
+    },
+  ],
+];
+let inspirationIndex = 0;
+let messages = [];
+let busy = false;
+let streaming = null;
+let streamNodes = null;
+let previousFocus = null;
+let candidates = [];
+const VISION_CACHE_PREFIX = "igpu-draw-assistant-vision:";
+
+function clearError() {
+  el.aiDrawError.hidden = true;
+  el.aiDrawError.textContent = "";
+}
+
+function showError(message) {
+  el.aiDrawError.textContent = message;
+  el.aiDrawError.hidden = false;
+}
+
+function visionCacheKey(settings) {
+  return `${VISION_CACHE_PREFIX}${settings.baseUrl}|${settings.model}`;
+}
+
+function effectiveVision(settings) {
+  if (settings.vision === "on" || settings.vision === "off") {
+    return settings.vision;
+  }
+  return localStorage.getItem(visionCacheKey(settings)) === "off" ? "off" : "auto";
+}
+
+function markVisionUnsupported(settings) {
+  localStorage.setItem(visionCacheKey(settings), "off");
+}
+
+function clearCandidates() {
+  for (const item of candidates) {
+    URL.revokeObjectURL(item.url);
+  }
+  candidates = [];
+  renderCandidates();
+}
+
+function renderCandidates() {
+  el.aiDrawCandidates.replaceChildren();
+  el.aiDrawCandidates.hidden = candidates.length === 0;
+  if (candidates.length === 0) {
+    return;
+  }
+  candidates.forEach((item, index) => {
+    const box = create("div", "ai-candidate");
+    box.title = item.file.name;
+    const image = create("img");
+    image.src = item.url;
+    image.alt = `候选图片 ${index + 1}`;
+    const remove = create("button", "ai-candidate-remove", "×");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `移除候选图片 ${index + 1}`);
+    remove.addEventListener("click", () => {
+      const [removed] = candidates.splice(index, 1);
+      if (removed !== undefined) {
+        URL.revokeObjectURL(removed.url);
+      }
+      renderCandidates();
+      renderContext();
+    });
+    box.append(image, remove);
+    el.aiDrawCandidates.append(box);
+  });
+  const clear = create("button", "ghost tiny ai-candidate-clear", "清空");
+  clear.type = "button";
+  clear.addEventListener("click", () => {
+    clearCandidates();
+    renderContext();
+  });
+  el.aiDrawCandidates.append(clear);
+}
+
+function addCandidates(files) {
+  let added = false;
+  for (const file of files) {
+    if (!file.type.startsWith("image/")) {
+      continue;
+    }
+    if (candidates.length >= 10) {
+      break;
+    }
+    candidates.push({ file, url: URL.createObjectURL(file) });
+    added = true;
+  }
+  if (!added) {
+    return;
+  }
+  renderCandidates();
+  renderContext();
+}
+
+function renderContext() {
+  const preset = currentPreset();
+  const settings = assistantSettings();
+  const vision = effectiveVision(settings);
+  const chips = [
+    preset === null ? "未选择模型" : preset.label,
+    MODES[state.mode].label,
+    `${el.width.value} × ${el.height.value}`,
+  ];
+  if (candidates.length > 0) {
+    chips.push(`候选图片 ${candidates.length}`);
+  }
+  if (state.references.length > 0) {
+    chips.push(`已有参考图 ${state.references.length}`);
+  }
+  if (state.loras.length > 0) {
+    chips.push(`LoRA ${state.loras.length}`);
+  }
+  const chipNodes = chips.map((text) => create("span", "ai-context-chip", text));
+  if (candidates.length > 0 && vision === "off") {
+    chipNodes.push(create("span", "ai-context-chip is-warning", "助手不接收图片"));
+  }
+  if (preset !== null && state.references.length > 0 && preset.referenceLimit === 0) {
+    chipNodes.push(create("span", "ai-context-chip is-warning", "当前模型不支持参考图"));
+  } else if (preset !== null && state.references.length > preset.referenceLimit) {
+    chipNodes.push(create("span", "ai-context-chip is-warning", `最多 ${preset.referenceLimit} 张参考图`));
+  }
+  el.aiDrawContext.replaceChildren(...chipNodes);
+  el.aiDrawAttach.textContent = "添加图片";
+}
+
+function greeting() {
+  const hour = new Date().getHours();
+  const part = hour < 6 ? "夜深了" : hour < 12 ? "早上好" : hour < 18 ? "下午好" : "晚上好";
+  return `${part}，今天想画点什么？`;
+}
+
+function refreshConfig() {
+  const settings = assistantSettings();
+  el.aiDrawStyleSelect.value = settings.style === "tags" ? "tags" : "natural";
+  el.aiDrawSettings.textContent = assistantConfigured() ? "助手设置" : "配置助手";
+  renderContext();
+  if (messages.length === 0) {
+    renderChat();
+  }
+}
+
+function intro() {
+  const box = create("div", "ai-draw-intro");
+  box.append(
+    create("p", "ai-draw-greeting", greeting()),
+    create("p", "hint", "直接说白话即可。我会写英文提示词与负向词，并从当前模型目录里推荐合适的运行方式。"),
+  );
+  if (!assistantConfigured()) {
+    box.append(
+      create("p", "hint", "助手尚未配置。先在右上角填写接口地址与模型，保存后就能开始对话。"),
+    );
+  }
+  const cards = create("div", "ai-draw-cards");
+  const set = INSPIRATIONS[inspirationIndex % INSPIRATIONS.length];
+  set.forEach((item, index) => {
+    const card = create("button", `ai-draw-card tone-${index}`, "");
+    card.type = "button";
+    card.append(create("strong", "", item.title), create("span", "", item.hint));
+    card.title = item.prompt;
+    card.addEventListener("click", () => {
+      el.aiDrawInput.value = item.prompt;
+      el.aiDrawInput.focus();
+    });
+    cards.append(card);
+  });
+  const refresh = create("button", "ghost tiny ai-draw-refresh", "换一批灵感");
+  refresh.type = "button";
+  refresh.addEventListener("click", () => {
+    inspirationIndex += 1;
+    renderChat();
+  });
+  box.append(cards, refresh);
+  return box;
+}
+
+function applyToolCall(result, call, options = {}) {
+  const args = call.arguments ?? {};
+  const generate = options.generate === true;
+  if (generate && state.busy) {
+    setStatus("当前有作业正在运行", "结束或停止后再执行");
+    return false;
+  }
+  const preset = typeof args.presetId === "string"
+    ? state.catalog.presets.find((item) => item.id === args.presetId)
+    : undefined;
+  if (preset !== undefined && preset.id !== state.presetId) {
+    el.modelSelect.value = preset.id;
+    el.modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    setStatus("AI 已切换模型", preset.label);
+  }
+  if (!call.referencesApplied && Array.isArray(args.referenceIndices) && args.referenceIndices.length > 0) {
+    const chosen = args.referenceIndices
+      .map((index) => result.candidateImages?.[index])
+      .filter((item) => item !== undefined);
+    if (chosen.length > 0) {
+      addReferences(chosen.map((item) => item.file));
+    }
+    call.referencesApplied = true;
+  }
+  el.prompt.value = args.prompt;
+  el.negativePrompt.value = typeof args.negativePrompt === "string" ? args.negativePrompt : "";
+  if (Number.isInteger(args.width) && args.width >= 64) {
+    el.width.value = String(args.width);
+  }
+  if (Number.isInteger(args.height) && args.height >= 64) {
+    el.height.value = String(args.height);
+  }
+  if (Number.isInteger(args.count) && args.count >= 1) {
+    el.count.value = String(args.count);
+  }
+  writeSettings();
+  renderContext();
+  if (generate) {
+    call.executed = "generate";
+    revealTab("compose");
+    closeAiDraw();
+    setStatus("AI 已调用绘图工具", "正在开始生成");
+    el.generate.click();
+    return true;
+  }
+  call.executed = "prompt";
+  if (options.close === true) {
+    revealTab("compose");
+    closeAiDraw();
+    setStatus("AI 提示词已填入", "可以继续修改或直接生成");
+  } else {
+    setStatus("AI 提示词已自动填入", "可以继续修改或直接生成");
+  }
+  return true;
+}
+
+function toolCard(result, call) {
+  if (call === null || typeof call !== "object" || typeof call.name !== "string") {
+    return null;
+  }
+  const box = create("div", "ai-tool-call");
+  const head = create("div", "ai-tool-call-head");
+  const status = call.executed === "generate"
+    ? "已执行"
+    : call.executed === "prompt" ? "已填入画布" : "等待执行";
+  head.append(
+    create("span", "ai-tool-call-badge", "TOOL"),
+    create("strong", "", call.name),
+    create("span", "ai-tool-call-status", status),
+  );
+  box.append(
+    head,
+    create("span", "ai-tool-call-detail", call.name === "generate_image" ? "调用本地图像生成工具" : "把提示词与参数填入画布"),
+  );
+  const chips = [];
+  const preset = state.catalog.presets.find((item) => item.id === call.arguments?.presetId);
+  if (preset !== undefined) {
+    chips.push(create("span", "ai-message-model", preset.id === state.presetId
+      ? `保持 ${preset.label}`
+      : `推荐 ${preset.label}`));
+  }
+  if (result.visionFallback) {
+    chips.push(create("span", "ai-message-model is-warning", "图片未发送 · 模型不支持"));
+  } else if (result.candidateCount > 0 && call.arguments?.useImages === true) {
+    chips.push(create("span", "ai-message-model", "已参考候选图片"));
+  }
+  if (Array.isArray(call.arguments?.referenceIndices) && call.arguments.referenceIndices.length > 0) {
+    chips.push(create("span", "ai-message-model", call.referencesApplied ? "已加入参考图" : `加入参考图 ${call.arguments.referenceIndices.length} 张`));
+  }
+  if (chips.length > 0) {
+    const row = create("div", "ai-message-chips");
+    row.append(...chips);
+    box.append(row);
+  }
+  const prompt = create("pre", "ai-message-prompt", call.arguments?.prompt ?? "");
+  box.append(prompt);
+  if (typeof call.arguments?.negativePrompt === "string" && call.arguments.negativePrompt !== "") {
+    const negative = create("details", "ai-message-negative");
+    negative.append(
+      create("summary", "", "负向词"),
+      create("p", "", call.arguments.negativePrompt),
+    );
+    box.append(negative);
+  }
+  if (call.executed === undefined) {
+    const run = create("button", "primary small", call.name === "generate_image" ? "执行绘图" : "填入画布");
+    run.type = "button";
+    run.addEventListener("click", () => {
+      if (applyToolCall(result, call, { generate: call.name === "generate_image", close: true })) {
+        renderChat();
+      }
+    });
+    box.append(run);
+  }
+  return box;
+}
+
+function resultBubble(result) {
+  const message = create("div", "ai-message assistant");
+  message.append(create("p", "ai-message-reply", result.reply || "已准备好结果。"));
+  const calls = Array.isArray(result.toolCalls) ? result.toolCalls : [];
+  for (const call of calls) {
+    const card = toolCard(result, call);
+    if (card !== null) {
+      message.append(card);
+    }
+  }
+  return message;
+}
+
+function userBubble(item) {
+  const message = create("div", "ai-message user");
+  if (Array.isArray(item.images) && item.images.length > 0) {
+    const images = create("div", "ai-message-images");
+    for (const image of item.images) {
+      const picture = create("img");
+      picture.src = image.url;
+      picture.alt = image.file.name;
+      picture.title = image.file.name;
+      images.append(picture);
+    }
+    message.append(images);
+  }
+  if (item.content !== "") {
+    message.append(create("p", "ai-message-reply", item.content));
+  }
+  return message;
+}
+
+function updateStreaming() {
+  if (streamNodes === null || streaming === null) {
+    return;
+  }
+  const hasReply = streaming.reply !== "";
+  streamNodes.spinner.hidden = hasReply;
+  streamNodes.reply.textContent = hasReply ? streaming.reply : "正在理解画面…";
+  streamNodes.status.textContent = streaming.visionFallback
+    ? "图片未发送，正在改用文字…"
+    : "正在生成…";
+  el.aiDrawChat.scrollTop = el.aiDrawChat.scrollHeight;
+}
+
+function streamingBubble() {
+  const message = create("div", "ai-message assistant streaming");
+  const spinner = create("span", "ai-draw-message-spinner");
+  const reply = create("p", "ai-message-reply");
+  const status = create("span", "ai-message-stream-status", "正在连接…");
+  message.append(spinner, reply, status);
+  streamNodes = { spinner, reply, status };
+  updateStreaming();
+  return message;
+}
+
+function renderChat() {
+  el.aiDrawChat.replaceChildren();
+  streamNodes = null;
+  if (messages.length === 0 && streaming === null) {
+    el.aiDrawChat.append(intro());
+    return;
+  }
+  for (const item of messages) {
+    if (item.role === "user") {
+      el.aiDrawChat.append(userBubble(item));
+    } else if (item.role === "assistant" && item.result !== undefined) {
+      el.aiDrawChat.append(resultBubble(item.result));
+    } else {
+      el.aiDrawChat.append(create("div", "ai-message assistant", item.content));
+    }
+  }
+  if (streaming !== null) {
+    el.aiDrawChat.append(streamingBubble());
+  }
+  el.aiDrawChat.scrollTop = el.aiDrawChat.scrollHeight;
+}
+
+function compactPresets() {
+  return state.catalog.presets.map((preset) => ({
+    id: preset.id,
+    label: preset.label,
+    note: preset.note,
+    channelLabel: preset.channelLabel,
+    promptStyleLabel: preset.promptStyleLabel,
+    referenceLimit: preset.referenceLimit,
+    mask: preset.mask,
+    steps: preset.steps,
+    width: preset.width,
+    height: preset.height,
+    modelLabel: preset.modelLabel,
+    family: preset.family,
+    custom: preset.custom,
+    weightsReady: preset.weightsReady,
+  }));
+}
+
+async function send() {
+  if (busy) {
+    return;
+  }
+  const content = el.aiDrawInput.value.trim();
+  if (content === "" && candidates.length === 0) {
+    showError("请描述你想画的内容，或添加图片。");
+    el.aiDrawInput.focus();
+    return;
+  }
+  if (!assistantConfigured()) {
+    showError("请先配置助手接口与模型。");
+    openAssistantSettings("请先配置助手接口与模型。");
+    return;
+  }
+  const settings = assistantSettings();
+  const issue = assistantSettingsIssue(settings);
+  if (issue !== null) {
+    showError(issue.message);
+    openAssistantSettings(issue.message, issue.field);
+    return;
+  }
+  const vision = effectiveVision(settings);
+  if (vision === "off" && content === "" && candidates.length > 0) {
+    showError("当前助手不接收图片，请补充文字描述。");
+    el.aiDrawInput.focus();
+    return;
+  }
+
+  const candidateImages = candidates.slice();
+  let images = [];
+  if (vision !== "off") {
+    try {
+      images = await Promise.all(candidateImages.map((item) => blobToBase64(item.file)));
+    } catch (error) {
+      showError(error.message);
+      return;
+    }
+  }
+
+  clearError();
+  const previousMessages = messages.slice(-10).map((item) => ({
+    role: item.role,
+    content: item.role === "assistant" && item.result !== undefined
+      ? item.result.reply || "已生成提示词。"
+      : item.content,
+  }));
+  messages.push({ role: "user", content, images: candidateImages });
+  candidates = [];
+  renderCandidates();
+  renderContext();
+  el.aiDrawInput.value = "";
+  el.aiDrawInput.style.height = "";
+  streaming = { reply: "", visionFallback: false };
+  busy = true;
+  el.aiDrawSend.disabled = true;
+  el.aiDrawSend.textContent = "生成中";
+  renderChat();
+  setStatus("AI 正在生成", "提示词与模型建议会逐步显示");
+
+  let finished = false;
+  let autoResult = null;
+  try {
+    const loras = state.loras
+      .filter((item) => typeof item.trigger === "string" && item.trigger !== "")
+      .map((item) => ({ label: item.label, trigger: item.trigger }));
+    await postEventStream("/api/assistant/draw/stream", {
+      ...settings,
+      vision,
+      description: content,
+      history: previousMessages,
+      images,
+      loras,
+      presets: compactPresets(),
+      context: {
+        mode: state.mode,
+        presetId: state.presetId,
+        width: Number(el.width.value),
+        height: Number(el.height.value),
+        referenceCount: state.references.length,
+      },
+    }, (event, data) => {
+      if (event === "meta") {
+        if (data.visionFallback === true && streaming !== null) {
+          streaming.visionFallback = true;
+          markVisionUnsupported(settings);
+          renderContext();
+          updateStreaming();
+        }
+        return;
+      }
+      if (event === "field") {
+        if (streaming === null) {
+          return;
+        }
+        if (data.field === "reply" && typeof data.value === "string") {
+          streaming.reply = data.value;
+        }
+        updateStreaming();
+        return;
+      }
+      if (event === "done") {
+        const result = data;
+        result.candidateImages = candidateImages;
+        result.candidateCount = candidateImages.length;
+        result.visionMode = vision;
+        if (result.visionFallback) {
+          markVisionUnsupported(settings);
+          renderContext();
+        }
+        messages.push({
+          role: "assistant",
+          content: result.reply || "已生成提示词。",
+          result,
+        });
+        streaming = null;
+        streamNodes = null;
+        finished = true;
+        renderChat();
+        if (Array.isArray(result.toolCalls) && result.toolCalls.length > 0) {
+          autoResult = result;
+        }
+        setStatus("AI 帮画已准备", result.reply || "提示词与推荐模型已就绪");
+      }
+    });
+    if (!finished) {
+      throw new Error("助手响应流已结束，但没有收到完整结果");
+    }
+    if (autoResult !== null) {
+      const calls = Array.isArray(autoResult.toolCalls) ? autoResult.toolCalls : [];
+      const write = calls.find((call) => call.name === "write_prompt");
+      if (write !== undefined) {
+        applyToolCall(autoResult, write, { generate: false, close: false });
+        renderChat();
+      }
+      const generate = calls.find((call) => call.name === "generate_image");
+      if (generate !== undefined && assistantSettings().toolMode === "auto") {
+        applyToolCall(autoResult, generate, { generate: true, close: true });
+      }
+    }
+  } catch (error) {
+    streaming = null;
+    streamNodes = null;
+    showError(error.message);
+    messages.push({ role: "assistant", content: `生成失败：${error.message}` });
+    renderChat();
+    setStatus("AI 帮画失败", error.message);
+  } finally {
+    busy = false;
+    el.aiDrawSend.disabled = false;
+    el.aiDrawSend.textContent = "发送";
+    if (streaming !== null) {
+      streaming = null;
+      renderChat();
+    }
+  }
+}
+
+export function openAiDraw() {
+  previousFocus = document.activeElement;
+  clearError();
+  renderCandidates();
+  renderContext();
+  refreshConfig();
+  renderChat();
+  el.aiDrawOverlay.hidden = false;
+  el.aiDrawInput.focus();
+}
+
+export function closeAiDraw() {
+  if (el.aiDrawOverlay.hidden) {
+    return;
+  }
+  el.aiDrawOverlay.hidden = true;
+  clearError();
+  if (previousFocus !== null && previousFocus.isConnected) {
+    previousFocus.focus();
+  }
+  previousFocus = null;
+}
+
+function revokeMessageImages() {
+  for (const item of messages) {
+    if (!Array.isArray(item.images)) {
+      continue;
+    }
+    for (const image of item.images) {
+      URL.revokeObjectURL(image.url);
+    }
+  }
+}
+
+function resetChat() {
+  if (busy) {
+    return;
+  }
+  revokeMessageImages();
+  messages = [];
+  streaming = null;
+  streamNodes = null;
+  clearCandidates();
+  el.aiDrawInput.value = "";
+  el.aiDrawInput.style.height = "";
+  clearError();
+  renderContext();
+  refreshConfig();
+  renderChat();
+  el.aiDrawInput.focus();
+}
+
+export function startAiDraw() {
+  el.aiDrawOpen.addEventListener("click", openAiDraw);
+  el.aiDrawClose.addEventListener("click", closeAiDraw);
+  el.aiDrawReset.addEventListener("click", resetChat);
+  el.aiDrawSettings.addEventListener("click", () => {
+    openAssistantSettings();
+  });
+  el.aiDrawStyleSelect.addEventListener("change", () => {
+    updateAssistantStyle(el.aiDrawStyleSelect.value);
+  });
+  el.aiDrawAttach.addEventListener("click", () => {
+    el.aiDrawImages.click();
+  });
+  el.aiDrawImages.addEventListener("change", () => {
+    const files = Array.from(el.aiDrawImages.files ?? []);
+    if (files.length > 0) {
+      addCandidates(files);
+    }
+    el.aiDrawImages.value = "";
+  });
+  el.aiDrawOverlay.addEventListener("click", (event) => {
+    if (event.target === el.aiDrawOverlay) {
+      closeAiDraw();
+    }
+  });
+  el.aiDrawForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void send();
+  });
+  el.aiDrawInput.addEventListener("input", () => {
+    el.aiDrawInput.style.height = "auto";
+    el.aiDrawInput.style.height = `${Math.min(el.aiDrawInput.scrollHeight, 150)}px`;
+  });
+  el.aiDrawInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      void send();
+    }
+  });
+  document.addEventListener("assistant-settings-changed", refreshConfig);
+  document.addEventListener("model-selected", renderContext);
+}

@@ -51,22 +51,6 @@
 
 /* 提示词 ---------------------------------------------------------------- */
 
-.composer {
-  position: relative;
-  display: block;
-}
-
-.composer textarea {
-  min-height: 76px;
-  padding-bottom: 32px;
-}
-
-.composer-action {
-  position: absolute;
-  right: 7px;
-  bottom: 7px;
-  background: var(--bg-surface-2);
-}
 
 /* 参考图 ---------------------------------------------------------------- */
 

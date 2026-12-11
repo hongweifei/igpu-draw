@@ -1,18 +1,11 @@
-// 提示词助手：把中文描述与参考图转换为英文提示词。
-//
-// 接口地址、模型、密钥与提示词格式通过对话框编辑并保存在浏览器本地。
-// 转换时缺少配置会打开对话框，保存后继续本次转换。接口地址与模型必填，
-// API Key 可留空以支持本地 OpenAI 兼容服务。
+// AI 助手设置：接口地址、模型、密钥、提示词格式、图片输入与工具执行方式。
 
 import { postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
-import { referenceBase64List } from "../generation/references.js";
-import { ASSISTANT_KEY, readStored, state, writeStored } from "../core/store.js";
-import { showToast } from "../core/toast.js";
+import { ASSISTANT_KEY, readStored, writeStored } from "../core/store.js";
 
 const STYLE_LABELS = { tags: "标签式", natural: "自然语言" };
 
-let pendingEnhance = false;
 let previousFocus = null;
 let testBusy = false;
 
@@ -23,13 +16,15 @@ function normalizeBaseUrl(value) {
 function storedSettings() {
   const stored = readStored(ASSISTANT_KEY);
   if (stored === null || typeof stored !== "object") {
-    return { baseUrl: "", model: "", apiKey: "", style: "natural" };
+    return { baseUrl: "", model: "", apiKey: "", style: "natural", vision: "auto", toolMode: "auto" };
   }
   return {
     baseUrl: typeof stored.baseUrl === "string" ? normalizeBaseUrl(stored.baseUrl) : "",
     model: typeof stored.model === "string" ? stored.model.trim() : "",
     apiKey: typeof stored.apiKey === "string" ? stored.apiKey.trim() : "",
     style: stored.style === "tags" ? "tags" : "natural",
+    vision: stored.vision === "on" || stored.vision === "off" ? stored.vision : "auto",
+    toolMode: stored.toolMode === "confirm" ? "confirm" : "auto",
   };
 }
 
@@ -39,6 +34,10 @@ function formSettings() {
     model: el.assistantModel.value.trim(),
     apiKey: el.assistantKey.value.trim(),
     style: el.assistantPromptStyle.value === "tags" ? "tags" : "natural",
+    vision: el.assistantVision.value === "on" || el.assistantVision.value === "off"
+      ? el.assistantVision.value
+      : "auto",
+    toolMode: el.assistantToolMode.value === "confirm" ? "confirm" : "auto",
   };
 }
 
@@ -59,6 +58,26 @@ function validBaseUrl(value) {
   }
 }
 
+export function assistantSettings() {
+  return storedSettings();
+}
+
+export function assistantSettingsIssue(settings) {
+  return settingsIssue(settings);
+}
+
+export function assistantConfigured() {
+  const settings = storedSettings();
+  return isConfigured(settings);
+}
+
+export function updateAssistantStyle(style) {
+  const settings = storedSettings();
+  const next = { ...settings, style: style === "tags" ? "tags" : "natural" };
+  writeStored(ASSISTANT_KEY, next);
+  document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: next }));
+}
+
 function isConfigured(settings) {
   return validBaseUrl(settings.baseUrl) && settings.model !== "";
 }
@@ -76,27 +95,10 @@ function settingsIssue(settings) {
   return null;
 }
 
-function updateStyleChip(settings) {
-  const style = settings.style === "tags" ? "tags" : "natural";
-  el.assistantStyle.hidden = false;
-  el.assistantStyle.textContent = `助手 · ${STYLE_LABELS[style]}`;
-  el.assistantStyle.dataset.style = style;
-  el.assistantStyle.title = `提示词助手输出格式：${STYLE_LABELS[style]}`;
-}
-
-function updateButton() {
-  const settings = storedSettings();
-  const configured = isConfigured(settings);
-  el.assistantToggle.dataset.configured = String(configured);
-  updateStyleChip(settings);
-  el.assistantToggle.title = configured
-    ? `提示词助手：${settings.model} · ${STYLE_LABELS[settings.style]}`
-    : "配置提示词助手";
-}
-
 function updateContext(settings) {
+  const vision = settings.vision === "on" ? "始终发送图片" : settings.vision === "off" ? "只发送文字" : "自动判断图片输入";
   el.assistantContext.textContent =
-    `输出格式：${STYLE_LABELS[settings.style]}。助手根据描述与参考图直接生成英文提示词。`;
+    `输出格式：${STYLE_LABELS[settings.style]}。${vision}。助手按当前格式准备提示词，并通过工具决定是否立即绘图。`;
 }
 
 function clearError() {
@@ -143,6 +145,8 @@ function fillForm(settings) {
   el.assistantModel.value = settings.model;
   el.assistantKey.value = settings.apiKey;
   el.assistantPromptStyle.value = settings.style;
+  el.assistantVision.value = settings.vision;
+  el.assistantToolMode.value = settings.toolMode;
   resetKeyVisibility();
   clearError();
   clearTestStatus();
@@ -156,11 +160,6 @@ function firstEmptyField(settings) {
     return el.assistantModel;
   }
   return el.assistantUrl;
-}
-
-export function restoreAssistant() {
-  fillForm(storedSettings());
-  updateButton();
 }
 
 export function openAssistantSettings(message = "", field = null) {
@@ -179,12 +178,13 @@ function hideAssistantSettings() {
   el.assistantOverlay.hidden = true;
   clearError();
   clearTestStatus();
-  pendingEnhance = false;
-  const target = previousFocus !== null && previousFocus.disabled !== true
+  const target = previousFocus !== null && previousFocus.isConnected && previousFocus.disabled !== true
     ? previousFocus
-    : el.assistantToggle;
+    : null;
   previousFocus = null;
-  target.focus();
+  if (target !== null) {
+    target.focus();
+  }
 }
 
 export function closeAssistantSettings() {
@@ -200,21 +200,16 @@ function saveAssistantSettings() {
     return;
   }
   writeStored(ASSISTANT_KEY, settings);
-  updateButton();
-  const resume = pendingEnhance;
+  document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: settings }));
   hideAssistantSettings();
-  if (resume) {
-    void runEnhance();
-    return;
-  }
   setStatus("助手设置已保存", `${settings.model} · ${STYLE_LABELS[settings.style]}`);
 }
 
 function clearAssistantSettings() {
   localStorage.removeItem(ASSISTANT_KEY);
+  document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: null }));
   el.assistantPromptStyle.value = "natural";
   el.assistantModelList.innerHTML = "";
-  updateButton();
   hideAssistantSettings();
   setStatus("助手设置已清除", "");
 }
@@ -306,75 +301,7 @@ async function testConnection() {
   }
 }
 
-// 转换提示词；缺少配置时打开对话框，并在保存后继续。
-export async function enhancePrompt() {
-  const description = el.natureText.value.trim();
-  const images = state.mode === "generations" ? [] : await referenceBase64List();
-  if (description === "" && images.length === 0) {
-    throw new Error("请填写描述或添加参考图");
-  }
-
-  const settings = storedSettings();
-  const issue = settingsIssue(settings);
-  if (issue !== null) {
-    pendingEnhance = true;
-    openAssistantSettings(issue.message, issue.field);
-    return null;
-  }
-
-  const payload = { description, ...settings };
-  if (images.length > 0) {
-    payload.images = images;
-  }
-  const loras = state.loras
-    .filter((item) => typeof item.trigger === "string" && item.trigger !== "")
-    .map((item) => ({ label: item.label, trigger: item.trigger }));
-  if (loras.length > 0) {
-    payload.loras = loras;
-  }
-  setStatus("正在生成提示词", `${STYLE_LABELS[settings.style]}提示词`);
-  const result = await postJson("/api/enhance", payload);
-  el.prompt.value = result.prompt;
-  if (result.negativePrompt !== "" && result.negativePrompt !== undefined) {
-    el.negativePrompt.value = result.negativePrompt;
-  }
-  setStatus("提示词已生成", "已写入提示词栏，可以继续修改");
-  showToast("提示词生成完成", {
-    detail: `${STYLE_LABELS[settings.style]}提示词已写入`,
-    kind: "success",
-  });
-  return result;
-}
-
-// 转换按钮的完整流程：按钮状态、错误提示与对话框续执行都在这里收口。
-export async function runEnhance() {
-  if (el.enhanceBtn.disabled) {
-    return;
-  }
-  el.enhanceBtn.disabled = true;
-  el.enhanceBtn.textContent = "转换中";
-  try {
-    await enhancePrompt();
-  } catch (error) {
-    setStatus("转换失败", error.message);
-    showToast("提示词生成失败", {
-      detail: error.message,
-      kind: "error",
-      timeout: 6000,
-    });
-  } finally {
-    el.enhanceBtn.disabled = false;
-    el.enhanceBtn.textContent = "转换为提示词";
-  }
-}
-
-export function startAssistant() {
-  el.assistantToggle.addEventListener("click", () => {
-    openAssistantSettings();
-  });
-  el.enhanceBtn.addEventListener("click", () => {
-    void runEnhance();
-  });
+export function startAssistantSettings() {
   el.assistantClose.addEventListener("click", closeAssistantSettings);
   el.assistantCancel.addEventListener("click", closeAssistantSettings);
   el.assistantOverlay.addEventListener("click", (event) => {
@@ -403,5 +330,4 @@ export function startAssistant() {
       clearTestStatus();
     });
   }
-  updateButton();
 }

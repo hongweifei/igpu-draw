@@ -223,7 +223,6 @@ export function syncControls() {
     ? "尚未选择模型"
     : `${el.width.value} × ${el.height.value} · ${el.steps.value} 步 · ${el.count.value} 张`;
 
-  el.enhanceBtn.title = "转换为英文提示词";
 
   // 固定步数的模型给输入框列出合法值。
   const allowed = preset?.stepsOptions ?? null;

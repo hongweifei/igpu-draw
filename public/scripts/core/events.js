@@ -14,7 +14,8 @@ import { startMetrics, stopMetrics } from "./metrics.js";
 import { MAX_SEED, randomSeedValue } from "../generation/params.js";
 import { closeModelManager } from "../models/manager.js";
 import { closeModelEditor } from "../models/shared.js";
-import { closeAssistantSettings } from "../assistant/prompt.js";
+import { closeAssistantSettings } from "../assistant/settings.js";
+import { closeAiDraw } from "../assistant/ai-draw.js";
 import { addReferences, clearReferences, renderReferences } from "../generation/references.js";
 import { writeSettings } from "./settings.js";
 import { cycleTheme } from "./theme.js";
@@ -246,6 +247,10 @@ function bindStage() {
       }
       if (!el.assistantOverlay.hidden) {
         closeAssistantSettings();
+        return;
+      }
+      if (!el.aiDrawOverlay.hidden) {
+        closeAiDraw();
         return;
       }
       if (anyInspectorDrawerOpen()) {

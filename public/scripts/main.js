@@ -13,7 +13,8 @@ import { startMetrics } from "./core/metrics.js";
 import { startModelPicker } from "./models/picker.js";
 import { startModels } from "./models/manager.js";
 import { startModelSite } from "./sites/model-site.js";
-import { restoreAssistant, startAssistant } from "./assistant/prompt.js";
+import { startAssistantSettings } from "./assistant/settings.js";
+import { startAiDraw } from "./assistant/ai-draw.js";
 import { renderReferences } from "./generation/references.js";
 import { startPreview } from "./generation/preview.js";
 import { restoreSettings } from "./core/settings.js";
@@ -30,12 +31,12 @@ async function boot() {
   const previousStatus = readPersistedStatus();
   startTheme();
   restoreSettings();
-  restoreAssistant();
   state.brush = Number(el.brushSize.value);
   el.maskBrushValue.textContent = String(state.brush);
 
   bindEvents();
-  startAssistant();
+  startAssistantSettings();
+  startAiDraw();
   startInspector();
   startLayout();
   startWorkflowPage();

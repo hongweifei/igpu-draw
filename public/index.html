@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="styles/components/manager.css">
 <link rel="stylesheet" href="styles/components/creation.css">
 <link rel="stylesheet" href="styles/components/workflows.css">
+<link rel="stylesheet" href="styles/components/assistant.css">
 </head>
 <body>
 
@@ -196,19 +197,16 @@
           <div class="section">
             <div class="section-head">
               <h2 class="section-title">提示词</h2>
-              <span class="section-actions">
-                <span class="style-chip" id="assistantStyle" hidden></span>
-                <button class="ghost tiny" id="assistantToggle" type="button">助手设置</button>
-              </span>
             </div>
 
-            <label class="field">
-              <span class="field-label">中文描述</span>
-              <span class="composer">
-                <textarea id="natureText" rows="2" placeholder="描述画面，例如：银发红眼的少女，穿黑色卫衣，戴耳机，站在夕阳下的屋顶上眺望城市"></textarea>
-                <button class="ghost tiny composer-action" id="enhanceBtn" type="button">转换为提示词</button>
+            <button class="ai-draw-entry" id="aiDrawOpen" type="button">
+              <span class="ai-draw-entry-mark">AI</span>
+              <span class="ai-draw-entry-copy">
+                <strong>AI 帮画</strong>
+                <span>说白话，帮你写提示词、选模型并生成</span>
               </span>
-            </label>
+              <span class="ai-draw-entry-go">开始</span>
+            </button>
 
             <label class="field">
               <span class="field-label">提示词</span>
@@ -385,12 +383,49 @@
 
 <div class="scrim" id="scrim" hidden></div>
 
+<div class="overlay" id="aiDrawOverlay" hidden>
+  <div class="modal ai-draw-modal" role="dialog" aria-modal="true" aria-labelledby="aiDrawTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="aiDrawTitle">AI 帮画</h3>
+        <p class="hint">说白话，助手负责写提示词、选择模型并准备生成。</p>
+      </div>
+      <div class="modal-actions">
+        <button class="ghost small" id="aiDrawReset" type="button">新对话</button>
+        <button class="ghost small" id="aiDrawSettings" type="button">助手设置</button>
+        <button class="icon-button" id="aiDrawClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="ai-draw-context">
+      <div class="ai-draw-context-chips" id="aiDrawContext"></div>
+      <label class="ai-draw-format">
+        <span>格式</span>
+        <select id="aiDrawStyleSelect" aria-label="提示词格式">
+          <option value="natural">自然语言</option>
+          <option value="tags">标签式</option>
+        </select>
+      </label>
+      <input id="aiDrawImages" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+      <button class="ghost tiny" id="aiDrawAttach" type="button">添加图片</button>
+    </div>
+    <div class="ai-draw-candidates" id="aiDrawCandidates" hidden></div>
+    <div class="ai-draw-body">
+      <div class="ai-draw-chat" id="aiDrawChat" aria-live="polite"></div>
+      <p class="form-error ai-draw-error" id="aiDrawError" role="alert" hidden></p>
+      <form class="ai-draw-composer" id="aiDrawForm">
+        <textarea id="aiDrawInput" rows="2" placeholder="在这说你想画的任何东西，例如：雨夜霓虹街头的银发少女，电影感" title="Enter 发送，Shift + Enter 换行"></textarea>
+        <button class="primary ai-draw-send" id="aiDrawSend" type="submit">发送</button>
+      </form>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="assistantOverlay" hidden>
   <div class="modal assistant-modal" role="dialog" aria-modal="true" aria-labelledby="assistantTitle">
     <header class="modal-head">
       <div>
-        <h3 id="assistantTitle">提示词助手</h3>
-        <p class="hint">把中文描述与参考图转换为英文提示词，密钥只保存在本浏览器。</p>
+        <h3 id="assistantTitle">AI 助手设置</h3>
+        <p class="hint">配置 AI 帮画的接口、模型、提示词格式、图片输入与绘图执行。密钥只保存在本浏览器。</p>
       </div>
       <div class="modal-actions">
         <button class="icon-button" id="assistantClose" type="button" aria-label="关闭">×</button>
@@ -422,12 +457,27 @@
           <option value="natural">自然语言 · 连贯英文描述</option>
         </select>
       </label>
+      <label class="field">
+        <span class="field-label">图片输入</span>
+        <select id="assistantVision">
+          <option value="auto">自动 · 先尝试图片，模型不支持时改用纯文本</option>
+          <option value="on">支持 · 始终发送图片</option>
+          <option value="off">不支持 · 只发送文字</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">绘图执行</span>
+        <select id="assistantToolMode">
+          <option value="auto">直接执行 · 助手判断需要时立即生成</option>
+          <option value="confirm">先确认 · 在对话中点击执行</option>
+        </select>
+      </label>
       <div class="assistant-tools">
         <button class="ghost tiny" id="assistantFetchModels" type="button">读取模型</button>
         <button class="ghost tiny" id="assistantTest" type="button">测试连接</button>
         <span class="assistant-test-status" id="assistantTestStatus" role="status"></span>
       </div>
-      <p class="hint">需要看图写提示词时，选择支持视觉的模型。API Key 只保存在本浏览器。</p>
+      <p class="hint">自动模式会先发送图片；接口明确拒绝图片输入时，会改用纯文本重试。API Key 只保存在本浏览器。</p>
     </form>
     <footer class="modal-foot">
       <span class="hint">设置保存在浏览器本地。</span>

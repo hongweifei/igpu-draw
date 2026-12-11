@@ -40,7 +40,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
 - **模型管理**：按模型分组管理运行方式、自定义模型、权重文件、本地导入与仓库安装。
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。
-- **提示词助手**：调用 OpenAI 兼容接口，把中文描述、参考图与当前模型信息转换为英文提示词。
+- **AI 帮画**：以多模态对话理解创作意图并流式回复；需要创作时，助手通过原生工具把英文提示词、负向词、运行方式与参考图填入画布，并决定立即绘图还是只准备提示词。图片随消息发送，模型不支持时自动改用纯文本。
 - **创作画布**：创作页直接显示最近结果，支持缩放、拖动、图片切换与详情侧栏；生成进度与实时预览叠加在画布内，集成图生图、局部重绘、复用参数、收藏与下载。当前模型不支持的能力会禁用并说明原因。
 - **结果管理**：持久化结果、详情查看、收藏、NSFW 自动判断、手动标记、全部 / SFW / NSFW 筛选、私密空间；内容库详情与创作画布共用同一套图像舞台。
 - **引擎管理**：引擎安装、路径解析、版本识别、最新版本检查、自动更新、状态探测、模型装载与卸载、VigenFlow 权重准备。ComfyUI 的版本显示为本机版本，更新由 ComfyUI Desktop 管理。
@@ -222,7 +222,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 
 - 服务只监听 `127.0.0.1`，没有账户与访问控制，不要直接暴露到局域网或公网。
 - Civitai API Key 只保存在当前浏览器会话，不写入模型目录或配置文件。
-- 提示词助手的地址、模型与 API Key 保存在浏览器本地存储，直到清除助手配置。
+- AI 帮画的地址、模型与 API Key 保存在浏览器本地存储，直到清除助手配置。
 - 私密空间使用浏览器本地 PIN 校验，结果文件仍然保存在磁盘上；它不是磁盘加密。
 - 生成的图片可能包含 NSFW 内容，请自行确认存储、展示与分发范围。
 
@@ -244,7 +244,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 - **Model and LoRA sites**: search Civitai, inspect details, choose versions and files, and send downloads to the unified download manager.
 - **Model management**: one model page for runnable presets, custom models, weight files, local imports, and repository installs.
 - **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions.
-- **Prompt assistant**: calls an OpenAI-compatible endpoint to turn Chinese descriptions, references, and the current model into an English prompt.
+- **AI drawing assistant**: multimodal chat answers in a stream. When creation is needed, the assistant fills English prompts, negative prompts, a runnable preset, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Images travel with the message and fall back to text-only when the model lacks vision.
 - **Result management**: persistent results, detail viewer, zoom and pan, favorites, automatic NSFW detection, manual overrides, all / SFW / NSFW filters, and a private space.
 - **Engine management**: installation, path resolution, version detection, latest-release checks, updates, status probing, model load and unload, and VigenFlow weight preparation. ComfyUI shows its local version and is updated through ComfyUI Desktop.
 - **Resource monitoring**: unified memory, dedicated GPU memory, shared GPU memory, and CPU usage.
@@ -403,6 +403,6 @@ See `server/api/` for the full route table.
 
 - The server binds to `127.0.0.1` and has no account system or access control. Do not expose it to a LAN or the public internet.
 - Civitai API keys stay in the current browser session and are not written to model directories or configuration files.
-- Prompt-assistant settings, including its API key, are stored in browser local storage until the assistant configuration is cleared.
+- AI drawing assistant settings, including the API key, are stored in browser local storage until the assistant configuration is cleared.
 - The private space uses a browser-local PIN check. Result files remain on disk; it is not disk encryption.
 - Generated images may contain NSFW content. Confirm where they are stored, displayed, and distributed.

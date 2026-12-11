@@ -79,21 +79,6 @@
   border-radius: var(--radius-xs);
 }
 
-#assistantToggle::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--warn);
-  box-shadow: 0 0 0 2px var(--warn-soft);
-}
-
-#assistantToggle[data-configured="true"]::before {
-  background: var(--ok);
-  box-shadow: 0 0 0 2px var(--ok-soft);
-}
-
 .icon-button {
   width: 32px;
   height: 32px;
@@ -465,24 +450,6 @@ textarea[aria-invalid="true"]:focus {
   background: var(--bg-surface);
 }
 
-.style-chip {
-  padding: 1px 7px;
-  border-radius: var(--radius-full);
-  font-size: 10px;
-  font-weight: 650;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-
-.style-chip[data-style="tags"] {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-
-.style-chip[data-style="natural"] {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
 
 .counter {
   display: inline-flex;
