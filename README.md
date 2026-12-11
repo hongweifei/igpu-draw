@@ -30,7 +30,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **模型与运行方式**：顶栏按模型选择；同一模型可以挂 TheNoise、ComfyUI、VigenFlow 等不同运行方式，并分别保存默认参数。
 - **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo 与 MOSS Image SFT。每类模型按可用后端提供运行方式。
 - **U-Net 检查点**：ComfyUI `checkpoints` 目录中的 SDXL、Pony、Illustrious、NoobAI 等检查点会自动发现并接入，使用通用文生图、图生图与局部重绘工作流。
-- **ComfyUI 工作流库**：在模型管理导入 ComfyUI 的 API 格式工作流；常见 KSampler、提示词、尺寸、模型加载、参考图与蒙版节点会自动绑定，供自定义模型选择。
+- **ComfyUI 工作流库**：在模型管理导入、查看、搜索、下载、复制、替换与删除 ComfyUI 的 API 格式工作流；常见 KSampler、提示词、尺寸、模型加载、参考图与蒙版节点会自动绑定，供自定义模型选择。
 - **VigenFlow 权重**：在引擎面板按模型准备权重；模型选择器、模型管理与生成按钮会显示权重是否就绪。
 - **自定义模型**：接入本机检查点、UNet / CLIP / VAE 组合、stable-diffusion.cpp recipe 或 VigenFlow 模型，并归入同一模型系列。
 - **生成模式**：文生图、图生图、局部重绘；通道是否支持参考图与蒙版由服务端目录明确给出。
@@ -190,8 +190,10 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 | GET | `/api/catalog` | 模型、运行方式与通道能力 |
 | GET | `/api/status` | 后端运行状态与已装载模型 |
 | GET | `/api/models` | 模型清单、目录与依赖状态 |
-| GET | `/api/workflows` | ComfyUI 工作流清单 |
-| POST | `/api/workflows/import` | 导入 API 格式工作流 |
+| GET | `/api/workflows` | ComfyUI 工作流清单与校验信息 |
+| GET | `/api/workflows/:name` | 查看工作流详情 |
+| POST | `/api/workflows/import` | 导入或替换 API 格式工作流 |
+| POST | `/api/workflows/copy` | 复制工作流为用户副本 |
 | POST | `/api/workflows/delete` | 删除用户导入的工作流 |
 | POST | `/api/models/attach` | 把已落位的模型文件接入为运行方式 |
 | POST | `/api/generate` | 创建生成作业 |
@@ -224,7 +226,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 - **Multiple backends**: ComfyUI, stable-diffusion.cpp, TheNoise, and VigenFlow share one request, job, and result model.
 - **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, and MOSS Image SFT. Each model exposes the runtimes available on this machine.
 - **U-Net checkpoints**: SDXL, Pony, Illustrious, NoobAI, and similar checkpoints in the ComfyUI `checkpoints` directory are discovered automatically and use the generic text-to-image, image-to-image, and inpainting workflows.
-- **ComfyUI workflow library**: import ComfyUI API-format workflows in the model manager; common KSampler, prompt, size, model loader, reference image, and mask nodes are bound automatically for custom models.
+- **ComfyUI workflow library**: import, inspect, search, download, copy, replace, and delete ComfyUI API-format workflows in the model manager; common KSampler, prompt, size, model loader, reference image, and mask nodes are bound automatically for custom models.
 - **VigenFlow weights**: prepare per-model weights in the engine panel; the picker, model manager, and generate button reflect weight readiness.
 - **Custom models**: register local checkpoints, UNet / CLIP / VAE combinations, stable-diffusion.cpp recipes, or VigenFlow models.
 - **Generation modes**: text-to-image, image-to-image, and inpainting. Reference-image and mask support is declared by the server catalog for each channel.
@@ -367,8 +369,10 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 | GET | `/api/catalog` | Presets and channel capabilities |
 | GET | `/api/status` | Backend state and loaded models |
 | GET | `/api/models` | Model inventory and dependency state |
-| GET | `/api/workflows` | ComfyUI workflow list |
-| POST | `/api/workflows/import` | Import an API-format workflow |
+| GET | `/api/workflows` | Workflow list and validation details |
+| GET | `/api/workflows/:name` | Inspect a workflow |
+| POST | `/api/workflows/import` | Import or replace an API-format workflow |
+| POST | `/api/workflows/copy` | Copy a workflow to a user workflow |
 | POST | `/api/workflows/delete` | Delete a user-imported workflow |
 | POST | `/api/models/attach` | Attach an installed model file as a runtime |
 | POST | `/api/generate` | Create a generation job |

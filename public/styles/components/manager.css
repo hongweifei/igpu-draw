@@ -849,3 +849,57 @@
 .workflow-item {
   align-items: center;
 }
+
+.workflow-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workflow-toolbar .search {
+  flex: 1;
+  min-width: 0;
+}
+
+.workflow-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.workflow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.workflow-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.workflow-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.workflow-json {
+  max-height: 360px;
+  margin: 0;
+  overflow: auto;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

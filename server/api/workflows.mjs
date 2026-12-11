@@ -1,11 +1,24 @@
 import { readJsonBody } from "../http.mjs";
-import { deleteUserWorkflow, importWorkflow, listWorkflows } from "../workflows.mjs";
+import { copyWorkflow, deleteUserWorkflow, importWorkflow, listWorkflows, workflowDetail } from "../workflows.mjs";
 
 export const routes = [
   {
     method: "GET",
     pattern: /^\/api\/workflows$/,
     handle: () => ({ items: listWorkflows() }),
+  },
+  {
+    method: "GET",
+    pattern: /^\/api\/workflows\/([^/]+)$/,
+    handle: (match) => workflowDetail(decodeURIComponent(match[1])),
+  },
+  {
+    method: "POST",
+    pattern: /^\/api\/workflows\/copy$/,
+    handle: async (match, request) => {
+      const body = await readJsonBody(request);
+      return copyWorkflow(body.name);
+    },
   },
   {
     method: "POST",
@@ -21,6 +34,7 @@ export const routes = [
         name: body.name,
         workflow: wrapped ? raw.workflow : raw,
         meta: wrapped ? raw.meta ?? null : body.meta ?? null,
+        replace: body.replace === true,
       });
     },
   },

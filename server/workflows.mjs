@@ -3,7 +3,7 @@
 // 用户导入 ComfyUI 的 API 格式工作流时，常见节点可以自动生成变量绑定；
 // 已带 meta 的工作流按原绑定保存。界面工作流格式（nodes/links）不在此处解析。
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { USER_WORKFLOW_DIR, WORKFLOW_DIR } from "./paths.mjs";
@@ -25,7 +25,60 @@ export function workflowExists(name) {
   return existsSync(path.join(WORKFLOW_DIR, file)) || existsSync(path.join(USER_WORKFLOW_DIR, file));
 }
 
-export function listWorkflows() {
+function summarizeMeta(meta) {
+  const bindings = [];
+  if (meta.checkpoint !== undefined) bindings.push("检查点");
+  if (meta.unet !== undefined) bindings.push("UNet");
+  if (meta.clip !== undefined) bindings.push("CLIP");
+  if (meta.vae !== undefined) bindings.push("VAE");
+  if (meta.image !== undefined) bindings.push("参考图");
+  if (meta.mask !== undefined) bindings.push("蒙版");
+  return {
+    prompt: typeof meta.positive === "string",
+    negative: typeof meta.negative === "string",
+    bindings,
+    inputs: Object.keys(meta.inputs ?? {}),
+  };
+}
+
+function inspectFile(name, source, file) {
+  let info;
+  try {
+    info = statSync(file);
+  } catch {
+    return { name, source, valid: false, error: "文件不存在", bytes: 0, updatedAt: null, nodes: 0 };
+  }
+  let raw;
+  try {
+    raw = readJson(file);
+  } catch (error) {
+    return { name, source, valid: false, error: error.message, bytes: info.size, updatedAt: info.mtime.toISOString(), nodes: 0 };
+  }
+  const workflow = raw?.workflow;
+  const meta = raw?.meta;
+  if (workflow === null || typeof workflow !== "object" || Array.isArray(workflow)) {
+    return { name, source, valid: false, error: "工作流格式不正确", bytes: info.size, updatedAt: info.mtime.toISOString(), nodes: 0 };
+  }
+  let error = null;
+  try {
+    validateWorkflow(workflow);
+    validateMeta(meta, workflow);
+  } catch (caught) {
+    error = caught.message;
+  }
+  return {
+    name,
+    source,
+    valid: error === null,
+    error,
+    bytes: info.size,
+    updatedAt: info.mtime.toISOString(),
+    nodes: Object.keys(workflow).length,
+    bindings: summarizeMeta(meta ?? {}),
+  };
+}
+
+function workflowFiles() {
   const items = new Map();
   for (const [directory, source] of [[WORKFLOW_DIR, "builtin"], [USER_WORKFLOW_DIR, "user"]]) {
     let names;
@@ -36,15 +89,30 @@ export function listWorkflows() {
     }
     for (const name of names) {
       if (!items.has(name)) {
-        items.set(name, { name, source });
+        items.set(name, { name, source, file: path.join(directory, name) });
       }
     }
   }
   return [...items.values()];
 }
 
+export function listWorkflows() {
+  return workflowFiles().map((item) => inspectFile(item.name, item.source, item.file));
+}
+
 export function listWorkflowNames() {
-  return listWorkflows().map((item) => item.name);
+  return workflowFiles().map((item) => item.name);
+}
+
+export function workflowDetail(name) {
+  const file = workflowName(name);
+  const entry = workflowFiles().find((item) => item.name === file);
+  if (entry === undefined) {
+    throw new Error(`工作流不存在：${file}`);
+  }
+  const item = inspectFile(entry.name, entry.source, entry.file);
+  const raw = readJson(entry.file);
+  return { ...item, meta: raw?.meta ?? {}, workflow: raw?.workflow ?? {} };
 }
 
 export function loadWorkflow(name) {
@@ -164,33 +232,57 @@ function validateWorkflow(workflow) {
   }
 }
 
-function validateMeta(meta) {
+function validateMeta(meta, workflow = null) {
   if (meta === null || typeof meta !== "object" || Array.isArray(meta)) {
     throw new Error("工作流 meta 格式不正确");
   }
   if (typeof meta.positive !== "string" || meta.positive === "") {
     throw new Error("工作流缺少正向提示词绑定");
   }
-  const targets = [];
+  const nodeExists = (id) => workflow === null || workflow[id] !== undefined;
+  const singleBindings = ["positive", "negative", "prefix", "image", "mask"];
+  for (const key of singleBindings) {
+    if (typeof meta[key] === "string" && !nodeExists(meta[key])) {
+      throw new Error(`${key} 绑定到不存在的节点 ${meta[key]}`);
+    }
+  }
+  const targetBindings = ["checkpoint", "unet", "clip", "vae"];
+  for (const key of targetBindings) {
+    const target = meta[key];
+    if (target !== undefined && (!Array.isArray(target) || target.length !== 2 || !nodeExists(target[0]))) {
+      throw new Error(`${key} 绑定格式不正确`);
+    }
+  }
   for (const [name, target] of Object.entries(meta.inputs ?? {})) {
     if (!Array.isArray(target)) {
       throw new Error(`变量 ${name} 的绑定格式不正确`);
     }
-    targets.push(target);
-  }
-  for (const target of targets) {
     const list = Array.isArray(target[0]) ? target : [target];
     for (const item of list) {
       if (!Array.isArray(item) || item.length !== 2 || typeof item[0] !== "string" || typeof item[1] !== "string") {
         throw new Error("工作流变量绑定格式不正确");
       }
+      if (!nodeExists(item[0])) {
+        throw new Error(`变量 ${name} 绑定到不存在的节点 ${item[0]}`);
+      }
     }
   }
 }
 
-export async function importWorkflow({ name, workflow, meta = null }) {
+async function writeUserWorkflow(file, bindings, workflow) {
+  await mkdir(USER_WORKFLOW_DIR, { recursive: true });
+  const target = path.join(USER_WORKFLOW_DIR, file);
+  const temporary = `${target}.tmp`;
+  await writeFile(temporary, `${JSON.stringify({ meta: bindings, workflow }, null, 2)}\n`, "utf8");
+  await rename(temporary, target);
+}
+
+export async function importWorkflow({ name, workflow, meta = null, replace = false }) {
   const file = workflowName(name);
-  if (existsSync(path.join(WORKFLOW_DIR, file)) || existsSync(path.join(USER_WORKFLOW_DIR, file))) {
+  if (existsSync(path.join(WORKFLOW_DIR, file))) {
+    throw new Error(`内置工作流不能覆盖：${file}`);
+  }
+  if (existsSync(path.join(USER_WORKFLOW_DIR, file)) && replace !== true) {
     throw new Error(`工作流已存在：${file}`);
   }
   if (workflow === null || typeof workflow !== "object" || Array.isArray(workflow)) {
@@ -201,13 +293,23 @@ export async function importWorkflow({ name, workflow, meta = null }) {
   }
   validateWorkflow(workflow);
   const bindings = meta !== null && typeof meta === "object" ? meta : derivedMeta(workflow);
-  validateMeta(bindings);
-  await mkdir(USER_WORKFLOW_DIR, { recursive: true });
-  const target = path.join(USER_WORKFLOW_DIR, file);
-  const temporary = `${target}.tmp`;
-  await writeFile(temporary, `${JSON.stringify({ meta: bindings, workflow }, null, 2)}\n`, "utf8");
-  await rename(temporary, target);
-  return { name: file, source: "user" };
+  validateMeta(bindings, workflow);
+  await writeUserWorkflow(file, bindings, workflow);
+  return inspectFile(file, "user", path.join(USER_WORKFLOW_DIR, file));
+}
+
+export async function copyWorkflow(name) {
+  const source = workflowName(name);
+  const body = loadWorkflow(source);
+  const stem = source.slice(0, -".json".length);
+  let candidate = `${stem}-copy.json`;
+  let index = 2;
+  while (workflowExists(candidate)) {
+    candidate = `${stem}-copy-${index}.json`;
+    index += 1;
+  }
+  await writeUserWorkflow(candidate, body.meta, body.workflow);
+  return inspectFile(candidate, "user", path.join(USER_WORKFLOW_DIR, candidate));
 }
 
 export async function deleteUserWorkflow(name) {
