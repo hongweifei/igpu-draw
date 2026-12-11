@@ -85,6 +85,13 @@ function buildCustomForm() {
     modelFileOptions("comfyui", "checkpoints", true),
     "checkpoints 下的加载器名称，例如 ponyDiffusionV6XL.safetensors",
   );
+  const inpaint = fileField(
+    "局部重绘工作流",
+    "inpaint",
+    config.inpaint ?? (config.checkpoint !== undefined ? "checkpoint-inpaint.json" : ""),
+    modelState.customView?.workflows?.map((name) => ({ value: name, label: name })) ?? [],
+    "可选；检查点默认使用通用蒙版工作流",
+  );
   const components = create("div", "custom-channel-grid");
   components.append(
     fileField("UNet", "comfyUnet", config.unet ?? "", modelFileOptions("comfyui", "diffusion_models", true), "diffusion_models 下的加载器名称"),
@@ -93,10 +100,11 @@ function buildCustomForm() {
     fileField("文生图工作流", "textToImage", config.textToImage ?? "", modelState.customView?.workflows?.map((name) => ({ value: name, label: name })) ?? [], "workflows 目录中的 JSON"),
     fileField("参考图工作流", "referenceEdit", config.referenceEdit ?? "", modelState.customView?.workflows?.map((name) => ({ value: name, label: name })) ?? [], "可选"),
   );
-  comfy.append(checkpoints, components);
+  comfy.append(checkpoints, inpaint, components);
   const syncMode = () => {
     const checkpoint = mode.querySelector("select").value === "checkpoint";
     checkpoints.hidden = !checkpoint;
+    inpaint.hidden = false;
     components.hidden = checkpoint;
   };
   mode.querySelector("select").addEventListener("change", syncMode);
@@ -177,12 +185,14 @@ function buildCustomForm() {
     if (channel === "comfyui") {
       if (form.elements.comfyMode.value === "checkpoint") {
         body.checkpoint = form.elements.checkpoint.value;
+        body.inpaint = form.elements.inpaint.value;
       } else {
         body.unet = form.elements.comfyUnet.value;
         body.clip = form.elements.comfyClip.value;
         body.vae = form.elements.comfyVae.value;
         body.textToImage = form.elements.textToImage.value;
         body.referenceEdit = form.elements.referenceEdit.value;
+        body.inpaint = form.elements.inpaint.value;
       }
     } else if (channel === "sd-cpp") {
       body.recipe = form.elements.recipe.value;

@@ -337,7 +337,10 @@ export function findPreset(id) {
 }
 
 function presetSupportsMask(preset) {
-  return findChannel(preset.channel).mask;
+  if (preset.channel === "comfyui") {
+    return preset.config.inpaint !== undefined;
+  }
+  return findChannel(preset.channel)?.mask === true;
 }
 
 export function presetLoraLimit(preset) {
@@ -355,7 +358,7 @@ function presetReferenceLimit(preset) {
     return config.referenceLimit ?? channel.references;
   }
   if (preset.channel === "comfyui") {
-    return config.referenceEdit === undefined ? 0 : channel.references;
+    return config.referenceEdit === undefined && config.inpaint === undefined ? 0 : channel.references;
   }
   if (preset.channel === "thenoise") {
     return config.edit === true ? channel.references : 0;
@@ -372,6 +375,9 @@ export function requestRejection(preset, options) {
   const mask = typeof options.mask === "string" && options.mask !== "";
   if (mask && !presetSupportsMask(preset)) {
     return "不支持蒙版";
+  }
+  if (mask && references === 0) {
+    return "局部重绘需要一张参考图";
   }
   if (references === 0) {
     return "";

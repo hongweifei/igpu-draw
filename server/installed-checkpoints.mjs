@@ -127,6 +127,7 @@ export function installedCheckpointPresets() {
         checkpoint: loader,
         textToImage: "checkpoint-text-to-image.json",
         referenceEdit: "checkpoint-image-to-image.json",
+        inpaint: "checkpoint-inpaint.json",
       },
     });
   }

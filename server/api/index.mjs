@@ -12,6 +12,7 @@ import { routes as jobRoutes } from "./jobs.mjs";
 import { routes as loraRoutes } from "./loras.mjs";
 import { routes as modelRoutes } from "./models.mjs";
 import { routes as resultRoutes } from "./results.mjs";
+import { routes as workflowRoutes } from "./workflows.mjs";
 
 const routes = [
   ...downloadRoutes,
@@ -22,6 +23,7 @@ const routes = [
   ...generationRoutes,
   ...assistantRoutes,
   ...resultRoutes,
+  ...workflowRoutes,
   ...jobRoutes,
 ];
 

@@ -9,6 +9,7 @@ export const modelState = {
   customEditing: null,
   customDraft: null,
   customFieldSeq: 0,
+  workflows: [],
   loraView: null,
   loraFilter: "",
   baseRequest: 0,

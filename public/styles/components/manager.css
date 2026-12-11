@@ -832,3 +832,20 @@
   font-size: var(--text-xs);
   text-align: center;
 }
+
+.workflow-library {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.workflow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.workflow-item {
+  align-items: center;
+}

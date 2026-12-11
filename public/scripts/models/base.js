@@ -290,6 +290,84 @@ function buildRootSection(root) {
   return section;
 }
 
+function buildWorkflowSection() {
+  const details = create("details", "resource-install");
+  details.dataset.install = "workflows";
+  details.append(create("summary", "", "ComfyUI 工作流"));
+  const body = create("div", "workflow-library");
+  const note = create(
+    "p",
+    "hint resource-form-note",
+    "支持 ComfyUI 的 API 格式工作流；常见 KSampler、提示词、尺寸与模型加载节点会自动绑定。",
+  );
+  const actions = create("div", "resource-form-actions");
+  const fileInput = create("input");
+  fileInput.type = "file";
+  fileInput.accept = ".json,application/json";
+  fileInput.hidden = true;
+  const importButton = makeButton("导入工作流", "primary small", () => fileInput.click());
+  actions.append(importButton);
+  body.append(note, actions, fileInput);
+
+  const list = create("div", "workflow-list");
+  const workflows = modelState.workflows ?? [];
+  if (workflows.length === 0) {
+    list.append(create("p", "resource-empty", "还没有可用工作流。"));
+  }
+  for (const workflow of workflows) {
+    const row = create("div", "resource-file workflow-item");
+    const copy = create("div", "resource-file-copy");
+    copy.append(create("strong", "", workflow.name));
+    copy.append(badge(workflow.source === "builtin" ? "内置" : "导入", workflow.source === "builtin" ? "channel" : "custom"));
+    row.append(copy);
+    if (workflow.source === "user") {
+      const remove = makeButton("删除", "ghost tiny danger-text", () => {
+        if (!window.confirm(`删除工作流？\n\n${workflow.name}\n\n使用它的自定义模型将无法生成，直到重新绑定工作流。`)) {
+          return;
+        }
+        remove.disabled = true;
+        postJson("/api/workflows/delete", { name: workflow.name })
+          .then(async () => {
+            showToast("工作流已删除", { detail: workflow.name, kind: "info" });
+            await loadBase();
+          })
+          .catch((error) => {
+            remove.disabled = false;
+            statusText(`删除工作流失败：${error.message}`);
+          });
+      });
+      row.append(remove);
+    }
+    list.append(row);
+  }
+  body.append(list);
+
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files?.[0];
+    if (file === undefined) {
+      return;
+    }
+    importButton.disabled = true;
+    statusText(`正在导入工作流：${file.name}`);
+    try {
+      const parsed = JSON.parse(await file.text());
+      await postJson("/api/workflows/import", { name: file.name, workflow: parsed });
+      fileInput.value = "";
+      showToast("工作流已导入", { detail: file.name, kind: "success" });
+      statusText(`工作流已导入：${file.name}`);
+      await loadBase();
+    } catch (error) {
+      statusText(`导入工作流失败：${error.message}`);
+      showToast("工作流导入失败", { detail: error.message, kind: "error" });
+    } finally {
+      importButton.disabled = false;
+    }
+  });
+
+  details.append(body);
+  return details;
+}
+
 function sourceMap() {
   return new Map((modelState.baseView?.sources ?? []).map((source) => [source.id, source]));
 }
@@ -335,6 +413,7 @@ export function renderBase() {
   el.modelBody.append(buildImportInstall(allRoots));
   el.modelBody.append(buildRepositoryInstall(allRoots));
   el.modelBody.append(buildCustomInstall(allRoots));
+  el.modelBody.append(buildWorkflowSection());
 
   el.modelBody.append(sectionTitle("模型", "每个模型可以挂多种运行方式；权重缺失时不能装载"));
   const modelList = create("div", "resource-models");
@@ -365,11 +444,15 @@ export async function loadBase() {
   const ticket = ++modelState.baseRequest;
   statusText("正在读取模型清单…");
   try {
-    const payload = await getJson("/api/models");
+    const [payload, workflowPayload] = await Promise.all([
+      getJson("/api/models"),
+      getJson("/api/workflows"),
+    ]);
     if (ticket !== modelState.baseRequest) {
       return;
     }
     modelState.baseView = payload;
+    modelState.workflows = Array.isArray(workflowPayload.items) ? workflowPayload.items : [];
     if (modelState.activeTab === "base") {
       renderBase();
       statusText("模型清单已更新");

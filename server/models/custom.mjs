@@ -3,11 +3,12 @@
 // 配置保存在 config/models.json。每个通道只接受该后端真正能消费的字段，
 // 文件路径必须位于对应模型根目录内；ComfyUI 工作流必须是 workflows 目录中的文件。
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { CUSTOM_MODELS_FILE, CONFIG_DIR, WORKFLOW_DIR } from "../paths.mjs";
+import { CUSTOM_MODELS_FILE, CONFIG_DIR } from "../paths.mjs";
+import { listWorkflowNames, workflowExists } from "../workflows.mjs";
 
 const CHANNELS = new Set(["comfyui", "thenoise", "sd-cpp", "npu"]);
 const CHAT_STYLES = new Set(["tags", "natural"]);
@@ -55,7 +56,7 @@ function workflowName(value, label) {
   if (text !== path.basename(text) || !text.endsWith(".json")) {
     throw new Error(`${label}必须是 workflows 目录里的 JSON 文件名`);
   }
-  if (!existsSync(path.join(WORKFLOW_DIR, text))) {
+  if (!workflowExists(text)) {
     throw new Error(`${label}不存在：${text}`);
   }
   return text;
@@ -70,6 +71,7 @@ function channelConfig(channel, raw) {
         textToImage: workflowName(raw.textToImage, "文生图工作流") || "checkpoint-text-to-image.json",
       };
       config.referenceEdit = workflowName(raw.referenceEdit, "参考图工作流") || "checkpoint-image-to-image.json";
+      config.inpaint = workflowName(raw.inpaint, "局部重绘工作流") || "checkpoint-inpaint.json";
       return config;
     }
     const unet = loaderName(raw.unet, "扩散模型", ["diffusion_models", "unet"]);
@@ -83,6 +85,10 @@ function channelConfig(channel, raw) {
     const reference = workflowName(raw.referenceEdit, "参考图工作流");
     if (reference !== "") {
       config.referenceEdit = reference;
+    }
+    const inpaint = workflowName(raw.inpaint, "局部重绘工作流");
+    if (inpaint !== "") {
+      config.inpaint = inpaint;
     }
     return config;
   }
@@ -259,11 +265,5 @@ export async function deleteCustomPreset(id) {
 }
 
 export function customModelWorkflows() {
-  try {
-    return readdirSync(WORKFLOW_DIR)
-      .filter((name) => name.endsWith(".json"))
-      .sort();
-  } catch {
-    return [];
-  }
+  return listWorkflowNames();
 }

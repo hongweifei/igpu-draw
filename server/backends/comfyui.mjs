@@ -14,7 +14,8 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { CONFIG_DIR, ROOT, WORKFLOW_DIR } from "../paths.mjs";
+import { CONFIG_DIR, ROOT } from "../paths.mjs";
+import { loadWorkflow } from "../workflows.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { sleep } from "../util.mjs";
 import { applyLoras, resolveLoraFiles } from "./comfyui-lora.mjs";
@@ -256,8 +257,7 @@ async function request(route, body, timeoutMs = 120000) {
 
 // 读取工作流模板。模板里的 meta 指明要替换的节点位置。
 function loadTemplate(name) {
-  const raw = JSON.parse(readFileSync(path.join(WORKFLOW_DIR, name), "utf8"));
-  return { meta: raw.meta, workflow: raw.workflow };
+  return loadWorkflow(name);
 }
 
 // 上传参考图，返回 ComfyUI 侧的图片名。
@@ -474,6 +474,9 @@ async function runWorkflow(template, values, context, clientId) {
   if (meta.image !== undefined) {
     setInput(meta.image, "image", values.referenceImage);
   }
+  if (meta.mask !== undefined) {
+    setInput(meta.mask, "image", values.maskImage);
+  }
   if (meta.checkpoint !== undefined) {
     setInput(meta.checkpoint[0], meta.checkpoint[1], values.checkpoint);
   }
@@ -525,6 +528,7 @@ async function runWorkflow(template, values, context, clientId) {
 export async function generate(preset, options, context) {
   const config = preset.config;
   const references = options.references ?? [];
+  const mask = typeof options.mask === "string" && options.mask !== "";
   context.progress({ stage: "loading", completed: 0, total: options.steps, detail: "启动 ComfyUI" });
   context.external("startup", () => stop());
   await ensure(context);
@@ -534,11 +538,13 @@ export async function generate(preset, options, context) {
   const loras = await resolveLoras(options.loras ?? []);
 
   const fallback = config.checkpoint === undefined ? null : "checkpoint-text-to-image.json";
-  const name = references.length > 0
-    ? config.referenceEdit ?? (config.checkpoint === undefined ? undefined : "checkpoint-image-to-image.json")
-    : config.textToImage ?? fallback;
+  const name = mask
+    ? config.inpaint
+    : references.length > 0
+      ? config.referenceEdit ?? (config.checkpoint === undefined ? undefined : "checkpoint-image-to-image.json")
+      : config.textToImage ?? fallback;
   if (name === undefined) {
-    throw new Error(`${preset.label} 没有可用的 ComfyUI 工作流`);
+    throw new Error(mask ? `${preset.label} 没有局部重绘工作流` : `${preset.label} 没有可用的 ComfyUI 工作流`);
   }
   const template = loadTemplate(name);
   const values = {
@@ -557,6 +563,7 @@ export async function generate(preset, options, context) {
     batchSize: options.batchSize ?? 1,
     filenamePrefix: "igpu-draw/comfy",
     referenceImage: null,
+    maskImage: null,
     loras,
   };
 
@@ -564,6 +571,10 @@ export async function generate(preset, options, context) {
     // 参考图要先传到 ComfyUI 的输入目录，工作流里的 LoadImage 才能取到。
     const uploaded = await uploadImage(references[0], "reference.png");
     values.referenceImage = uploaded.name;
+  }
+  if (mask) {
+    const uploaded = await uploadImage(options.mask, "mask.png");
+    values.maskImage = uploaded.name;
   }
 
   const clientId = randomUUID();
