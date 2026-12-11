@@ -1,0 +1,189 @@
+// 基础模型的存放位置：工作台模型目录与 ComfyUI 的模型搜索路径。
+//
+// TheNoise 与 stable-diffusion.cpp 直接读工作台模型目录；ComfyUI 使用自己的
+// models 目录，并可能通过 extra_model_paths.yaml 增加搜索路径。预设依赖按
+// 通道解析；ComfyUI 依赖会检查主目录与额外路径，安装则写入 ComfyUI 主目录。
+
+import { existsSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { MODEL_DIR } from "../paths.mjs";
+import { findEngine, locateEngine } from "../engines/registry.mjs";
+
+export const MODEL_EXTENSIONS = new Set([".safetensors", ".ckpt", ".pt", ".pth", ".gguf", ".bin"]);
+
+const CATEGORY_ALIASES = {
+  diffusion_models: ["diffusion_models", "unet"],
+  text_encoders: ["text_encoders", "clip"],
+  upscale_models: ["upscale_models", "upscalers"],
+};
+
+function unquote(value) {
+  const text = value.trim();
+  if ((text.startsWith("'") && text.endsWith("'")) || (text.startsWith('"') && text.endsWith('"'))) {
+    return text.slice(1, -1);
+  }
+  return text;
+}
+
+// 读取 extra_model_paths.yaml 的简单单行映射；当前 ComfyUI 配置使用这种格式。
+function extraPaths(home) {
+  const file = path.join(home, "extra_model_paths.yaml");
+  if (!existsSync(file)) {
+    return [];
+  }
+  let text;
+  try {
+    text = readFileSync(file, "utf8").replace(/^\uFEFF/, "");
+  } catch {
+    return [];
+  }
+  const sections = [];
+  let section = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/\s+#.*$/, "");
+    if (line.trim() === "" || line.trim().startsWith("#")) {
+      continue;
+    }
+    const top = /^([A-Za-z0-9_-]+)\s*:\s*$/.exec(line);
+    if (top !== null) {
+      section = { basePath: null, entries: [] };
+      sections.push(section);
+      continue;
+    }
+    if (section === null) {
+      continue;
+    }
+    const match = /^\s+([A-Za-z0-9_-]+)\s*:\s*(.+)$/.exec(line);
+    if (match === null) {
+      continue;
+    }
+    const key = match[1];
+    const value = unquote(match[2]);
+    if (key === "base_path") {
+      section.basePath = value;
+      continue;
+    }
+    if (key !== "is_default" && value !== "" && value !== "|" && value !== ">") {
+      section.entries.push({ category: key, value });
+    }
+  }
+
+  const paths = [];
+  for (const section of sections) {
+    const base = section.basePath === null
+      ? home
+      : path.isAbsolute(section.basePath)
+        ? section.basePath
+        : path.resolve(home, section.basePath);
+    for (const entry of section.entries) {
+      const directory = path.isAbsolute(entry.value) ? entry.value : path.resolve(base, entry.value);
+      paths.push({ category: entry.category, directory });
+    }
+  }
+  return paths;
+}
+
+export function modelRoots() {
+  const roots = [
+    {
+      id: "workbench",
+      label: "工作台模型",
+      directory: MODEL_DIR,
+      owner: "TheNoise / stable-diffusion.cpp",
+      available: existsSync(MODEL_DIR),
+      primaryExists: existsSync(MODEL_DIR),
+      extraPaths: [],
+    },
+  ];
+  const engine = findEngine("comfyui");
+  const location = engine === null ? null : locateEngine(engine);
+  if (location !== null) {
+    const directory = path.join(location.directory, "models");
+    roots.push({
+      id: "comfyui",
+      label: "ComfyUI 模型",
+      directory,
+      owner: "ComfyUI",
+      available: true,
+      primaryExists: existsSync(directory),
+      extraPaths: extraPaths(location.directory),
+    });
+  }
+  return roots;
+}
+
+export function rootById(id) {
+  const root = modelRoots().find((item) => item.id === id);
+  if (root === undefined) {
+    throw new Error(id === "comfyui" ? "没有找到 ComfyUI 模型目录，请先安装或配置 ComfyUI" : "未知的模型目录");
+  }
+  return root;
+}
+
+export function rootForPreset(preset) {
+  return preset.channel === "comfyui" ? "comfyui" : "workbench";
+}
+
+function categoriesFor(category) {
+  return CATEGORY_ALIASES[category] ?? [category];
+}
+
+// 在某个模型根目录里查找相对路径，ComfyUI 会同时检查主目录与额外路径。
+export function findModelInRoot(root, relative) {
+  if (root === null) {
+    return null;
+  }
+  const parts = relative.split("/");
+  const category = parts[0];
+  const tail = parts.slice(1).join("/");
+  const categories = categoriesFor(category);
+  const candidates = [];
+  for (const name of categories) {
+    candidates.push({
+      file: path.join(root.directory, name, tail),
+      directory: path.join(root.directory, name),
+      label: "主模型目录",
+    });
+  }
+  for (const extra of root.extraPaths ?? []) {
+    if (categories.includes(extra.category)) {
+      candidates.push({
+        file: path.join(extra.directory, tail),
+        directory: extra.directory,
+        label: "额外搜索路径",
+      });
+    }
+  }
+  for (const candidate of candidates) {
+    try {
+      if (statSync(candidate.file).isFile()) {
+        return candidate;
+      }
+    } catch {
+      // 继续搜索下一个候选路径。
+    }
+  }
+  return null;
+}
+
+export function safeModelPath(root, value) {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error("缺少模型路径");
+  }
+  const normalized = value.trim().replace(/\\/g, "/");
+  if (path.isAbsolute(normalized) || normalized.startsWith("../") || normalized.includes("/../")) {
+    throw new Error("模型路径必须位于模型目录内");
+  }
+  if (normalized.startsWith("loras/")) {
+    throw new Error("LoRA 文件请在 LoRA 管理中处理");
+  }
+  if (!MODEL_EXTENSIONS.has(path.extname(normalized).toLowerCase())) {
+    throw new Error("不支持的模型文件类型");
+  }
+  const target = path.resolve(root.directory, normalized);
+  const relative = path.relative(root.directory, target);
+  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
+    throw new Error("模型路径必须位于模型目录内");
+  }
+  return { relative: normalized, target };
+}

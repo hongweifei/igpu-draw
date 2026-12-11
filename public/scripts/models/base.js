@@ -1,0 +1,305 @@
+// 基础模型页签：预设依赖、已安装模型与装载状态。
+
+import { getJson } from "../api.js";
+import { el, setStatus } from "../dom.js";
+import { openEnginePanel } from "../engines.js";
+import { loadModelById } from "../generator.js";
+import { unloadAll as unloadModels } from "../status.js";
+import { state } from "../store.js";
+import { showToast } from "../toast.js";
+import { create, makeButton } from "../ui.js";
+import {
+  buildCustomInstall,
+  buildImportInstall,
+  buildRepositoryInstall,
+  buildRequirement,
+  focusInstall,
+  focusImportFor,
+  installSource,
+} from "./install.js";
+import { badge, formatBytes, roots, sectionTitle, statusText, summary } from "./shared.js";
+import { modelState } from "./state.js";
+
+document.addEventListener("model-base-stale", () => {
+  if (!el.modelOverlay.hidden && modelState.activeTab === "base") {
+    void loadBase();
+  }
+});
+
+function presetLoaded(preset) {
+  const entry = modelState.baseView?.loaded?.[preset.channel];
+  return entry !== undefined && entry.presetId === preset.id;
+}
+
+function loadPresetFromManager(preset) {
+  if (state.busy) {
+    statusText("当前有作业正在运行，结束或停止后再装载模型");
+    return;
+  }
+  closeModelManager();
+  setStatus("正在装载模型", preset.label);
+  loadModelById(preset.id, preset.channel).catch((error) => {
+    setStatus("装载失败", error.message);
+    showToast("装载失败", { detail: error.message, kind: "error" });
+  });
+}
+
+function unloadPresetFromManager(preset, button) {
+  if (state.busy) {
+    statusText("当前有作业正在运行，结束或停止后再卸载模型");
+    return;
+  }
+  button.disabled = true;
+  setStatus("正在卸载模型", preset.label);
+  unloadModels(preset.channel)
+    .then(() => {
+      setStatus("模型已卸载", preset.label);
+      return loadBase();
+    })
+    .catch((error) => {
+      button.disabled = false;
+      setStatus("卸载失败", error.message);
+      showToast("卸载失败", { detail: error.message, kind: "error" });
+    });
+}
+
+function buildPresetActions(preset) {
+  const row = create("div", "resource-preset-actions");
+  if (presetLoaded(preset)) {
+    row.append(badge("已装载", "ready"));
+    row.append(
+      makeButton("卸载", "ghost tiny", (event) => {
+        unloadPresetFromManager(preset, event.currentTarget);
+      }),
+    );
+  } else {
+    const missing = preset.requirements.filter((item) => !item.present).length;
+    const unavailable = preset.npu !== true && preset.rootAvailable !== true;
+    const ready = preset.npu === true || (!unavailable && missing === 0);
+    const load = makeButton("装载", "ghost tiny", () => {
+      loadPresetFromManager(preset);
+    });
+    if (!ready) {
+      load.disabled = true;
+      load.title = unavailable ? "模型目录不可用" : `缺少 ${missing} 个权重文件`;
+    }
+    row.append(load);
+  }
+  return row;
+}
+
+function buildPreset(preset, sources) {
+  const card = create("article", "resource-preset");
+  const head = create("div", "resource-preset-head");
+  head.append(create("strong", "", preset.label));
+  head.append(badge(preset.channelLabel, "channel"));
+  if (!preset.npu) {
+    head.append(badge(preset.rootLabel, "used"));
+  }
+  const missing = preset.requirements.filter((item) => !item.present).length;
+  const unavailable = preset.npu !== true && preset.rootAvailable !== true;
+  head.append(
+    badge(
+      preset.npu ? "引擎管理" : unavailable ? "模型目录缺失" : missing === 0 ? "就绪" : `缺少 ${missing} 个`,
+      preset.npu ? "channel" : unavailable ? "missing" : missing === 0 ? "ready" : "missing",
+    ),
+  );
+  card.append(head);
+  if (preset.note !== "") {
+    card.append(create("p", "hint", preset.note));
+  }
+
+  if (preset.npu) {
+    const row = create("div", "resource-requirement");
+    const copy = create("div", "resource-requirement-copy");
+    copy.append(create("span", "resource-role", "VigenFlow 权重"));
+    copy.append(create("span", "resource-path", "由 prepare_base 工具准备"));
+    row.append(copy, badge("引擎管理", "channel"));
+    const open = makeButton("引擎面板", "ghost tiny", () => {
+      closeModelManager();
+      void openEnginePanel();
+    });
+    row.append(open, buildPresetActions(preset));
+    card.append(row);
+    return card;
+  }
+
+  for (const requirement of preset.requirements) {
+    card.append(buildRequirement(requirement, sources));
+  }
+  card.append(buildPresetActions(preset));
+  return card;
+}
+
+function buildModelRow(item, root) {
+  const row = create("div", "resource-file");
+  const copy = create("div", "resource-file-copy");
+  const title = create("strong", "", item.label);
+  copy.append(title);
+  copy.append(create("code", "resource-path", item.path));
+  const meta = [formatBytes(item.bytes), item.format.toUpperCase(), item.architecture, item.title]
+    .filter((value) => typeof value === "string" && value !== "")
+    .join(" · ");
+  if (meta !== "") {
+    copy.append(create("span", "resource-meta", meta));
+  }
+  if (item.usedBy.length > 0) {
+    const used = create("span", "resource-tags");
+    for (const label of item.usedBy) {
+      used.append(badge(label, "used"));
+    }
+    copy.append(used);
+  }
+  row.append(copy);
+
+  const remove = makeButton("删除", "ghost tiny danger-text", () => {
+    const confirmed = window.confirm(
+      `删除模型文件？\n\n${root.label}：${item.path}\n\n只删除该模型目录中的文件，下载缓存不会删除。此操作无法撤销。`,
+    );
+    if (!confirmed) {
+      return;
+    }
+    remove.disabled = true;
+    postJson("/api/models/delete", { root: root.id, path: item.path })
+      .then(() => {
+        statusText(`已删除：${item.path}`);
+        setStatus("模型已删除", item.path);
+        return loadBase();
+      })
+      .catch((error) => {
+        remove.disabled = false;
+        statusText(`删除失败：${error.message}`);
+        setStatus("模型删除失败", error.message);
+      });
+  });
+  row.append(remove);
+  return row;
+}
+
+function buildRootSection(root) {
+  const section = create("section", "resource-root");
+  const head = create("div", "resource-root-head");
+  head.append(create("strong", "", root.label));
+  head.append(
+    badge(
+      root.available ? (root.primaryExists ? "可用" : "额外路径可用") : "未找到",
+      root.available ? "ready" : "missing",
+    ),
+  );
+  head.append(
+    create(
+      "span",
+      "resource-meta",
+      `${root.count} 个 · ${formatBytes(root.totalBytes)} · ${root.directory}`,
+    ),
+  );
+  section.append(head);
+  if (!root.available) {
+    section.append(create("p", "hint", "该推理引擎没有暴露模型目录。"));
+    return section;
+  }
+  if (root.extraPaths.length > 0) {
+    const extras = create("div", "resource-extra-paths");
+    extras.append(create("span", "resource-meta", "额外搜索路径"));
+    for (const extra of root.extraPaths) {
+      extras.append(create("code", "resource-path", `${extra.category} → ${extra.directory}`));
+    }
+    section.append(extras);
+  }
+  if (!root.primaryExists) {
+    section.append(create("p", "hint", "主模型目录不存在；额外搜索路径仍可提供模型，安装会创建主目录。"));
+  }
+  if (root.categories.length === 0) {
+    section.append(create("p", "resource-empty", "这个模型目录为空。"));
+    return section;
+  }
+  for (const category of root.categories) {
+    const block = create("div", "resource-category");
+    const categoryHead = create("div", "resource-category-head");
+    categoryHead.append(create("strong", "", category.label));
+    categoryHead.append(create("span", "counter", String(category.items.length)));
+    block.append(categoryHead);
+    for (const item of category.items) {
+      block.append(buildModelRow(item, root));
+    }
+    section.append(block);
+  }
+  return section;
+}
+
+function sourceMap() {
+  return new Map((modelState.baseView?.sources ?? []).map((source) => [source.id, source]));
+}
+
+export function renderBase() {
+  el.modelBody.innerHTML = "";
+  if (modelState.baseView === null) {
+    el.modelBody.append(create("p", "resource-empty", "尚未读取模型清单。"));
+    return;
+  }
+  const sources = sourceMap();
+  const allRoots = roots();
+  const count = allRoots.reduce((sum, root) => sum + root.count, 0);
+  const totalBytes = allRoots.reduce((sum, root) => sum + root.totalBytes, 0);
+  const loadedCount = Object.values(modelState.baseView.loaded ?? {}).filter((entry) => entry.presetId !== null).length;
+  const rootLabels = allRoots.map((root) => root.label).join(" · ");
+  el.modelBody.append(
+    summary(
+      `${count} 个模型 · ${formatBytes(totalBytes)}`,
+      [rootLabels, loadedCount > 0 ? `已装载 ${loadedCount} 个` : "未装载模型"].join(" · "),
+    ),
+  );
+
+  const toolbar = create("div", "resource-toolbar");
+  toolbar.append(
+    makeButton("模型站点", "ghost small", () => {
+      document.dispatchEvent(new CustomEvent("open-model-site"));
+    }),
+  );
+  toolbar.append(makeButton("导入本地模型", "ghost small", () => focusInstall("import")));
+  toolbar.append(makeButton("下载模型", "ghost small", () => focusInstall("download")));
+  toolbar.append(makeButton("直链下载", "ghost small", () => focusInstall("url")));
+  el.modelBody.append(toolbar);
+
+  el.modelBody.append(buildImportInstall(allRoots));
+  el.modelBody.append(buildRepositoryInstall(allRoots));
+  el.modelBody.append(buildCustomInstall(allRoots));
+
+  el.modelBody.append(sectionTitle("预设依赖", "依赖按通道落到各自的模型目录，可直接装载与卸载"));
+  const presets = create("div", "resource-presets");
+  for (const preset of modelState.baseView.presets) {
+    presets.append(buildPreset(preset, sources));
+  }
+  el.modelBody.append(presets);
+
+  el.modelBody.append(sectionTitle("已安装模型", "工作台与 ComfyUI 分别管理"));
+  for (const root of allRoots) {
+    el.modelBody.append(buildRootSection(root));
+  }
+
+}
+
+
+export async function loadBase() {
+  const ticket = ++modelState.baseRequest;
+  statusText("正在读取模型清单…");
+  try {
+    const payload = await getJson("/api/models");
+    if (ticket !== modelState.baseRequest) {
+      return;
+    }
+    modelState.baseView = payload;
+    if (modelState.activeTab === "base") {
+      renderBase();
+      statusText("模型清单已更新");
+      if (modelState.pendingFocus !== null) {
+        const focus = modelState.pendingFocus;
+        modelState.pendingFocus = null;
+        focusInstall(focus);
+      }
+    }
+  } catch (error) {
+    statusText(`模型清单读取失败：${error.message}`);
+    setStatus("模型清单读取失败", error.message);
+  }
+}

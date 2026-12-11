@@ -1,0 +1,17 @@
+// 模型管理器共享的可变状态。
+//
+// 各页签只读取自己需要的数据，刷新序号用于丢弃过期请求。
+
+export const modelState = {
+  activeTab: "base",
+  baseView: null,
+  customView: null,
+  customEditing: null,
+  customRequest: 0,
+  customFieldSeq: 0,
+  loraView: null,
+  loraFilter: "",
+  baseRequest: 0,
+  loraRequest: 0,
+  pendingFocus: null,
+};

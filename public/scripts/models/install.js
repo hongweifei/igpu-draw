@@ -1,0 +1,585 @@
+// 基础模型安装：本地导入、直链下载、仓库安装与表单。
+
+import { postJson } from "../api.js";
+import { el, setStatus } from "../dom.js";
+import { showToast } from "../toast.js";
+import { create, makeButton } from "../ui.js";
+import {
+  badge,
+  fileNameFromAddress,
+  formatBytes,
+  inferRepositoryRelative,
+  pathFromAddress,
+  roots,
+  statusText,
+} from "./shared.js";
+
+const MODEL_CATEGORIES = [
+  ["diffusion_models", "扩散模型"],
+  ["text_encoders", "文本编码器"],
+  ["vae", "VAE"],
+  ["checkpoints", "检查点"],
+  ["upscale_models", "放大模型"],
+  ["controlnet", "控制模型"],
+];
+const MODEL_FILE_PATTERN = /\.(safetensors|ckpt|pt|pth|gguf|bin)$/i;
+
+export function focusInstall(kind) {
+  const target = el.modelBody.querySelector(`[data-install="${kind}"]`);
+  if (target === null) {
+    return;
+  }
+  target.open = true;
+  target.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+export function focusImportFor(rootId, relative) {
+  focusInstall("import");
+  const form = el.modelBody.querySelector('details[data-install="import"] form');
+  if (form === null) {
+    return;
+  }
+  const root = form.querySelector('[name="root"]');
+  const category = form.querySelector('[name="category"]');
+  const target = form.querySelector('[name="path"]');
+  const [prefix] = relative.split("/");
+  if ([...category.options].some((option) => option.value === prefix)) {
+    category.value = prefix;
+  }
+  root.value = rootId;
+  target.value = relative;
+  target.dispatchEvent(new Event("input", { bubbles: true }));
+  target.focus();
+  statusText(`导入到 ${relative}；选择文件或填写本机路径`);
+}
+
+function scheduleBaseReload() {
+  setTimeout(() => {
+    document.dispatchEvent(new CustomEvent("model-base-stale"));
+  }, 1500);
+}
+
+function installKnown(sourceId, label, button, root) {
+  button.disabled = true;
+  statusText(`正在加入安装任务：${label}`);
+  postJson("/api/models/install", { id: sourceId, root })
+    .then((task) => {
+      statusText(`${label} 已加入下载管理器 · ${task.phase}`);
+      setStatus("模型安装已加入下载管理器", label);
+      scheduleBaseReload();
+    })
+    .catch((error) => {
+      button.disabled = false;
+      statusText(`安装失败：${error.message}`);
+      setStatus("模型安装失败", error.message);
+    });
+}
+
+function installCustom(form, submit) {
+  const root = form.querySelector("[name=root]").value;
+  const pathInput = form.querySelector("[name=path]");
+  const urlInput = form.querySelector("[name=url]");
+  const shaInput = form.querySelector("[name=sha256]");
+  const bytesInput = form.querySelector("[name=bytes]");
+  const target = pathInput.value.trim();
+  const url = urlInput.value.trim();
+  if (target === "" || url === "") {
+    statusText("请填写目标路径与下载地址");
+    return;
+  }
+  submit.disabled = true;
+  statusText("正在加入安装任务…");
+  postJson("/api/models/install", {
+    root,
+    path: target,
+    url,
+    sha256: shaInput.value.trim(),
+    bytes: bytesInput.value.trim(),
+  })
+    .then(() => {
+      statusText("自定义模型已加入下载管理器");
+      setStatus("模型安装已加入下载管理器", target);
+      form.reset();
+      scheduleBaseReload();
+    })
+    .catch((error) => {
+      statusText(`安装失败：${error.message}`);
+      setStatus("模型安装失败", error.message);
+    })
+    .finally(() => {
+      submit.disabled = false;
+    });
+}
+
+function installRepository(form, submit) {
+  const root = form.querySelector("[name=root]").value;
+  const provider = form.querySelector("[name=provider]").value;
+  const repo = form.querySelector("[name=repo]").value.trim();
+  const revision = form.querySelector("[name=revision]").value.trim();
+  const repoFile = form.querySelector("[name=repoFile]").value.trim();
+  const target = form.querySelector("[name=path]").value.trim();
+  if (repo === "" || repoFile === "" || target === "") {
+    statusText("请填写仓库、仓库文件路径与目标路径");
+    return;
+  }
+  submit.disabled = true;
+  statusText("正在加入仓库安装任务…");
+  postJson("/api/models/install", { root, provider, repo, revision, repoFile, path: target })
+    .then(() => {
+      statusText("仓库模型已加入下载管理器");
+      setStatus("仓库模型安装已加入下载管理器", repo);
+      form.reset();
+      scheduleBaseReload();
+    })
+    .catch((error) => {
+      statusText(`安装失败：${error.message}`);
+      setStatus("模型安装失败", error.message);
+    })
+    .finally(() => {
+      submit.disabled = false;
+    });
+}
+
+function rootField(roots, label = "目标模型目录") {
+  const field = create("label", "field");
+  field.append(create("span", "field-label", label));
+  const select = create("select");
+  select.name = "root";
+  for (const root of roots) {
+    const option = create("option", "", `${root.label}${root.available ? "" : " · 未找到"}`);
+    option.value = root.id;
+    option.disabled = !root.available;
+    select.append(option);
+  }
+  field.append(select);
+  return field;
+}
+
+export function installSource(source, requirement) {
+  const otherRoot = roots().find(
+    (root) => root.id !== requirement.root && source.installedByRoot?.[root.id] === true,
+  );
+  if (otherRoot !== undefined) {
+    return `从${otherRoot.label}安装`;
+  }
+  return source.cacheAvailable ? "从缓存安装" : "下载安装";
+}
+
+export function buildRequirement(requirement, sources) {
+  const row = create("div", "resource-requirement");
+  const copy = create("div", "resource-requirement-copy");
+  copy.append(create("span", "resource-role", `${requirement.role} · ${requirement.rootLabel}`));
+  copy.append(create("code", "resource-path", requirement.path));
+  const location =
+    requirement.present && requirement.foundLabel !== ""
+      ? `${requirement.foundLabel}：${requirement.foundDirectory}`
+      : requirement.rootDirectory;
+  if (location !== "") {
+    copy.append(create("span", "resource-meta", location));
+  }
+  row.append(copy);
+
+  row.append(
+    requirement.present
+      ? badge(`已安装 · ${formatBytes(requirement.bytes)}`, "ready")
+      : badge("缺失", "missing"),
+  );
+
+  if (!requirement.present) {
+    if (!requirement.rootAvailable) {
+      row.append(create("span", "hint", "模型目录未找到"));
+      return row;
+    }
+    const source = requirement.sourceId === null ? null : sources.get(requirement.sourceId);
+    if (source === undefined || source === null) {
+      row.append(create("span", "hint", "没有可自动安装的来源"));
+    } else {
+      const install = makeButton(
+        installSource(source, requirement),
+        "ghost tiny",
+        () => installKnown(source.id, source.label, install, requirement.root),
+      );
+      install.title = source.url;
+      row.append(install);
+    }
+    if (requirement.rootAvailable) {
+      row.append(
+        makeButton("导入本地文件", "ghost tiny", () => {
+          focusImportFor(requirement.root, requirement.path);
+        }),
+      );
+    }
+  }
+  return row;
+}
+
+export function uploadModelFile({ root, relative, file, onProgress }) {
+  const xhr = new XMLHttpRequest();
+  const query = new URLSearchParams({ root, path: relative });
+  xhr.open("POST", `/api/models/import-upload?${query.toString()}`);
+  xhr.setRequestHeader("Content-Type", "application/octet-stream");
+  xhr.upload.addEventListener("progress", (event) => {
+    if (event.lengthComputable && event.total > 0) {
+      onProgress(Math.min(100, (event.loaded / event.total) * 100));
+    }
+  });
+  const promise = new Promise((resolve, reject) => {
+    xhr.addEventListener("load", () => {
+      let payload = {};
+      try {
+        payload = JSON.parse(xhr.responseText);
+      } catch {
+        payload = {};
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(payload);
+        return;
+      }
+      reject(new Error(payload.error ?? `导入失败（${xhr.status}）`));
+    });
+    xhr.addEventListener("error", () => reject(new Error("上传连接中断")));
+    xhr.addEventListener("abort", () => {
+      const error = new Error("上传已取消");
+      error.name = "AbortError";
+      reject(error);
+    });
+  });
+  xhr.send(file);
+  return { promise, abort: () => xhr.abort() };
+}
+
+export function buildImportInstall(roots) {
+  const details = create("details", "resource-install");
+  details.dataset.install = "import";
+  details.append(create("summary", "", "导入本地模型"));
+  const form = create("form", "resource-install-form");
+  form.noValidate = true;
+  form.append(rootField(roots));
+
+  const categoryField = create("label", "field");
+  categoryField.append(create("span", "field-label", "模型类别"));
+  const category = create("select");
+  category.name = "category";
+  for (const [value, label] of MODEL_CATEGORIES) {
+    const option = create("option", "", label);
+    option.value = value;
+    category.append(option);
+  }
+  categoryField.append(category);
+  form.append(categoryField);
+
+  const targetField = create("label", "field wide");
+  targetField.append(create("span", "field-label", "目标路径"));
+  const target = create("input");
+  target.type = "text";
+  target.name = "path";
+  target.placeholder = "diffusion_models/model.safetensors";
+  target.required = true;
+  targetField.append(target);
+  form.append(targetField);
+
+  const fileField = create("label", "field wide");
+  fileField.append(create("span", "field-label", "选择文件"));
+  const fileInput = create("input");
+  fileInput.type = "file";
+  fileInput.name = "file";
+  fileInput.accept = ".safetensors,.ckpt,.pt,.pth,.gguf,.bin";
+  fileField.append(fileInput);
+  form.append(fileField);
+
+  const sourceField = create("label", "field wide");
+  sourceField.append(create("span", "field-label", "或填写本机绝对路径"));
+  const source = create("input");
+  source.type = "text";
+  source.name = "source";
+  source.placeholder = "D:\\models\\model.safetensors";
+  sourceField.append(source);
+  form.append(sourceField);
+
+  form.append(
+    create(
+      "p",
+      "hint resource-form-note",
+      "浏览器上传会把文件流式写入模型目录；本机路径在同一磁盘优先建立硬链接，速度更快。支持 safetensors、ckpt、gguf 等格式，safetensors 会校验文件头。",
+    ),
+  );
+
+  const progress = create("div", "resource-import-progress");
+  progress.hidden = true;
+  const progressLabel = create("span", "resource-import-label", "");
+  const track = create("div", "resource-progress-track");
+  const fill = create("span", "resource-progress-fill");
+  track.append(fill);
+  progress.append(progressLabel, track);
+  form.append(progress);
+
+  const actions = create("div", "resource-form-actions");
+  const cancel = makeButton("取消上传", "ghost small", () => {});
+  cancel.type = "button";
+  cancel.hidden = true;
+  const submit = create("button", "primary small", "开始导入");
+  submit.type = "submit";
+  actions.append(cancel, submit);
+  form.append(actions);
+
+  let automatic = true;
+  let upload = null;
+  const fileName = () => {
+    const file = fileInput.files?.[0];
+    return file === undefined ? "" : file.name;
+  };
+  const setTargetFor = (name) => {
+    if (name === "") {
+      return;
+    }
+    if (automatic || target.value.trim() === "") {
+      target.value = `${category.value}/${name}`;
+      automatic = true;
+    }
+  };
+  const setProgress = (percent, text) => {
+    progress.hidden = false;
+    fill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+    progressLabel.textContent = text;
+  };
+  const finish = () => {
+    upload = null;
+    submit.disabled = false;
+    submit.textContent = "开始导入";
+    cancel.hidden = true;
+    progress.hidden = true;
+    fill.style.width = "0%";
+  };
+
+  fileInput.addEventListener("change", () => {
+    if (fileName() !== "") {
+      source.value = "";
+      setTargetFor(fileName());
+      statusText(`已选择：${fileName()}`);
+    }
+  });
+  source.addEventListener("input", () => {
+    if (source.value.trim() !== "") {
+      fileInput.value = "";
+      setTargetFor(fileNameFromAddress(source.value));
+    }
+  });
+  category.addEventListener("change", () => {
+    setTargetFor(fileName() || fileNameFromAddress(source.value) || fileNameFromAddress(target.value));
+  });
+  target.addEventListener("input", () => {
+    automatic = target.value.trim() === "";
+  });
+  cancel.addEventListener("click", () => {
+    if (upload !== null) {
+      setProgress(0, "正在取消上传…");
+      upload.abort();
+    }
+  });
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (submit.disabled) {
+      return;
+    }
+    const root = form.querySelector("[name=root]").value;
+    const relative = target.value.trim();
+    if (relative === "" || !MODEL_FILE_PATTERN.test(relative)) {
+      statusText("目标路径需要以受支持的模型扩展名结尾");
+      return;
+    }
+    const sourcePath = source.value.trim();
+    if (sourcePath !== "") {
+      submit.disabled = true;
+      submit.textContent = "正在加入任务…";
+      statusText("正在添加本机导入任务…");
+      postJson("/api/models/import", { root, path: relative, source: sourcePath })
+        .then((task) => {
+          statusText(`导入任务已加入下载管理器 · ${task.phase}`);
+          setStatus("模型导入已加入下载管理器", relative);
+          showToast("模型导入已开始", { detail: relative, kind: "success" });
+          source.value = "";
+          automatic = true;
+          scheduleBaseReload();
+        })
+        .catch((error) => {
+          statusText(`导入失败：${error.message}`);
+          setStatus("模型导入失败", error.message);
+          showToast("模型导入失败", { detail: error.message, kind: "error" });
+        })
+        .finally(() => {
+          submit.disabled = false;
+          submit.textContent = "开始导入";
+        });
+      return;
+    }
+    const file = fileInput.files?.[0];
+    if (file === undefined) {
+      statusText("请选择文件或填写本机路径");
+      return;
+    }
+    submit.disabled = true;
+    submit.textContent = "上传中…";
+    cancel.hidden = false;
+    setProgress(0, "准备上传…");
+    upload = uploadModelFile({
+      root,
+      relative,
+      file,
+      onProgress: (percent) => {
+        if (percent >= 99.5) {
+          setProgress(100, "上传完成，正在校验并写入…");
+          submit.textContent = "校验中…";
+        } else {
+          setProgress(percent, `上传 ${percent.toFixed(0)}%`);
+        }
+      },
+    });
+    upload.promise
+      .then((result) => {
+        statusText(`已导入 ${result.path} · ${formatBytes(result.bytes)}`);
+        setStatus("模型已导入", result.path);
+        showToast("模型导入完成", { detail: result.path, kind: "success" });
+        fileInput.value = "";
+        target.value = "";
+        source.value = "";
+        automatic = true;
+        return loadBase();
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") {
+          statusText("已取消导入");
+          setStatus("模型导入已取消", "");
+          return;
+        }
+        statusText(`导入失败：${error.message}`);
+        setStatus("模型导入失败", error.message);
+        showToast("模型导入失败", { detail: error.message, kind: "error" });
+      })
+      .finally(finish);
+  });
+  details.append(form);
+  return details;
+}
+
+export function buildCustomInstall(roots) {
+  const details = create("details", "resource-install");
+  details.dataset.install = "url";
+  details.append(create("summary", "", "从直链安装模型"));
+  const form = create("form", "resource-install-form");
+  form.noValidate = true;
+  form.append(rootField(roots));
+
+  const fields = [
+    ["path", "目标路径", "text", "diffusion_models/model.safetensors", true],
+    ["url", "下载地址", "url", "https://…", true],
+    ["sha256", "SHA-256（可选）", "text", "64 位十六进制", false],
+    ["bytes", "字节数（可选）", "number", "文件总大小", false],
+  ];
+  for (const [name, label, type, placeholder, required] of fields) {
+    const field = create("label", "field");
+    field.append(create("span", "field-label", label));
+    const input = create("input");
+    input.type = type;
+    input.name = name;
+    input.placeholder = placeholder;
+    input.required = required;
+    if (type === "number") {
+      input.min = "1";
+      input.step = "1";
+    }
+    field.append(input);
+    form.append(field);
+  }
+  const urlInput = form.querySelector("[name=url]");
+  const pathInput = form.querySelector("[name=path]");
+  let automatic = true;
+  const suggestPath = () => {
+    const suggested = pathFromAddress(urlInput.value);
+    if (suggested !== "" && (automatic || pathInput.value.trim() === "")) {
+      pathInput.value = suggested;
+      automatic = true;
+    }
+  };
+  urlInput.addEventListener("input", suggestPath);
+  pathInput.addEventListener("input", () => {
+    automatic = pathInput.value.trim() === "";
+  });
+  const actions = create("div", "resource-form-actions");
+  const submit = create("button", "primary small", "加入下载");
+  submit.type = "submit";
+  actions.append(submit);
+  form.append(actions);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    installCustom(form, submit);
+  });
+  details.append(form);
+  return details;
+}
+
+export function buildRepositoryInstall(roots) {
+  const details = create("details", "resource-install");
+  details.dataset.install = "download";
+  details.append(create("summary", "", "从 ModelScope / Hugging Face 仓库安装"));
+  const form = create("form", "resource-install-form");
+  form.noValidate = true;
+  form.append(rootField(roots));
+
+  const providerField = create("label", "field");
+  providerField.append(create("span", "field-label", "仓库来源"));
+  const provider = create("select");
+  provider.name = "provider";
+  for (const [value, label] of [["modelscope", "ModelScope"], ["huggingface", "Hugging Face"]]) {
+    const option = create("option", "", label);
+    option.value = value;
+    provider.append(option);
+  }
+  providerField.append(provider);
+  form.append(providerField);
+
+  const fields = [
+    ["repo", "仓库名称", "text", "组织/仓库", true],
+    ["revision", "分支或版本（可选）", "text", "master / main", false],
+    ["repoFile", "仓库内文件路径", "text", "split_files/diffusion_models/model.safetensors", true],
+    ["path", "目标路径", "text", "diffusion_models/model.safetensors", true],
+  ];
+  for (const [name, label, type, placeholder, required] of fields) {
+    const field = create("label", "field");
+    field.append(create("span", "field-label", label));
+    const input = create("input");
+    input.type = type;
+    input.name = name;
+    input.placeholder = placeholder;
+    input.required = required;
+    field.append(input);
+    form.append(field);
+  }
+  const repoFileInput = form.querySelector("[name=repoFile]");
+  const pathInput = form.querySelector("[name=path]");
+  let automatic = true;
+  repoFileInput.addEventListener("input", () => {
+    const suggested = inferRepositoryRelative(repoFileInput.value);
+    if (suggested !== "" && (automatic || pathInput.value.trim() === "")) {
+      pathInput.value = suggested;
+      automatic = true;
+    }
+  });
+  pathInput.addEventListener("input", () => {
+    automatic = pathInput.value.trim() === "";
+  });
+
+  const hint = create("p", "hint resource-form-note", "仓库来源适用于任意模型；目标路径必须落在所选模型目录内。");
+  form.append(hint);
+  const actions = create("div", "resource-form-actions");
+  const submit = create("button", "primary small", "加入下载");
+  submit.type = "submit";
+  actions.append(submit);
+  form.append(actions);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    installRepository(form, submit);
+  });
+  details.append(form);
+  return details;
+}

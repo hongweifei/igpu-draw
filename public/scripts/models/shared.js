@@ -1,0 +1,219 @@
+// 模型管理器共享的格式化、摘要与表单字段。
+
+import { el } from "../dom.js";
+import { create } from "../ui.js";
+import { modelState } from "./state.js";
+
+export function hideModelManager() {
+  document.dispatchEvent(new CustomEvent("model-manager-close"));
+}
+
+export function roots() {
+  return modelState.baseView?.roots ?? [];
+}
+
+export function formatBytes(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) {
+    return "0 B";
+  }
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let size = number;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${size.toFixed(unit <= 1 ? 0 : 1)} ${units[unit]}`;
+}
+
+export function statusText(text) {
+  el.modelStatus.textContent = text;
+}
+
+export function fileNameFromAddress(value) {
+  const text = String(value ?? "").trim();
+  if (text === "") {
+    return "";
+  }
+  try {
+    const url = new URL(text);
+    return decodeURIComponent(url.pathname.split("/").filter(Boolean).pop() ?? "");
+  } catch {
+    return text.replace(/\\/g, "/").split("/").filter(Boolean).pop() ?? "";
+  }
+}
+
+export function inferRepositoryRelative(value) {
+  const clean = String(value ?? "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
+  const match = /(?:^|\/)(diffusion_models|text_encoders|vae|checkpoints|upscale_models|controlnet)\/(.+)$/i.exec(clean);
+  if (match !== null) {
+    return `${match[1].toLowerCase()}/${match[2]}`;
+  }
+  const name = fileNameFromAddress(clean);
+  return name === "" ? "" : `diffusion_models/${name}`;
+}
+
+export function pathFromAddress(value) {
+  const text = String(value ?? "").trim();
+  if (text === "") {
+    return "";
+  }
+  let pathname = text;
+  try {
+    pathname = new URL(text).pathname;
+  } catch {
+    pathname = text.replace(/\\/g, "/");
+  }
+  const match = /(?:^|\/)(diffusion_models|text_encoders|vae|checkpoints|upscale_models|controlnet)\/([^/?#]+)$/i.exec(
+    pathname,
+  );
+  if (match !== null) {
+    return `${match[1].toLowerCase()}/${match[2]}`;
+  }
+  const name = fileNameFromAddress(pathname);
+  return name === "" ? "" : `diffusion_models/${name}`;
+}
+
+export function badge(text, kind = "", title = "") {
+  const node = create("span", `resource-badge ${kind}`, text);
+  if (title !== "") {
+    node.title = title;
+  }
+  return node;
+}
+
+export function summary(title, subtitle) {
+  const box = create("div", "resource-summary");
+  box.append(create("strong", "", title));
+  if (subtitle !== "") {
+    box.append(create("span", "hint", subtitle));
+  }
+  return box;
+}
+
+export function sectionTitle(text, note = "") {
+  const row = create("div", "resource-heading");
+  row.append(create("h3", "", text));
+  if (note !== "") {
+    row.append(create("span", "hint", note));
+  }
+  return row;
+}
+
+
+export function numericField(label, name, value, options) {
+  const field = create("label", "field");
+  field.append(create("span", "field-label", label));
+  const input = create("input");
+  input.type = "number";
+  input.name = name;
+  input.value = String(value);
+  input.min = String(options.min);
+  input.max = String(options.max);
+  input.step = String(options.step);
+  field.append(input);
+  return field;
+}
+
+export function selectorField(label, name, value, values) {
+  const field = create("label", "field");
+  field.append(create("span", "field-label", label));
+  const select = create("select");
+  select.name = name;
+  const fallback = create("option", "", "默认");
+  fallback.value = "";
+  select.append(fallback);
+  for (const item of values) {
+    const option = create("option", "", item);
+    option.value = item;
+    select.append(option);
+  }
+  select.value = values.includes(value) ? value : "";
+  field.append(select);
+  return field;
+}
+
+
+export function modelFileOptions(rootId, category, stripCategory = false) {
+  const root = modelState.baseView?.roots?.find((item) => item.id === rootId);
+  const group = root?.categories?.find((item) => item.id === category);
+  return (group?.items ?? []).map((item) => {
+    const value = stripCategory && item.path.startsWith(`${category}/`)
+      ? item.path.slice(category.length + 1)
+      : item.path;
+    return { value, label: item.path };
+  });
+}
+
+export function fileField(label, name, value, options, placeholder = "") {
+  const field = create("label", "field");
+  field.append(create("span", "field-label", label));
+  const listId = `custom-file-${++modelState.customFieldSeq}`;
+  const input = create("input");
+  input.type = "text";
+  input.name = name;
+  input.value = value ?? "";
+  input.placeholder = placeholder;
+  input.setAttribute("list", listId);
+  const list = create("datalist");
+  list.id = listId;
+  for (const option of options) {
+    const node = create("option");
+    node.value = option.value;
+    node.label = option.label ?? option.value;
+    list.append(node);
+  }
+  field.append(input, list);
+  return field;
+}
+
+export function customSelect(label, name, value, options) {
+  const field = create("label", "field");
+  field.append(create("span", "field-label", label));
+  const select = create("select");
+  select.name = name;
+  for (const [optionValue, optionLabel] of options) {
+    const option = create("option", "", optionLabel);
+    option.value = optionValue;
+    select.append(option);
+  }
+  select.value = value;
+  field.append(select);
+  return field;
+}
+
+export function customCheckbox(label, name, checked) {
+  const field = create("label", "field checkbox-field");
+  field.append(create("span", "field-label", label));
+  const input = create("input");
+  input.type = "checkbox";
+  input.name = name;
+  input.checked = checked === true;
+  field.append(input);
+  return field;
+}
+
+export function textField(label, name, value, placeholder = "") {
+  const field = create("label", "field");
+  field.append(create("span", "field-label", label));
+  const input = create("input");
+  input.type = "text";
+  input.name = name;
+  input.value = value ?? "";
+  input.placeholder = placeholder;
+  field.append(input);
+  return field;
+}
+
+export function textareaField(label, name, value, placeholder = "") {
+  const field = create("label", "field");
+  field.append(create("span", "field-label", label));
+  const input = create("textarea");
+  input.name = name;
+  input.rows = 4;
+  input.value = value ?? "";
+  input.placeholder = placeholder;
+  field.append(input);
+  return field;
+}

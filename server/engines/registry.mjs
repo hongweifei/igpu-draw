@@ -1,0 +1,205 @@
+// 推理引擎注册表与安装位置解析。
+//
+// 工作台自管引擎：每个引擎在 engines 目录下的同名子目录里，
+// 找不到时依次看配置文件、环境变量与已知的外部安装目录。
+// 引擎是工作台的一部分，缺什么就装什么，路径可以写进 engines.json。
+
+import { existsSync, readFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { ENGINES_DIR, ROOT } from "../paths.mjs";
+import { resolveThennoiseInstall } from "./thenoise-release.mjs";
+
+const LOCAL_APP_DATA = process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local");
+
+// 引擎清单：标识、名称、端口、健康检查路径、安装目录里必须存在的文件。
+export const ENGINES = [
+  {
+    id: "thenoise",
+    label: "TheNoise",
+    port: 8002,
+    health: "/health",
+    marker: "python.exe",
+    note: "ROCm / CUDA 指令式编辑，Anima Turbo 走这条通道",
+    install: {
+      label: "TheNoise 官方 Windows 发行包",
+      resolve: resolveThennoiseInstall,
+    },
+    installHint: "按显卡架构从 GitHub Releases 安装 TheNoise 官方 Windows 便携包；也可以在 engines.json 指定已有运行时",
+  },
+  {
+    id: "sd-cpp",
+    label: "stable-diffusion.cpp",
+    port: 1235,
+    health: "/sdcpp/v1/models/status",
+    marker: "sd-server.exe",
+    note: "兜底通道，目前没有模型挂在上面",
+    install: {
+      label: "stable-diffusion.cpp 官方 Windows Vulkan 构建",
+      url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1206-baf0da0/sd-master-baf0da0-bin-win-vulkan-x64.zip",
+      sha256: "322e46235e71884fe15e1a0dc337fe86f101e714e3bc54afc17fee6632f55128",
+      bytes: 32536919,
+      mirrors: ["https://ghfast.top/"],
+    },
+  },
+  {
+    id: "comfyui",
+    label: "ComfyUI",
+    port: 8188,
+    health: "/system_stats",
+    marker: "main.py",
+    note: "节点化工作流，1024 大图与控制图",
+    install: null,
+    installHint: "ComfyUI 用 Comfy Desktop 的安装即可，无需在工作台内安装",
+    external: [
+      path.join(LOCAL_APP_DATA, "Comfy-Desktop", "ComfyUI-Installs", "ComfyUI", "ComfyUI"),
+    ],
+  },
+  {
+    id: "vigenflow",
+    label: "VigenFlow",
+    port: 11283,
+    health: "/health",
+    marker: "start_windows.bat",
+    note: "NPU 加速，FLUX.2 Klein 4B 走这条通道",
+    // 程序包放在引擎目录的 runtime 子目录，权重根在程序包目录的上一级：
+    // 服务端与权重准备工具都按这个相对位置解析权重，两边必须落在同一个目录。
+    packageSubdir: "runtime",
+    weightsRel: "../all_model_weights",
+    install: {
+      label: "VigenFlow 官方 Windows 发行包",
+      url: "https://github.com/jia1217/vigenflow/releases/download/v0.2.0-beta.8/vgf_0.2.0-beta.8_windows_amd64.zip",
+      sha256: "6e87737612e25493daf2c84a34957f9de098121fdf56a93fbac9d904db09a92f",
+      bytes: 72602887,
+      mirrors: ["https://ghfast.top/"],
+    },
+  },
+];
+
+export function enginesDir() {
+  return ENGINES_DIR;
+}
+
+// 配置文件：{"thenoise": "D:\\engines\\thenoise", "vigenflow": {"path": "D:\\engines\\vigenflow\\runtime"}}
+function configuredPaths() {
+  const file = path.join(ROOT, "engines.json");
+  if (!existsSync(file)) {
+    return {};
+  }
+  const parsed = JSON.parse(readFileSync(file, "utf8"));
+  if (typeof parsed !== "object" || parsed === null) {
+    throw new Error("engines.json 的内容必须是对象");
+  }
+  return parsed;
+}
+
+function environmentPath(engine) {
+  const key = `IGPU_DRAW_ENGINE_${engine.id.toUpperCase().replace(/-/g, "_")}`;
+  const value = process.env[key];
+  return value === undefined || value === "" ? null : value;
+}
+
+// 引擎权重目录：跟着程序包走，放在程序包目录的上一级。
+// 服务端把每个模型的权重解析为「权重根 + 权重目录名」，权重根与程序包分家后，
+// 参考图编辑用的工作进程会去别处找权重，所以这里只按程序包位置推导。
+export function engineWeights(engine) {
+  if (engine.weightsRel === undefined) {
+    return null;
+  }
+  const location = locateEngine(engine);
+  if (location === null) {
+    return null;
+  }
+  return path.resolve(location.directory, engine.weightsRel);
+}
+
+// 引擎的程序包目录：自管目录下的引擎子目录，部分引擎再带一层子目录。
+function enginePackageDir(engine) {
+  const base = path.join(ENGINES_DIR, engine.id);
+  return engine.packageSubdir === undefined ? base : path.join(base, engine.packageSubdir);
+}
+
+// 解析一个引擎的安装位置，返回目录与来源；找不到返回 null。
+export function locateEngine(engine) {
+  const configured = configuredPaths()[engine.id];
+  const configuredPath = typeof configured === "string"
+    ? configured
+    : (typeof configured === "object" && configured !== null ? configured.path : null);
+  const candidates = [
+    { directory: enginePackageDir(engine), source: "工作台自管" },
+    { directory: configuredPath, source: "配置指定" },
+    { directory: environmentPath(engine), source: "环境变量指定" },
+    ...(engine.external ?? []).map((directory) => ({ directory, source: "外部安装" })),
+  ];
+  for (const candidate of candidates) {
+    if (candidate.directory === undefined || candidate.directory === null) {
+      continue;
+    }
+    if (existsSync(path.join(candidate.directory, engine.marker))) {
+      return { directory: candidate.directory, source: candidate.source };
+    }
+  }
+  return null;
+}
+
+export function findEngine(id) {
+  return ENGINES.find((engine) => engine.id === id) ?? null;
+}
+
+// 引擎必须装好才能启动：缺了就明确说缺什么、该放哪。
+export function requireEngine(id) {
+  const engine = findEngine(id);
+  if (engine === null) {
+    throw new Error(`未登记的引擎：${id}`);
+  }
+  const location = locateEngine(engine);
+  if (location === null) {
+    throw new Error(
+      `${engine.label} 未安装：把运行时放到 ${path.join(ENGINES_DIR, id)}，或在 engines.json 里指定路径`,
+    );
+  }
+  return location.directory;
+}
+
+// 引擎的默认位置：工作台自管目录，找不到时也指向它，路径始终有意义。
+export function engineHome(id) {
+  const engine = findEngine(id);
+  if (engine === null) {
+    return path.join(ENGINES_DIR, id);
+  }
+  const location = locateEngine(engine);
+  return location?.directory ?? enginePackageDir(engine);
+}
+
+// 探活：引擎的健康接口是否在应答。
+async function probeEngine(engine) {
+  try {
+    const response = await fetch(`http://127.0.0.1:${engine.port}${engine.health}`, {
+      signal: AbortSignal.timeout(2500),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+// 全部引擎的安装与运行状态，供界面展示。
+export async function engineStates() {
+  return Promise.all(ENGINES.map(async (engine) => {
+    const location = locateEngine(engine);
+    return {
+      id: engine.id,
+      label: engine.label,
+      note: engine.note,
+      port: engine.port,
+      marker: engine.marker,
+      installed: location !== null,
+      directory: location?.directory ?? null,
+      source: location?.source ?? null,
+      running: await probeEngine(engine),
+      installable: engine.install !== null,
+      installLabel: engine.install?.label ?? null,
+      installHint: engine.installHint ?? null,
+    };
+  }));
+}

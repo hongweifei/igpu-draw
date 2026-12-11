@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iGPU Draw</title>
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/layout.css">
+<link rel="stylesheet" href="styles/components/controls.css">
+<link rel="stylesheet" href="styles/components/workspace.css">
+<link rel="stylesheet" href="styles/components/sites.css">
+<link rel="stylesheet" href="styles/components/overlays.css">
+<link rel="stylesheet" href="styles/components/details.css">
+<link rel="stylesheet" href="styles/components/downloads.css">
+<link rel="stylesheet" href="styles/components/manager.css">
+</head>
+<body>
+
+<div class="app-shell">
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span class="brand-copy">
+      <span class="brand-name">iGPU Draw</span>
+      <span class="brand-sub">LOCAL IMAGE GENERATION</span>
+    </span>
+  </div>
+
+  <div class="model-bar">
+    <label class="field-inline" for="modelSelect">
+      <span class="field-label">模型</span>
+      <select id="modelSelect"></select>
+    </label>
+    <span class="channel-badge" id="channelBadge">—</span>
+  </div>
+
+  <div class="topbar-actions">
+      <button class="icon-button download-button" id="downloadToggle" type="button" title="下载管理器" aria-label="下载管理器">
+        下载<span class="download-badge" id="downloadBadge" hidden>0</span>
+      </button>
+      <button class="icon-button" id="themeToggle" type="button" title="切换主题" aria-label="切换主题">浅</button>
+      <button class="icon-button" id="modelToggle" type="button" title="模型与 LoRA 管理" aria-label="模型与 LoRA 管理">模型</button>
+      <button class="icon-button" id="engineToggle" type="button" title="推理引擎" aria-label="推理引擎">引擎</button>
+    <button class="icon-button" id="inspectorToggle" type="button" title="显示或隐藏控制面板" aria-label="显示或隐藏控制面板" aria-expanded="true">面板</button>
+    <span class="service" id="serviceStatus">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="serviceText">检测后端中</span>
+    </span>
+  </div>
+</header>
+
+<main class="workspace" id="workspace">
+
+  <section class="stage">
+    <div class="stage-head">
+      <div class="stage-heading">
+        <h2 id="stageTitle">生成结果</h2>
+        <span class="counter" id="resultCount">0 张</span>
+      </div>
+      <div class="stage-actions">
+        <span class="stage-meta" id="stageMeta"></span>
+        <div class="result-filter" id="resultContentFilter" role="group" aria-label="结果内容筛选">
+          <button class="active" data-content="all" type="button" aria-pressed="true">全部</button>
+          <button data-content="sfw" type="button" aria-pressed="false">SFW</button>
+          <button data-content="nsfw" type="button" aria-pressed="false">NSFW</button>
+        </div>
+        <select id="resultNsfwMode" aria-label="NSFW 结果显示">
+          <option value="manual">NSFW：手动</option>
+          <option value="direct">NSFW：直接</option>
+        </select>
+        <button class="ghost small" id="privateSpace" type="button">私密空间</button>
+        <button class="ghost small" id="resultFavoriteOnly" type="button" aria-pressed="false">只看收藏</button>
+        <button class="ghost small" id="resultMore" type="button" hidden>加载更多</button>
+        <button class="ghost small" id="clearResults" type="button">清空</button>
+      </div>
+    </div>
+
+    <div class="job-card" id="jobBanner" hidden>
+      <div class="job-head">
+        <span class="job-pulse" aria-hidden="true"></span>
+        <strong id="jobTitle">正在生成</strong>
+        <span class="job-detail" id="jobDetail">等待后端响应</span>
+        <button class="ghost small" id="cancelJob" type="button">停止</button>
+      </div>
+      <div class="job-track"><span class="job-fill" id="jobFill"></span></div>
+    </div>
+
+    <div class="preview-card" id="previewPane" hidden>
+      <div class="preview-head">
+        <span class="preview-label">实时预览</span>
+        <span class="preview-meta" id="previewMeta">等待首帧</span>
+        <button class="ghost tiny preview-expand" id="previewExpand" type="button" aria-pressed="false" hidden>放大</button>
+      </div>
+      <div class="preview-frame">
+        <img id="previewImage" alt="实时预览" hidden>
+        <div class="preview-wait" id="previewWait">
+          <span class="preview-spinner" aria-hidden="true"></span>
+          <span id="previewWaitText">等待首帧</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage-body">
+      <div class="empty" id="emptyState">
+        <span class="empty-art" aria-hidden="true"></span>
+        <p class="empty-title">还没有生成结果</p>
+        <p class="empty-sub">选择模型，写好提示词，然后开始创作</p>
+      </div>
+      <div class="gallery" id="gallery"></div>
+    </div>
+  </section>
+
+  <aside class="inspector" aria-label="控制面板">
+    <div class="inspector-head">
+      <div class="inspector-tabs" id="inspectorTabs" role="tablist" aria-label="控制面板">
+        <button class="tab active" id="tab-compose" data-tab="compose" role="tab" aria-selected="true" aria-controls="panel-compose" title="Alt + 1" type="button">创作</button>
+        <button class="tab" id="tab-params" data-tab="params" role="tab" aria-selected="false" aria-controls="panel-params" title="Alt + 2" type="button">参数</button>
+        <button class="tab" id="tab-models" data-tab="models" role="tab" aria-selected="false" aria-controls="panel-models" title="Alt + 3" type="button">模型</button>
+        <button class="tab" id="tab-loras" data-tab="loras" role="tab" aria-selected="false" aria-controls="panel-loras" title="Alt + 4" type="button">
+          LoRA<span class="tab-count" id="loraTabCount" hidden>0</span>
+        </button>
+      </div>
+      <button class="icon-button" id="inspectorClose" type="button" title="收起控制面板" aria-label="收起控制面板">×</button>
+    </div>
+
+    <div class="inspector-body" id="inspectorBody">
+
+      <section class="inspector-panel active" id="panel-compose" data-panel="compose" role="tabpanel" aria-labelledby="tab-compose">
+        <div class="section">
+          <h2 class="section-title">创作方式</h2>
+          <div class="mode-grid" id="modes" role="tablist" aria-label="创作方式">
+            <button class="mode-card active" data-mode="generations" role="tab" aria-selected="true" type="button">
+              <span class="mode-title">文生图</span>
+              <span class="mode-sub">从文字开始</span>
+            </button>
+            <button class="mode-card" data-mode="edits" role="tab" aria-selected="false" type="button">
+              <span class="mode-title">图生图</span>
+              <span class="mode-sub">参考图重绘</span>
+            </button>
+            <button class="mode-card" data-mode="inpaint" role="tab" aria-selected="false" type="button">
+              <span class="mode-title">局部重绘</span>
+              <span class="mode-sub">涂抹修改区域</span>
+            </button>
+          </div>
+          <p class="notice" id="modelNotice" role="status" hidden></p>
+        </div>
+
+        <div class="section" id="referenceSection">
+          <div class="section-head">
+            <h2 class="section-title">参考图</h2>
+            <span class="counter" id="referenceCount">0 / 0</span>
+          </div>
+
+          <label class="dropzone" id="dropzone" for="sourceInput">
+            <input id="sourceInput" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+            <span class="dropzone-plus" aria-hidden="true"></span>
+            <span class="dropzone-main">拖入或粘贴图片，也可以点击选择</span>
+            <span class="dropzone-sub">PNG / JPEG / WebP，可添加多张</span>
+          </label>
+
+          <div class="reference-grid" id="referenceGrid"></div>
+
+          <div class="section-foot">
+            <p class="hint" id="referenceHint">第一张作为主图，其余作为补充参考。</p>
+            <span class="section-actions">
+              <button class="ghost tiny" id="clearReferences" type="button" hidden>清空</button>
+              <button class="ghost tiny" id="maskEdit" type="button" hidden>编辑蒙版</button>
+            </span>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head">
+            <h2 class="section-title">提示词</h2>
+            <span class="section-actions">
+              <span class="style-chip" id="assistantStyle" hidden></span>
+              <button class="ghost tiny" id="assistantToggle" type="button">助手设置</button>
+            </span>
+          </div>
+
+          <label class="field">
+            <span class="field-label">中文描述</span>
+            <span class="composer">
+              <textarea id="natureText" rows="2" placeholder="描述画面，例如：银发红眼的少女，穿黑色卫衣，戴耳机，站在夕阳下的屋顶上眺望城市"></textarea>
+              <button class="ghost tiny composer-action" id="enhanceBtn" type="button">转换为提示词</button>
+            </span>
+          </label>
+
+          <label class="field">
+            <span class="field-label">提示词</span>
+            <textarea id="prompt" rows="4" placeholder="英文提示词，可先在上方用中文描述后一键转换"></textarea>
+          </label>
+
+          <label class="field">
+            <span class="field-label">负向提示词</span>
+            <textarea id="negativePrompt" rows="2" placeholder="需要避免的内容"></textarea>
+          </label>
+        </div>
+      </section>
+
+      <section class="inspector-panel" id="panel-params" data-panel="params" role="tabpanel" aria-labelledby="tab-params" hidden>
+        <div class="section">
+          <h2 class="section-title">尺寸</h2>
+          <div class="chips" id="sizePresets">
+            <button class="chip" data-size="512x512" type="button" title="512 × 512">512</button>
+            <button class="chip" data-size="768x768" type="button" title="768 × 768">768</button>
+            <button class="chip" data-size="1024x1024" type="button" title="1024 × 1024">1024</button>
+            <button class="chip" data-size="1024x768" type="button" title="1024 × 768">横版</button>
+            <button class="chip" data-size="768x1024" type="button" title="768 × 1024">竖版</button>
+          </div>
+          <div class="size-fields">
+            <label class="field">
+              <span class="field-label">宽度</span>
+              <input id="width" type="number" min="64" max="4096" step="64" value="512">
+            </label>
+            <button class="icon-button swap" id="swapSize" type="button" title="交换宽高" aria-label="交换宽高">⇄</button>
+            <label class="field">
+              <span class="field-label">高度</span>
+              <input id="height" type="number" min="64" max="4096" step="64" value="512">
+            </label>
+          </div>
+        </div>
+
+        <div class="section">
+          <h2 class="section-title">采样</h2>
+          <div class="field-grid">
+            <label class="field">
+              <span class="field-label">步数</span>
+              <input id="steps" type="number" min="1" max="100" value="8" list="stepOptions">
+              <datalist id="stepOptions"></datalist>
+            </label>
+            <label class="field">
+              <span class="field-label">引导强度</span>
+              <input id="cfg" type="number" min="0" max="20" step="0.1" value="1">
+            </label>
+            <label class="field">
+              <span class="field-label">张数</span>
+              <input id="count" type="number" min="1" max="8" value="1">
+            </label>
+            <label class="field">
+              <span class="field-label">种子</span>
+              <span class="inline-control">
+                <input id="seed" type="number" min="0" max="2147483647" step="1" placeholder="每次随机" disabled>
+                <button class="ghost tiny" id="randomSeed" type="button" disabled>随机</button>
+              </span>
+            </label>
+            <label class="field checkbox-field">
+              <span class="field-label">随机种子</span>
+              <span class="switch">
+                <input id="randomSeedMode" type="checkbox" checked>
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span class="field-label">采样器</span>
+              <select id="samplerSelect"></select>
+            </label>
+            <label class="field">
+              <span class="field-label">调度器</span>
+              <select id="schedulerSelect"></select>
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span class="field-label">重绘强度</span>
+              <input id="denoisingStrength" type="number" min="0.05" max="1" step="0.05" value="0.65">
+            </label>
+            <label class="field checkbox-field">
+              <span class="field-label">实时预览</span>
+              <span class="switch">
+                <input id="previewEnabled" type="checkbox" checked>
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field checkbox-field">
+              <span class="field-label">自动标记 NSFW</span>
+              <span class="switch">
+                <input id="autoNsfw" type="checkbox" checked>
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+            <p class="hint field-hint">根据提示词与 LoRA 名称自动判断；生成后仍可手动修改。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="inspector-panel" id="panel-models" data-panel="models" role="tabpanel" aria-labelledby="tab-models" hidden>
+        <div class="section">
+          <div class="section-head">
+            <h2 class="section-title">模型</h2>
+            <span class="section-actions">
+              <span class="counter" id="modelTabCount">0</span>
+              <button class="ghost tiny" id="modelTabManage" type="button" title="打开模型与 LoRA 管理">管理</button>
+              <button class="ghost tiny" id="modelTabSite" type="button" title="浏览 Civitai 模型">站点</button>
+            </span>
+          </div>
+          <p class="lora-source" id="modelTabSource">尚未选择模型</p>
+          <input class="search" id="modelTabSearch" type="search" placeholder="搜索模型名称或通道">
+        </div>
+
+        <div class="section">
+          <h2 class="section-title">可用模型</h2>
+          <div class="lora-list" id="modelTabList"></div>
+        </div>
+      </section>
+
+      <section class="inspector-panel" id="panel-loras" data-panel="loras" role="tabpanel" aria-labelledby="tab-loras" hidden>
+        <div class="section">
+          <div class="section-head">
+            <h2 class="section-title">LoRA 清单</h2>
+            <span class="section-actions">
+              <span class="counter" id="loraSelectedCounter">0 / 8</span>
+              <button class="ghost tiny" id="loraManage" type="button" title="管理本地与 VigenFlow LoRA">管理</button>
+              <button class="ghost tiny" id="loraSiteOpen" type="button" title="浏览 Civitai 并下载 LoRA">站点</button>
+              <button class="ghost tiny" id="loraRefresh" type="button">刷新</button>
+            </span>
+          </div>
+          <p class="lora-source" id="loraSource">尚未选择通道</p>
+          <input class="search" id="loraSearch" type="search" placeholder="搜索名称、触发词或文件">
+        </div>
+
+        <div class="section" id="loraSelectedSection" hidden>
+          <div class="section-head">
+            <h2 class="section-title">已选</h2>
+            <button class="ghost tiny" id="clearLoras" type="button">清空</button>
+          </div>
+          <div class="lora-selected-list" id="loraSelected"></div>
+        </div>
+
+        <div class="section">
+          <h2 class="section-title">可用清单</h2>
+          <div class="lora-list" id="loraList"></div>
+        </div>
+      </section>
+
+    </div>
+
+    <footer class="inspector-footer">
+      <p class="run-summary" id="runSummary"></p>
+      <button class="primary generate" id="generate" type="button">开始生成 · 文生图</button>
+      <p class="shortcut">Ctrl + Enter 生成 · Alt + 1–4 切换面板</p>
+    </footer>
+  </aside>
+
+</main>
+
+<footer class="statusbar">
+  <span class="status-text" id="footerStatus" aria-live="polite">就绪</span>
+  <span class="status-detail" id="footerDetail"></span>
+  <div class="metrics">
+    <span class="metric">
+      <span class="metric-label">内存</span>
+      <span class="metric-track"><span class="metric-fill" id="memFill"></span></span>
+      <span class="metric-value" id="memText">--</span>
+    </span>
+    <span class="metric metric-gpu" id="gpuMetric">
+      <span class="metric-label">显存</span>
+      <span class="metric-track gpu-track">
+        <span class="metric-fill gpu-dedicated" id="vramDedicatedFill"></span>
+        <span class="metric-fill gpu-shared" id="vramSharedFill"></span>
+      </span>
+      <span class="metric-stack">
+        <span class="metric-value" id="vramText">--</span>
+        <span class="metric-sub" id="vramSplit"></span>
+      </span>
+    </span>
+    <span class="metric">
+      <span class="metric-label">处理器</span>
+      <span class="metric-value" id="cpuText">--</span>
+    </span>
+  </div>
+  <span class="status-path" id="backendInfo"></span>
+</footer>
+
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<div class="overlay" id="assistantOverlay" hidden>
+  <div class="modal assistant-modal" role="dialog" aria-modal="true" aria-labelledby="assistantTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="assistantTitle">提示词助手</h3>
+        <p class="hint">把中文描述与参考图转换为英文提示词，密钥只保存在本浏览器。</p>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-button" id="assistantClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <form class="modal-body assistant-form" id="assistantForm" novalidate>
+      <p class="assistant-context" id="assistantContext"></p>
+      <p class="form-error" id="assistantError" role="alert" hidden></p>
+      <label class="field">
+        <span class="field-label">接口地址</span>
+        <input id="assistantUrl" type="url" placeholder="https://api.deepseek.com/v1" autocomplete="url">
+      </label>
+      <label class="field">
+        <span class="field-label">模型</span>
+        <input id="assistantModel" type="text" list="assistantModelList" placeholder="deepseek-chat" autocomplete="off">
+        <datalist id="assistantModelList"></datalist>
+      </label>
+      <label class="field">
+        <span class="field-label">API Key（本地接口可留空）</span>
+        <span class="secret-field">
+          <input id="assistantKey" type="password" placeholder="sk-..." autocomplete="off">
+          <button class="ghost tiny secret-toggle" id="assistantKeyToggle" type="button" aria-pressed="false">显示</button>
+        </span>
+      </label>
+      <label class="field">
+        <span class="field-label">提示词格式</span>
+        <select id="assistantPromptStyle">
+          <option value="tags">标签式 · 英文逗号分隔标签</option>
+          <option value="natural">自然语言 · 连贯英文描述</option>
+        </select>
+      </label>
+      <div class="assistant-tools">
+        <button class="ghost tiny" id="assistantFetchModels" type="button">读取模型</button>
+        <button class="ghost tiny" id="assistantTest" type="button">测试连接</button>
+        <span class="assistant-test-status" id="assistantTestStatus" role="status"></span>
+      </div>
+      <p class="hint">需要看图写提示词时，选择支持视觉的模型。API Key 只保存在本浏览器。</p>
+    </form>
+    <footer class="modal-foot">
+      <span class="hint">设置保存在浏览器本地。</span>
+      <button class="ghost tiny" id="assistantClear" type="button" title="清除本地保存的助手设置">清除设置</button>
+      <span class="modal-foot-actions">
+        <button class="ghost small" id="assistantCancel" type="button">取消</button>
+        <button class="primary small" id="assistantSave" type="submit" form="assistantForm">保存</button>
+      </span>
+    </footer>
+  </div>
+</div>
+
+<div class="overlay" id="downloadOverlay" hidden>
+  <div class="modal download-modal" role="dialog" aria-modal="true" aria-labelledby="downloadTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="downloadTitle">下载管理器</h3>
+        <p class="hint">模型安装、本地导入、LoRA、引擎发行包与 VigenFlow 权重的统一队列。</p>
+      </div>
+      <div class="modal-actions">
+        <button class="ghost small" id="downloadAddModel" type="button">添加模型下载</button>
+        <button class="ghost small" id="downloadClear" type="button">清除已结束</button>
+        <button class="icon-button" id="downloadClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="download-filters" id="downloadFilters" role="tablist" aria-label="下载筛选">
+      <button class="download-filter active" data-filter="active" role="tab" aria-selected="true" type="button">进行中</button>
+      <button class="download-filter" data-filter="finished" role="tab" aria-selected="false" type="button">已结束</button>
+      <button class="download-filter" data-filter="all" role="tab" aria-selected="false" type="button">全部</button>
+    </div>
+    <div class="modal-body download-list" id="downloadList"></div>
+    <footer class="modal-foot">
+      <span class="hint" id="downloadStatus" role="status">正在读取下载任务…</span>
+      <span class="modal-foot-actions">
+        <button class="ghost small" id="downloadPauseAll" type="button">全部暂停</button>
+        <button class="ghost small" id="downloadResumeAll" type="button">全部继续</button>
+        <button class="ghost small" id="downloadRefresh" type="button">刷新</button>
+      </span>
+    </footer>
+  </div>
+</div>
+
+<div class="overlay" id="engineOverlay" hidden>
+  <div class="modal engine-modal">
+    <header class="modal-head">
+      <div>
+        <h3>推理引擎</h3>
+        <p class="hint">引擎放在 <code>engines</code> 目录下的同名子目录即可；路径也可以写进 <code>engines.json</code>。</p>
+      </div>
+      <div class="modal-actions">
+        <button class="ghost small" id="engineDownloads" type="button">下载管理器</button>
+        <button class="icon-button" id="engineRefresh" type="button" title="刷新状态" aria-label="刷新状态">↻</button>
+        <button class="icon-button" id="engineClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="modal-body engine-list" id="engineList"></div>
+  </div>
+</div>
+
+<div class="overlay" id="modelOverlay" hidden>
+  <div class="modal resource-modal" role="dialog" aria-modal="true" aria-labelledby="modelTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="modelTitle">模型与 LoRA 管理</h3>
+        <p class="hint">检查预设依赖、安装基础模型、接入任意模型、管理默认生成参数、清理本地文件与 VigenFlow 注册。</p>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-button" id="modelRefresh" type="button" title="刷新清单" aria-label="刷新清单">↻</button>
+        <button class="icon-button" id="modelClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="resource-tabs" id="modelTabs" role="tablist" aria-label="资源类型">
+      <button class="resource-tab active" data-tab="base" role="tab" aria-selected="true" type="button">基础模型</button>
+      <button class="resource-tab" data-tab="custom" role="tab" aria-selected="false" type="button">自定义模型</button>
+      <button class="resource-tab" data-tab="params" role="tab" aria-selected="false" type="button">模型参数</button>
+      <button class="resource-tab" data-tab="loras" role="tab" aria-selected="false" type="button">LoRA</button>
+    </div>
+    <div class="modal-body resource-body" id="modelBody"></div>
+    <footer class="modal-foot">
+      <span class="hint" id="modelStatus" role="status">正在读取模型清单…</span>
+      <span class="modal-foot-actions">
+        <button class="ghost small" id="modelSiteOpen" type="button">模型站点</button>
+        <button class="ghost small" id="modelSite" type="button">LoRA 站点</button>
+        <button class="ghost small" id="modelDownloads" type="button">下载管理器</button>
+      </span>
+    </footer>
+  </div>
+</div>
+
+<div class="overlay" id="loraSiteOverlay" hidden>
+  <div class="modal lora-site-modal" role="dialog" aria-modal="true" aria-labelledby="loraSiteTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="loraSiteTitle">LoRA 站点</h3>
+        <p class="hint">搜索 Civitai 的 LoRA，下载到模型目录的 <code>loras/civitai</code>。</p>
+        <p class="hint" id="loraSiteChannelHint" hidden></p>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-button" id="loraSiteClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+
+    <div class="lora-site-toolbar">
+      <input class="search lora-site-query" id="loraSiteQuery" type="search" placeholder="搜索名称、角色或风格">
+      <select id="loraSiteBase" aria-label="基础模型">
+        <option value="">全部基础模型</option>
+        <option value="Anima">Anima</option>
+        <option value="Flux.1 D">Flux.1 D</option>
+        <option value="Flux.1 S">Flux.1 S</option>
+        <option value="Flux.2 Klein 4B">Flux.2 Klein 4B</option>
+        <option value="Flux.2 Klein 9B">Flux.2 Klein 9B</option>
+        <option value="Illustrious">Illustrious</option>
+        <option value="Pony">Pony</option>
+        <option value="SDXL 1.0">SDXL 1.0</option>
+        <option value="SD 1.5">SD 1.5</option>
+        <option value="Qwen">Qwen</option>
+        <option value="Qwen 2.1">Qwen 2.1</option>
+        <option value="MOSS Image">MOSS Image</option>
+        <option value="Krea 2 Turbo">Krea 2 Turbo</option>
+      </select>
+      <select id="loraSiteSort" aria-label="排序">
+        <option value="Most Downloaded">最多下载</option>
+        <option value="Highest Rated">最高评分</option>
+        <option value="Newest">最新</option>
+      </select>
+      <select id="loraSitePeriod" aria-label="时间范围">
+        <option value="AllTime" selected>全部时间</option>
+        <option value="Year">一年内</option>
+        <option value="Month">一月内</option>
+        <option value="Week">一周内</option>
+        <option value="Day">一天内</option>
+      </select>
+      <select id="loraSiteContent" aria-label="内容范围">
+        <option value="sfw" selected>仅 SFW</option>
+        <option value="all">全部内容</option>
+        <option value="nsfw">仅 NSFW</option>
+      </select>
+      <select id="loraSitePreview" aria-label="NSFW 预览方式">
+        <option value="manual" selected>NSFW 预览：手动</option>
+        <option value="direct">NSFW 预览：直接显示</option>
+      </select>
+      <label class="site-nsfw" title="预览图经 images.weserv.nl 公开代理加载；关闭后直接访问 Civitai 图片主机"><input id="loraSiteProxy" type="checkbox" checked> 代理预览</label>
+      <button class="primary small" id="loraSiteSearch" type="button">搜索</button>
+    </div>
+
+    <details class="site-token" id="loraSiteTokenDetails">
+      <summary>下载密钥</summary>
+      <div class="site-token-body">
+        <p class="hint">部分模型要求登录。密钥只保存在本次浏览器会话，关闭标签页后清除。</p>
+        <label class="field">
+          <span class="field-label">Civitai API Key</span>
+          <span class="secret-field">
+            <input id="loraSiteToken" type="password" placeholder="可选" autocomplete="off">
+            <button class="ghost tiny secret-toggle" id="loraSiteTokenToggle" type="button" aria-pressed="false">显示</button>
+          </span>
+        </label>
+        <label class="site-nsfw" title="关闭时密钥只发往 civitai.com；无法直连时下载会失败">
+          <input id="loraSiteMirror" type="checkbox"> 允许密钥经 civitai.red 镜像转发
+        </label>
+        <div class="section-actions">
+          <button class="ghost tiny" id="loraSiteTokenClear" type="button">清除密钥</button>
+        </div>
+      </div>
+    </details>
+
+    <div class="modal-body lora-site-results" id="loraSiteResults"></div>
+
+    <footer class="modal-foot">
+      <span class="hint" id="loraSiteStatus" role="status">输入关键词开始搜索</span>
+      <span class="modal-foot-actions">
+        <button class="ghost small" id="loraSiteDownloads" type="button">下载管理器</button>
+        <span class="site-pager">
+          <button class="ghost tiny" id="loraSitePrev" type="button" disabled>上一页</button>
+          <label class="site-page">第 <input id="loraSitePage" type="number" min="1" step="1" value="1"> 页</label>
+          <button class="ghost tiny" id="loraSiteGo" type="button">跳转</button>
+          <button class="ghost tiny" id="loraSiteNext" type="button" disabled>下一页</button>
+        </span>
+      </span>
+    </footer>
+  </div>
+</div>
+
+<div class="overlay" id="modelSiteOverlay" hidden>
+  <div class="modal lora-site-modal" role="dialog" aria-modal="true" aria-labelledby="modelSiteTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="modelSiteTitle">模型站点</h3>
+        <p class="hint">搜索 Civitai 的模型，下载到工作台或 ComfyUI 的模型目录。</p>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-button" id="modelSiteClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+
+    <div class="lora-site-toolbar">
+      <input class="search lora-site-query" id="modelSiteQuery" type="search" placeholder="搜索模型名称、作者或风格">
+      <select id="modelSiteBase" aria-label="基础模型">
+        <option value="">全部基础模型</option>
+        <option value="Anima">Anima</option>
+        <option value="Flux.1 D">Flux.1 D</option>
+        <option value="Flux.1 S">Flux.1 S</option>
+        <option value="Flux.2 Klein 4B">Flux.2 Klein 4B</option>
+        <option value="Flux.2 Klein 9B">Flux.2 Klein 9B</option>
+        <option value="Illustrious">Illustrious</option>
+        <option value="Pony">Pony</option>
+        <option value="SDXL 1.0">SDXL 1.0</option>
+        <option value="SD 1.5">SD 1.5</option>
+        <option value="Qwen">Qwen</option>
+        <option value="Qwen 2.1">Qwen 2.1</option>
+        <option value="MOSS Image">MOSS Image</option>
+        <option value="Krea 2 Turbo">Krea 2 Turbo</option>
+      </select>
+      <select id="modelSiteSort" aria-label="排序">
+        <option value="Most Downloaded">最多下载</option>
+        <option value="Highest Rated">最高评分</option>
+        <option value="Newest">最新</option>
+      </select>
+      <select id="modelSitePeriod" aria-label="时间范围">
+        <option value="AllTime">全部时间</option>
+        <option value="Year">一年内</option>
+        <option value="Month">一月内</option>
+        <option value="Week">一周内</option>
+        <option value="Day">一天内</option>
+      </select>
+      <select id="modelSiteContent" aria-label="内容范围">
+        <option value="sfw">仅 SFW</option>
+        <option value="all">全部内容</option>
+        <option value="nsfw">仅 NSFW</option>
+      </select>
+      <select id="modelSitePreview" aria-label="NSFW 预览方式">
+        <option value="manual" selected>NSFW 预览：手动</option>
+        <option value="direct">NSFW 预览：直接显示</option>
+      </select>
+      <label class="site-nsfw" title="预览图经 images.weserv.nl 公开代理加载；关闭后直接访问 Civitai 图片主机"><input id="modelSiteProxy" type="checkbox" checked> 代理预览</label>
+      <button class="primary small" id="modelSiteSearch" type="button">搜索</button>
+    </div>
+
+    <details class="site-token" id="modelSiteTokenDetails">
+      <summary>下载密钥</summary>
+      <div class="site-token-body">
+        <p class="hint">部分模型要求登录。密钥只保存在本次浏览器会话，关闭标签页后清除。</p>
+        <label class="field">
+          <span class="field-label">Civitai API Key</span>
+          <span class="secret-field">
+            <input id="modelSiteToken" type="password" placeholder="可选" autocomplete="off">
+            <button class="ghost tiny secret-toggle" id="modelSiteTokenToggle" type="button" aria-pressed="false">显示</button>
+          </span>
+        </label>
+        <label class="site-nsfw" title="关闭时密钥只发往 civitai.com；无法直连时下载会失败"><input id="modelSiteMirror" type="checkbox"> 允许密钥经 civitai.red 镜像转发</label>
+        <div class="section-actions">
+          <button class="ghost tiny" id="modelSiteTokenClear" type="button">清除密钥</button>
+        </div>
+      </div>
+    </details>
+
+    <div class="modal-body lora-site-results" id="modelSiteResults"></div>
+
+    <footer class="modal-foot">
+      <span class="hint" id="modelSiteStatus" role="status">输入关键词开始搜索</span>
+      <span class="modal-foot-actions">
+        <button class="ghost small" id="modelSiteDownloads" type="button">下载管理器</button>
+        <span class="site-pager">
+          <button class="ghost tiny" id="modelSitePrev" type="button" disabled>上一页</button>
+          <label class="site-page">第 <input id="modelSitePage" type="number" min="1" step="1" value="1"> 页</label>
+          <button class="ghost tiny" id="modelSiteGo" type="button">跳转</button>
+          <button class="ghost tiny" id="modelSiteNext" type="button" disabled>下一页</button>
+        </span>
+      </span>
+    </footer>
+  </div>
+</div>
+
+<div class="overlay" id="modelDetailOverlay" hidden>
+  <div class="modal lora-detail-modal model-detail-modal" role="dialog" aria-modal="true" aria-labelledby="modelDetailTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="modelDetailTitle">模型详情</h3>
+        <p class="hint" id="modelDetailSubtitle"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-button" id="modelDetailClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="modal-body lora-detail-body" id="modelDetailBody"></div>
+    <footer class="modal-foot">
+      <span class="hint" id="modelDetailSource"></span>
+      <span class="modal-foot-actions">
+        <a class="ghost small" id="modelDetailLink" target="_blank" rel="noopener noreferrer">打开 Civitai</a>
+      </span>
+    </footer>
+  </div>
+</div>
+
+<div class="overlay" id="maskOverlay" hidden>
+  <div class="modal mask-modal">
+    <header class="modal-head">
+      <div>
+        <h3>编辑蒙版</h3>
+        <p class="hint">在底图上涂抹需要重绘的区域，导出时转换为黑底白图。</p>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-button" id="maskClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="mask-body">
+      <div class="mask-stage">
+        <img id="maskImage" alt="蒙版底图">
+        <canvas id="maskCanvas"></canvas>
+      </div>
+    </div>
+    <footer class="mask-tools">
+      <label class="field inline brush-field">
+        <span class="field-label">笔刷</span>
+        <input id="brushSize" type="range" min="8" max="160" value="48">
+        <output id="maskBrushValue">48</output>
+      </label>
+      <button class="ghost small" id="maskErase" type="button" aria-pressed="false">擦除</button>
+      <button class="ghost small" id="maskClear" type="button">清空</button>
+      <button class="primary small" id="maskApply" type="button">应用蒙版</button>
+    </footer>
+  </div>
+</div>
+
+<div class="overlay" id="privateOverlay" hidden>
+  <div class="modal private-modal" role="dialog" aria-modal="true" aria-labelledby="privateTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="privateTitle">私密空间</h3>
+        <p class="hint" id="privateHint"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-button" id="privateClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <form class="modal-body" id="privateForm" novalidate>
+      <label class="field">
+        <span class="field-label">PIN</span>
+        <input id="privatePin" type="password" inputmode="numeric" autocomplete="off" placeholder="至少 4 位">
+      </label>
+      <label class="field" id="privateConfirmField" hidden>
+        <span class="field-label">确认 PIN</span>
+        <input id="privateConfirm" type="password" inputmode="numeric" autocomplete="off" placeholder="再次输入 PIN">
+      </label>
+      <p class="form-error" id="privateError" role="alert" hidden></p>
+    </form>
+    <footer class="modal-foot">
+      <span class="hint">PIN 保存在本浏览器，只用于界面锁定。</span>
+      <span class="modal-foot-actions">
+        <button class="ghost small" id="privateCancel" type="button">取消</button>
+        <button class="primary small" id="privateSubmit" type="submit" form="privateForm">解锁</button>
+      </span>
+    </footer>
+  </div>
+</div>
+
+<div class="overlay viewer-overlay" id="viewerOverlay" hidden>
+  <div class="viewer-shell details-hidden" id="viewerShell" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
+    <header class="viewer-head">
+      <div class="viewer-heading">
+        <h3 id="viewerTitle">生成结果</h3>
+        <span class="viewer-index" id="viewerIndex"></span>
+      </div>
+      <div class="modal-actions">
+        <button class="ghost small" id="viewerFavorite" type="button" aria-pressed="false">收藏</button>
+        <button class="ghost small" id="viewerDownload" type="button">下载</button>
+        <button class="ghost small" id="viewerDetailsToggle" type="button" aria-expanded="false" aria-controls="viewerDetail">详情</button>
+        <button class="icon-button" id="viewerClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="viewer-body">
+      <div class="viewer-stage" id="viewerStage">
+        <button class="viewer-nav prev" id="viewerPrev" type="button" aria-label="上一张">‹</button>
+        <div class="viewer-canvas" id="viewerCanvas">
+          <img id="viewerImage" alt="生成结果" draggable="false">
+          <div class="viewer-nsfw-cover" id="viewerNsfwCover" hidden>
+            <span class="viewer-nsfw-label">NSFW</span>
+            <button class="primary small" id="viewerNsfwReveal" type="button">显示 NSFW 内容</button>
+          </div>
+        </div>
+        <button class="viewer-nav next" id="viewerNext" type="button" aria-label="下一张">›</button>
+        <div class="viewer-tools" id="viewerTools" role="group" aria-label="图像缩放">
+          <button class="ghost tiny" id="viewerZoomOut" type="button" aria-label="缩小">−</button>
+          <button class="ghost tiny" id="viewerZoomFit" type="button">适应</button>
+          <button class="ghost tiny" id="viewerZoomActual" type="button">1:1</button>
+          <button class="ghost tiny" id="viewerZoomIn" type="button" aria-label="放大">+</button>
+          <span class="viewer-zoom-value" id="viewerZoomValue">100%</span>
+        </div>
+      </div>
+      <aside class="viewer-detail" id="viewerDetail">
+        <div class="viewer-actions">
+          <button class="ghost small" id="viewerCopy" type="button">复制提示词</button>
+          <button class="ghost small" id="viewerReference" type="button">作参考图</button>
+          <button class="ghost small" id="viewerReplay" type="button">复用参数</button>
+          <button class="ghost small" id="viewerNsfw" type="button">标记 NSFW</button>
+          <button class="ghost small" id="viewerPrivate" type="button">移入私密空间</button>
+          <button class="ghost small danger-text" id="viewerDelete" type="button">删除结果</button>
+        </div>
+        <dl class="viewer-facts" id="viewerFacts"></dl>
+        <section class="viewer-text-block">
+          <h4>提示词</h4>
+          <p id="viewerPrompt"></p>
+        </section>
+        <section class="viewer-text-block" id="viewerNegativeBlock">
+          <h4>负向提示词</h4>
+          <p id="viewerNegative"></p>
+        </section>
+        <section class="viewer-text-block" id="viewerLorasBlock" hidden>
+          <h4>LoRA</h4>
+          <div class="viewer-loras" id="viewerLoras"></div>
+        </section>
+        <span class="viewer-meta" id="viewerMeta"></span>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="loraDetailOverlay" hidden>
+  <div class="modal lora-detail-modal" role="dialog" aria-modal="true" aria-labelledby="loraDetailTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="loraDetailTitle">LoRA 详情</h3>
+        <p class="hint" id="loraDetailSubtitle"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-button" id="loraDetailClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="modal-body lora-detail-body" id="loraDetailBody"></div>
+    <footer class="modal-foot">
+      <span class="hint" id="loraDetailSource"></span>
+      <span class="modal-foot-actions">
+        <button class="ghost small" id="loraDetailCopy" type="button">复制触发词</button>
+      </span>
+    </footer>
+  </div>
+</div>
+<div class="card-menu" id="cardMenu" role="menu" hidden></div>
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+<script type="module" src="scripts/main.js"></script>
+</body>
+</html>

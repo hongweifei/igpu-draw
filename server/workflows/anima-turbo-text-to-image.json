@@ -1,0 +1,148 @@
+{
+  "meta": {
+    "positive": "77",
+    "negative": "75",
+    "prefix": "46",
+    "inputs": {
+      "cfgScale": [
+        "76",
+        "cfg"
+      ],
+      "seed": [
+        "76",
+        "seed"
+      ],
+      "steps": [
+        "76",
+        "steps"
+      ],
+      "width": [
+        "74",
+        "width"
+      ],
+      "height": [
+        "74",
+        "height"
+      ],
+      "batchSize": [
+        "74",
+        "batch_size"
+      ]
+    },
+    "loraModel": "78",
+    "loraClip": "71",
+    "unet": [
+      "78",
+      "unet_name"
+    ],
+    "clip": [
+      "71",
+      "clip_name"
+    ],
+    "vae": [
+      "72",
+      "vae_name"
+    ]
+  },
+  "workflow": {
+    "46": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": [
+          "73",
+          0
+        ],
+        "filename_prefix": "igpu-draw/anima"
+      }
+    },
+    "71": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen_3_06b_base.safetensors",
+        "type": "stable_diffusion",
+        "device": "default"
+      }
+    },
+    "72": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "qwen_image_vae.safetensors"
+      }
+    },
+    "73": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": [
+          "76",
+          0
+        ],
+        "vae": [
+          "72",
+          0
+        ]
+      }
+    },
+    "74": {
+      "class_type": "EmptyLatentImage",
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
+    },
+    "75": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "clip": [
+          "71",
+          0
+        ],
+        "text": ""
+      }
+    },
+    "76": {
+      "class_type": "KSampler",
+      "inputs": {
+        "model": [
+          "78",
+          0
+        ],
+        "seed": 42,
+        "steps": 8,
+        "cfg": 1,
+        "sampler_name": "er_sde",
+        "scheduler": "beta",
+        "positive": [
+          "77",
+          0
+        ],
+        "negative": [
+          "75",
+          0
+        ],
+        "latent_image": [
+          "74",
+          0
+        ],
+        "denoise": 1
+      }
+    },
+    "77": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "clip": [
+          "71",
+          0
+        ],
+        "text": ""
+      }
+    },
+    "78": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "anima-turbo-v1.2b.safetensors",
+        "weight_dtype": "default"
+      }
+    }
+  }
+}

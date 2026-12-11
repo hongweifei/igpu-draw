@@ -1,0 +1,6 @@
+/.tmp/
+/engines/
+/results/
+/config/
+/tunableop_results*.csv
+/engines.json

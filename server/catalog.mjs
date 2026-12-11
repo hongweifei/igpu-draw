@@ -1,0 +1,253 @@
+import { customPresets } from "./models/custom.mjs";
+
+// 模型目录：通道能力、预设与请求校验。
+//
+// 每个预设挂载一条通道，通道在启动时由预设声明，不存在运行时切换。
+// 通道能力（参考图张数、蒙版、LoRA 数量与图像预览）由通道与预设共同决定：
+// 参考图通道需要预设提供编辑用的权重或工作流，缺了就不接收参考图。
+
+const CHANNELS = [
+  {
+    id: "npu",
+    label: "VigenFlow（NPU）",
+    note: "NPU 加速，LoRA 资源最丰富，原生参考图编辑",
+    references: 10,
+    mask: false,
+    loras: 8,
+    preview: false,
+  },
+  {
+    id: "thenoise",
+    label: "TheNoise",
+    note: "ROCm / CUDA 指令式编辑，参考图一次送入",
+    references: 4,
+    mask: false,
+    loras: 8,
+    preview: false,
+  },
+  {
+    id: "comfyui",
+    label: "ComfyUI",
+    note: "节点化工作流，动态显存，可扩展控制与放大",
+    references: 1,
+    mask: false,
+    loras: 8,
+    preview: true,
+  },
+  {
+    id: "sd-cpp",
+    label: "stable-diffusion.cpp",
+    note: "本地权重推理，参考图、蒙版与 LoRA 齐全",
+    references: 4,
+    mask: true,
+    loras: 8,
+    preview: true,
+  },
+];
+
+function findChannel(id) {
+  return CHANNELS.find((channel) => channel.id === id) ?? null;
+}
+
+export function channelLabel(id) {
+  return findChannel(id)?.label ?? id;
+}
+
+const PROMPT_STYLE_LABELS = { tags: "标签式", natural: "自然语言" };
+
+export function promptStyleLabel(style) {
+  return PROMPT_STYLE_LABELS[style] ?? PROMPT_STYLE_LABELS.natural;
+}
+
+export const PRESETS = [
+  {
+    id: "anima-turbo-512",
+    label: "Anima Turbo 512",
+    note: "小图最快，512 约 23 秒",
+    recipe: "anima",
+    family: "Anima Turbo",
+    promptStyle: "tags",
+    steps: 8,
+    cfgScale: 1,
+    width: 512,
+    height: 512,
+    sizeMultiple: 8,
+    maxSize: 512,
+    channel: "thenoise",
+    siteBaseModels: ["Anima"],
+    config: {
+      dit: "diffusion_models/anima-turbo-v1.2b.safetensors",
+      vae: "vae/qwen_image_vae.safetensors",
+      textEncoder: "text_encoders/qwen_3_06b_base.safetensors",
+      edit: false,
+    },
+  },
+  {
+    id: "anima-turbo-comfyui",
+    label: "Anima Turbo 1024",
+    note: "大图与控制图，1024 约 103 秒",
+    recipe: "anima",
+    family: "Anima Turbo",
+    promptStyle: "tags",
+    steps: 8,
+    cfgScale: 1,
+    width: 1024,
+    height: 1024,
+    sizeMultiple: 16,
+    maxSize: 1536,
+    channel: "comfyui",
+    siteBaseModels: ["Anima"],
+    config: {
+      unet: "anima-turbo-v1.2b.safetensors",
+      clip: "qwen_3_06b_base.safetensors",
+      vae: "qwen_image_vae.safetensors",
+      textToImage: "anima-turbo-text-to-image.json",
+    },
+  },
+  {
+    id: "flux2-klein-4b",
+    label: "FLUX.2 Klein 4B",
+    note: "写实照片与文字排版，四步蒸馏",
+    recipe: "flux2-klein-4b",
+    family: "FLUX.2 Klein",
+    promptStyle: "natural",
+    steps: 4,
+    cfgScale: 1,
+    width: 1024,
+    height: 1024,
+    sizeMultiple: 16,
+    stepsOptions: [4],
+    channel: "npu",
+    siteBaseModels: ["Flux.2 Klein 4B-base", "Flux.2 Klein 4B"],
+    config: {
+      model: "flux2-klein-4B",
+      editModel: "flux2-klein-4B-edit",
+      referenceLimit: 4,
+    },
+  },
+  {
+    id: "flux2-klein-4b-comfyui",
+    label: "FLUX.2 Klein 4B（ComfyUI）",
+    note: "节点化工作流，参考潜变量编辑",
+    recipe: "flux2-klein-4b",
+    family: "FLUX.2 Klein",
+    promptStyle: "natural",
+    steps: 4,
+    cfgScale: 1,
+    width: 1024,
+    height: 1024,
+    sizeMultiple: 16,
+    channel: "comfyui",
+    siteBaseModels: ["Flux.2 Klein 4B-base", "Flux.2 Klein 4B"],
+    config: {
+      unet: "flux-2-klein-4b.safetensors",
+      clip: "qwen_3_4b.safetensors",
+      vae: "flux2-vae.safetensors",
+      textToImage: "flux2-klein-text-to-image.json",
+      referenceEdit: "flux2-klein-reference-edit.json",
+    },
+  },
+];
+
+// 内置预设与用户自定义模型合并后的完整目录。
+export function allPresets() {
+  return [...PRESETS, ...customPresets()];
+}
+
+// 当前 VigenFlow 模型接收的基础模型；站点下载用它判定能否注册。
+export function siteBaseModelsForModel(model) {
+  const preset = allPresets().find(
+    (item) => item.channel === "npu" && (item.config.model === model || item.config.editModel === model),
+  );
+  return preset?.siteBaseModels ?? [];
+}
+
+export function findPreset(id) {
+  if (typeof id !== "string" || id === "") {
+    throw new Error("缺少模型标识");
+  }
+  const preset = allPresets().find((item) => item.id === id);
+  if (preset === undefined) {
+    throw new Error(`未知的模型标识：${id}`);
+  }
+  return preset;
+}
+
+function presetSupportsMask(preset) {
+  return findChannel(preset.channel).mask;
+}
+
+export function presetLoraLimit(preset) {
+  return findChannel(preset.channel)?.loras ?? 0;
+}
+
+// 通道在当前预设上能接收的参考图张数。
+function presetReferenceLimit(preset) {
+  const channel = findChannel(preset.channel);
+  const config = preset.config;
+  if (preset.channel === "npu") {
+    if (config.editModel === undefined) {
+      return 0;
+    }
+    return config.referenceLimit ?? channel.references;
+  }
+  if (preset.channel === "comfyui") {
+    return config.referenceEdit === undefined ? 0 : channel.references;
+  }
+  if (preset.channel === "thenoise") {
+    return config.edit === true ? channel.references : 0;
+  }
+  if (preset.channel === "sd-cpp") {
+    return config.nativeReferences === true ? channel.references : 1;
+  }
+  return 0;
+}
+
+// 请求在当前预设上不可行的原因；可行时返回空字符串。
+export function requestRejection(preset, options) {
+  const references = Array.isArray(options.references) ? options.references.length : 0;
+  const mask = typeof options.mask === "string" && options.mask !== "";
+  if (mask && !presetSupportsMask(preset)) {
+    return "不支持蒙版";
+  }
+  if (references === 0) {
+    return "";
+  }
+  const limit = presetReferenceLimit(preset);
+  if (references > limit) {
+    return `最多接收 ${limit} 张参考图，本次有 ${references} 张`;
+  }
+  return "";
+}
+
+// 目录视图：模型、通道与后端信息一次性交给前端，避免前端自行推断能力。
+export function catalogView(backend) {
+  return {
+    presets: allPresets().map((preset) => ({
+      id: preset.id,
+      label: preset.label,
+      note: preset.note,
+      recipe: preset.recipe,
+      family: preset.family,
+      promptStyle: preset.promptStyle,
+      promptStyleLabel: promptStyleLabel(preset.promptStyle),
+      steps: preset.steps,
+      cfgScale: preset.cfgScale,
+      width: preset.width,
+      height: preset.height,
+      sizeMultiple: preset.sizeMultiple,
+      maxSize: preset.maxSize ?? null,
+      stepsOptions: preset.stepsOptions ?? null,
+      channel: preset.channel,
+      siteBaseModels: preset.siteBaseModels ?? [],
+      channelLabel: channelLabel(preset.channel),
+      referenceLimit: presetReferenceLimit(preset),
+      mask: presetSupportsMask(preset),
+      loraLimit: presetLoraLimit(preset),
+      custom: preset.custom === true,
+      npu: preset.channel === "npu" ? preset.config : null,
+    })),
+    channels: CHANNELS,
+    backend,
+  };
+}

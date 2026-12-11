@@ -1,0 +1,150 @@
+// 生成作业的记录与生命周期。
+//
+// 一次作业由后端在执行过程中报告阶段、进度与预览；作业结束后保留结果与错误，
+// 供界面轮询。取消作业先标记状态，再调用后端注册的取消回调。
+
+import { randomUUID } from "node:crypto";
+import { deleteResult, queueSaveGeneration } from "./results.mjs";
+
+const jobs = new Map();
+
+function requireJob(id) {
+  const job = jobs.get(id);
+  if (job === undefined) {
+    throw new Error("作业不存在");
+  }
+  return job;
+}
+
+export function startJob({ kind, channel, preset, options, run }) {
+  const job = {
+    id: randomUUID(),
+    kind,
+    channel,
+    recipe: preset.recipe,
+    status: "running",
+    error: null,
+    progress: { stage: "queued", completed: 0, total: options.steps ?? 1, detail: "" },
+    preview: null,
+    previewMime: "image/png",
+    previewVersion: 0,
+    images: [],
+    result: null,
+    started: Date.now(),
+    cancelled: false,
+    cancelHandler: null,
+  };
+  jobs.set(job.id, job);
+
+  const context = {
+    get cancelled() {
+      return job.cancelled;
+    },
+    progress(update) {
+      job.progress = { ...job.progress, ...update };
+    },
+    preview(base64, mime = "image/png") {
+      if (typeof base64 !== "string" || base64 === "") {
+        return;
+      }
+      job.preview = base64;
+      job.previewMime = mime;
+      job.previewVersion += 1;
+    },
+    external(id, cancel) {
+      job.cancelHandler = cancel;
+      job.externalJobId = id;
+    },
+  };
+
+  Promise.resolve()
+    .then(() => run(context))
+    .then(async (result) => {
+      if (job.cancelled) {
+        return;
+      }
+      const images = result?.images ?? [];
+      if (job.kind === "generate" && images.length > 0) {
+        job.progress = { ...job.progress, stage: "saving" };
+        const saved = await queueSaveGeneration({
+          channel: job.channel,
+          preset,
+          options,
+          images,
+          started: job.started,
+          finished: Date.now(),
+        });
+        if (job.cancelled) {
+          await deleteResult(saved.id).catch(() => {});
+          return;
+        }
+        job.result = saved;
+        job.images = [];
+      } else {
+        job.images = images;
+      }
+      job.preview = null;
+      job.status = "completed";
+    })
+    .catch((error) => {
+      if (job.cancelled) {
+        return;
+      }
+      job.preview = null;
+      job.status = "failed";
+      job.error = error.message;
+    });
+
+  return { jobId: job.id };
+}
+
+export function jobView(id, sincePreview = null) {
+  const job = requireJob(id);
+  const version = sincePreview === null || sincePreview === "" ? null : Number(sincePreview);
+  const includePreview = version === null || !Number.isFinite(version) || version !== job.previewVersion;
+  return {
+    id: job.id,
+    kind: job.kind,
+    status: job.status,
+    error: job.error,
+    backend: job.channel,
+    recipe: job.recipe,
+    progress: { ...job.progress, elapsedMs: Date.now() - job.started },
+    preview: includePreview ? job.preview : null,
+    previewMime: job.previewMime,
+    previewVersion: job.previewVersion,
+    images: job.images,
+    result: job.result,
+  };
+}
+
+export function activeJobView() {
+  let active = null;
+  for (const job of jobs.values()) {
+    if (job.status !== "running") {
+      continue;
+    }
+    if (active === null || job.started > active.started) {
+      active = job;
+    }
+  }
+  return active === null ? null : jobView(active.id);
+}
+
+export async function cancelJob(id) {
+  const job = requireJob(id);
+  if (job.status === "running") {
+    job.cancelled = true;
+    job.preview = null;
+    try {
+      if (job.cancelHandler !== null) {
+        await job.cancelHandler();
+      }
+    } catch (error) {
+      job.error = `停止请求未完成：${error.message}`;
+    } finally {
+      job.status = "cancelled";
+    }
+  }
+  return { id, status: job.status };
+}

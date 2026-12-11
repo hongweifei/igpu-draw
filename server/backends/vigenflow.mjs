@@ -1,0 +1,309 @@
+// VigenFlow：进程管理、HTTP 客户端、权重布局与生成流程。
+//
+// 服务端由 start_windows.bat 拉起，以 cmd.exe 启动，停止时必须连同整棵进程树一起结束，
+// 否则它会变成孤儿继续占用端口与 NPU 内存。服务端把每个模型的权重解析为
+// 「权重根 + 权重目录名」，权重根跟着程序包位置走。
+
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { engineHome, engineWeights, findEngine, requireEngine } from "../engines/registry.mjs";
+import { killTree, portOwnerPid, waitPortReleased } from "../engines/processes.mjs";
+import { sleep } from "../util.mjs";
+
+export const channel = "npu";
+export const engineId = "vigenflow";
+
+const engine = findEngine(engineId);
+const PORT = engine.port;
+const BASE = `http://127.0.0.1:${PORT}`;
+const REQUEST_TIMEOUT_MS = 15 * 60 * 1000;
+const START_TIMEOUT_MS = 300000;
+const POLL_INTERVAL_MS = 800;
+const PORT_RELEASE_TIMEOUT_MS = 15000;
+
+// 服务端的模型标识到权重目录名的对应关系，取自发行包里的 prepare/prepare_models.jsonc。
+const WEIGHTS_DIRECTORIES = {
+  "flux2-klein-4B": "flux2_klein_4B",
+  "flux2-klein-4B-edit": "flux2_klein_4B",
+  "flux1-schnell": "flux1_schnell",
+  "z-image-turbo": "z_image_turbo",
+  "krea2-turbo": "krea2_turbo",
+  "qwen-image-2.1-turbo": "qwen_image_2_1_turbo",
+  "qwen-image-2.1-turbo-edit": "qwen_image_2_1_turbo",
+  "flux3-image-klein": "flux3_image_klein",
+  "flux3-image-klein-edit": "flux3_image_klein",
+  "moss-image-sft": "moss_image_sft",
+  "seedvr2-3B": "seedvr2",
+  "ltx-video-2B": "ltx_video_2B",
+};
+
+let serverProcess = null;
+let activeModel = null;
+let loadedPresetId = null;
+
+// 模型对应的权重目录名。
+export function weightsDirectory(model) {
+  const directory = WEIGHTS_DIRECTORIES[model];
+  if (directory === undefined) {
+    throw new Error(`VigenFlow 模型 ${model} 没有对应的权重目录`);
+  }
+  return directory;
+}
+
+// 权重根目录：跟着程序包位置走，服务端与 iGPU Draw 必须指向同一个目录。
+export function weightsRoot() {
+  return engineWeights(engine);
+}
+
+// 某个模型的权重目录绝对路径。
+function modelWeightsPath(model) {
+  const root = weightsRoot();
+  if (root === null) {
+    throw new Error("VigenFlow 没有找到权重根目录，先安装 VigenFlow 程序包");
+  }
+  return path.join(root, weightsDirectory(model));
+}
+
+async function probe() {
+  try {
+    const response = await fetch(`${BASE}/v1/models`, { signal: AbortSignal.timeout(1500) });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function request(route, body, timeoutMs = REQUEST_TIMEOUT_MS, signal = null) {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const response = await fetch(BASE + route, {
+    method: body === undefined ? "GET" : "POST",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: signal === null ? timeout : AbortSignal.any([timeout, signal]),
+  });
+  const text = await response.text();
+  const payload = text === "" ? {} : JSON.parse(text);
+  if (!response.ok) {
+    const message = payload.error ?? payload.detail ?? payload.message ?? `VigenFlow 返回 ${response.status}`;
+    throw new Error(typeof message === "string" ? message : JSON.stringify(message));
+  }
+  return payload;
+}
+
+// 编辑接口用 multipart 传递参考图，每张图一个 image 字段。
+async function edit(route, fields, images, timeoutMs = REQUEST_TIMEOUT_MS, signal = null) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) {
+    form.append(key, String(value));
+  }
+  for (const [index, image] of images.entries()) {
+    form.append("image", new Blob([image], { type: "image/png" }), `reference-${index}.png`);
+  }
+  const response = await fetch(BASE + route, {
+    method: "POST",
+    headers: { Accept: "application/json" },
+    body: form,
+    signal: signal === null ? AbortSignal.timeout(timeoutMs) : AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]),
+  });
+  const text = await response.text();
+  const payload = text === "" ? {} : JSON.parse(text);
+  if (!response.ok) {
+    const message = payload.error ?? payload.detail ?? payload.message ?? `VigenFlow 返回 ${response.status}`;
+    throw new Error(typeof message === "string" ? message : JSON.stringify(message));
+  }
+  return payload;
+}
+
+// 服务端公布的模型能力：可用尺寸、步数、参考图上限与 LoRA 清单。
+export async function models() {
+  const payload = await probe();
+  if (payload === null) {
+    return null;
+  }
+  const result = {};
+  for (const item of payload.data ?? []) {
+    result[item.id] = {
+      id: item.id,
+      steps: item.supported_steps ?? [],
+      defaultSteps: item.default_steps ?? null,
+      sizes: item.supported_sizes ?? [],
+      sizeLimits: item.size_limits ?? null,
+      referenceLimit: item.reference_limit ?? 0,
+      referenceTokenLimit: item.reference_token_limit ?? 0,
+      nativeReferences: item.native_references === true,
+      editsImage: item.edits_image === true,
+      loras: (item.loras ?? []).map((lora) => ({
+        id: lora.name,
+        label: lora.name,
+        file: lora.file ?? "",
+        weight: lora.scale ?? 1,
+        trigger: lora.trigger ?? "",
+        license: lora.license ?? "",
+        status: lora.status ?? "unknown",
+        steps: lora.steps ?? null,
+      })),
+    };
+  }
+  return result;
+}
+
+export function stop() {
+  if (serverProcess !== null) {
+    killTree(serverProcess.pid);
+    serverProcess = null;
+  }
+  activeModel = null;
+  loadedPresetId = null;
+  const owner = portOwnerPid(PORT, "vgf-serve");
+  if (owner !== null) {
+    killTree(owner);
+  }
+}
+
+export async function start(preset) {
+  if (preset === null || preset.channel !== channel) {
+    throw new Error("当前模型不走 VigenFlow 通道，换一个模型再启动");
+  }
+  await ensure(preset.config.model);
+}
+
+export async function load(preset, context = null) {
+  context?.progress?.({ stage: "loading", completed: 0, total: 1, detail: "启动 VigenFlow" });
+  await ensure(preset.config.model, context);
+  loadedPresetId = preset.id;
+  context?.progress?.({ stage: "ready", completed: 1, total: 1, detail: "装载完成" });
+}
+
+export async function ensure(model, context = null) {
+  requireEngine(engineId);
+  if (activeModel === model) {
+    if (await probe() !== null) {
+      return;
+    }
+    activeModel = null;
+  }
+  stop();
+  if (!(await waitPortReleased(PORT, PORT_RELEASE_TIMEOUT_MS))) {
+    throw new Error(`VigenFlow 端口 ${PORT} 仍被其他进程占用，无法启动`);
+  }
+  const weights = modelWeightsPath(model);
+  if (!existsSync(weights)) {
+    throw new Error(`VigenFlow 权重未就绪：缺少 ${weightsDirectory(model)}，在引擎面板里准备权重`);
+  }
+
+  serverProcess = spawn(
+    "cmd.exe",
+    [
+      "/c",
+      "start_windows.bat",
+      "--model",
+      model,
+      "--port",
+      String(PORT),
+      "--weights-path",
+      weights,
+    ],
+    { cwd: engineHome(engineId), windowsHide: true, stdio: "ignore" },
+  );
+  serverProcess.on("error", (error) => {
+    console.error(`VigenFlow 启动失败：${error.message}`);
+    serverProcess = null;
+    activeModel = null;
+  });
+  serverProcess.on("exit", () => {
+    serverProcess = null;
+    activeModel = null;
+  });
+
+  const deadline = Date.now() + START_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await sleep(POLL_INTERVAL_MS);
+    if (context?.cancelled) {
+      stop();
+      throw new Error("作业已取消");
+    }
+    if (await probe() !== null) {
+      activeModel = model;
+      return;
+    }
+  }
+  throw new Error("VigenFlow 在规定时间内没有就绪");
+}
+
+export async function runtime() {
+  const health = await probe();
+  return {
+    running: health !== null,
+    presetId: loadedPresetId,
+    model: activeModel,
+  };
+}
+
+export async function generate(preset, options, context) {
+  const config = preset.config;
+  const references = options.references ?? [];
+  const model = references.length > 0 ? config.editModel : config.model;
+  if (model === undefined) {
+    throw new Error(`${preset.label} 没有配套的 VigenFlow 编辑模型`);
+  }
+
+  context.progress({ stage: "loading", completed: 0, total: options.steps, detail: "启动 VigenFlow" });
+  const controller = new AbortController();
+  // VigenFlow 没有公开的取消接口：中止连接并结束服务端进程，确保 NPU 停止工作。
+  context.external("vigenflow", () => {
+    controller.abort();
+    stop();
+  });
+  try {
+    await ensure(model, context);
+    loadedPresetId = preset.id;
+  } catch (error) {
+    if (context.cancelled) {
+      throw new Error("作业已取消");
+    }
+    throw error;
+  }
+  if (context.cancelled) {
+    throw new Error("作业已取消");
+  }
+
+  const body = {
+    model,
+    prompt: options.prompt,
+    negative_prompt: options.negativePrompt ?? "",
+    n: options.batchSize ?? 1,
+    size: `${options.width}x${options.height}`,
+    seed: options.seed,
+    // keep_denoising 是布尔开关：保持去噪权重常驻，后续生成不必重新装载。
+    // 它与重绘强度无关，重绘强度由 VigenFlow 自身的采样过程决定。
+    keep_denoising: true,
+  };
+  if (options.steps !== undefined) {
+    body.steps = options.steps;
+  }
+  if (options.loras !== undefined && options.loras.length > 0) {
+    body.loras = options.loras.map((item) => item.id);
+  }
+
+  context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "等待采样" });
+  let payload;
+  try {
+    if (references.length > 0) {
+      const images = references.map((reference) => Buffer.from(reference, "base64"));
+      payload = await edit("/v1/images/edits", body, images, REQUEST_TIMEOUT_MS, controller.signal);
+    } else {
+      payload = await request("/v1/images/generations", body, REQUEST_TIMEOUT_MS, controller.signal);
+    }
+  } catch (error) {
+    if (context.cancelled || error.name === "AbortError") {
+      throw new Error("作业已取消");
+    }
+    throw error;
+  }
+  const images = (payload.data ?? []).map((item) => item.b64_json).filter(Boolean);
+  if (images.length === 0) {
+    throw new Error("VigenFlow 没有返回图片");
+  }
+  return { images };
+}

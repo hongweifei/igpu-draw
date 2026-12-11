@@ -1,0 +1,373 @@
+# iGPU Draw
+
+[中文](#中文) | [English](#english)
+
+本地优先的图像生成工作台。它把模型、LoRA、推理引擎、下载任务与生成结果放在同一个界面里，直接面向本机的 ComfyUI、stable-diffusion.cpp、TheNoise 与 VigenFlow。
+
+A local-first image generation workbench. It brings models, LoRAs, inference engines, downloads, and generated results into one interface for ComfyUI, stable-diffusion.cpp, TheNoise, and VigenFlow running on the local machine.
+
+## 界面 / Screenshots
+
+<p align="center">
+  <img src="docs/images/main.png" alt="iGPU Draw 主界面 / Main workspace" width="100%">
+</p>
+<p align="center"><sub>主界面 / Main workspace</sub></p>
+
+<p align="center">
+  <img src="docs/images/model-site.png" alt="Civitai 模型站点 / Civitai model site" width="47%">
+  <img src="docs/images/lora-site.png" alt="LoRA 站点 / LoRA site" width="47%">
+</p>
+
+<p align="center"><sub>模型站点 / Model site · LoRA 站点 / LoRA site</sub></p>
+
+---
+
+## 中文
+
+### 功能
+
+- **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise 与 VigenFlow 使用同一套请求、作业与结果模型。
+- **内置预设**：Anima Turbo 512、Anima Turbo 1024、FLUX.2 Klein 4B（VigenFlow）与 FLUX.2 Klein 4B（ComfyUI）。
+- **自定义模型**：接入本机检查点、UNet / CLIP / VAE 组合、stable-diffusion.cpp recipe 或 VigenFlow 模型。
+- **生成模式**：文生图、图生图、局部重绘；通道是否支持参考图与蒙版由服务端目录明确给出。
+- **实时预览**：支持预览帧的通道会在生成过程中推送首帧与后续进度。
+- **LoRA 管理**：本地 LoRA 清单、触发词、详情、按通道筛选、VigenFlow 清单注册。
+- **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器。
+- **模型管理**：本地导入、直链安装、ModelScope / Hugging Face 仓库安装、删除与目录浏览。
+- **下载管理器**：网络与进程任务统一排队，支持暂停、继续、取消、重试、清理与打开所在目录。
+- **提示词助手**：调用 OpenAI 兼容接口，把中文描述、参考图与当前模型信息转换为英文提示词。
+- **结果管理**：持久化结果、详情查看、缩放拖动、收藏、NSFW 自动判断、手动标记、全部 / SFW / NSFW 筛选、私密空间。
+- **引擎管理**：引擎安装、路径解析、状态探测、模型装载与卸载、VigenFlow 权重准备。
+- **资源监控**：统一内存、专用显存、共享显存与处理器占用。
+
+### 架构
+
+```mermaid
+flowchart LR
+  UI["Browser UI<br/>public"] --> API["HTTP API<br/>server/api"]
+  API --> JOBS["Generation jobs<br/>server/jobs.mjs"]
+  API --> DOWNLOADS["Download manager"]
+  API --> MODELS["Model inventory"]
+  API --> LORAS["LoRA management"]
+  JOBS --> SD["stable-diffusion.cpp"]
+  JOBS --> TN["TheNoise"]
+  JOBS --> CF["ComfyUI"]
+  JOBS --> VF["VigenFlow"]
+  JOBS --> RESULTS["Result store"]
+```
+
+服务端只监听 `127.0.0.1`，通过原生 Node.js HTTP 服务提供 API 与静态文件。每个推理后端在自己的模块里维护进程、协议与模型状态；生成请求由 `server/generation.mjs` 校验后交给 `server/jobs.mjs`，作业状态由界面轮询。
+
+### 运行环境
+
+- Windows 10 / 11 x64。
+- Node.js 20 或更新版本。
+- 至少一个可用的推理后端及其运行时。
+- 不需要 `npm install`，项目没有第三方 Node.js 依赖。
+
+ComfyUI 可以通过 ComfyUI Desktop 独立安装；stable-diffusion.cpp、TheNoise 与 VigenFlow 都可以在界面内安装，也可以在 `engines.json` 中指定已有运行时。
+
+### 快速开始
+
+```cmd
+cd igpu-draw
+start.cmd
+```
+
+也可以直接启动：
+
+```cmd
+node server\index.mjs
+```
+
+然后访问 <http://127.0.0.1:8765>。
+
+首次使用时：
+
+1. 打开「模型」页签，导入本地模型或从模型站点下载。
+2. 确认模型根目录与类别；默认工作台模型目录是仓库同级的 `models`。
+3. 打开「引擎」面板，确认目标后端已安装并可用。
+4. 在顶部选择一个模型，填写提示词，开始生成。模型会在需要时自动装载。
+5. 在结果区使用「全部 / SFW / NSFW」筛选，或进入私密空间。
+
+### 模型目录
+
+默认工作台模型目录：
+
+```text
+..\models
+```
+
+可以通过 `MODEL_DIR` 指向其他位置。目录约定：
+
+```text
+models/
+├─ checkpoints/
+├─ diffusion_models/
+├─ text_encoders/
+├─ vae/
+├─ upscale_models/
+├─ controlnet/
+└─ loras/
+```
+
+ComfyUI 使用自己的 `models` 目录；工作台会从 ComfyUI Desktop 的安装位置自动发现它，也会读取 `extra_model_paths.yaml` 中的额外路径。模型站点下载时可以选择工作台目录或 ComfyUI 目录。
+
+`tools/setup_models.py` 可以根据上述目录约定，从 Hugging Face 缓存建立硬链接。默认缓存位于用户目录下的 `.cache/huggingface/hub`，可用 `MODEL_CACHE` 覆盖。
+
+### 推理引擎
+
+| 引擎 | 默认端口 | 说明 |
+|---|---:|---|
+| stable-diffusion.cpp | 1235 | 本地权重推理，支持参考图、蒙版与 LoRA |
+| TheNoise | 8002 | ROCm / CUDA 指令式编辑；官方 Windows 发行包按 GPU 自动选择 |
+| ComfyUI | 8188 | 节点式工作流，Anima 1024 与 FLUX.2 Klein 预设使用此通道 |
+| VigenFlow | 11283 | NPU 加速，FLUX.2 Klein 4B 预设使用此通道 |
+
+引擎默认安装在 `engines/<id>`。可以设置 `IGPU_DRAW_ENGINES` 改变引擎根目录，或在仓库根目录创建 `engines.json`：
+
+```json
+{
+  "comfyui": "D:\\Applications\\ComfyUI",
+  "vigenflow": { "path": "D:\\Applications\\VigenFlow\\runtime" }
+}
+```
+
+也可以使用 `IGPU_DRAW_ENGINE_<ID>` 环境变量覆盖单个引擎路径，例如 `IGPU_DRAW_ENGINE_COMFYUI`、`IGPU_DRAW_ENGINE_VIGENFLOW`。`engines.json` 属于本机配置，已被 `.gitignore` 排除。
+
+### 配置
+
+| 环境变量 | 默认值 | 用途 |
+|---|---|---|
+| `PORT` | `8765` | HTTP 服务端口 |
+| `MODEL_DIR` | 仓库同级 `models` | 工作台模型根目录 |
+| `IGPU_DRAW_ENGINES` | `./engines` | 引擎根目录 |
+| `IGPU_DRAW_CONFIG` | `./config` | 本机配置文件目录 |
+| `IGPU_DRAW_RESULTS` | `./results` | 生成结果目录 |
+| `CIVITAI_HOST` | `civitai.red`，回退 `civitai.com` | Civitai 接口首选主机 |
+| `DOWNLOAD_NETWORK_CONCURRENCY` | `2` | 同时进行的网络下载数 |
+| `HF_ENDPOINT` | `https://huggingface.co` | Hugging Face 镜像或代理地址 |
+| `MODEL_CACHE` | 用户缓存目录 | 模型缓存位置 |
+| `THENOISE_TARGET` | 自动检测 | 强制 TheNoise 发行包目标，例如 `gfx1152` 或 `cuda` |
+
+TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases) 选择匹配的 Windows 便携包；无法识别时可以设置 `THENOISE_TARGET`。大于 2 GB 的发行包会按分片下载、校验后合并。
+
+高级运行参数包括 `SD_MAX_VRAM`、`SD_CACHE_MODE`、`COMFYUI_ATTENTION`、`COMFYUI_FAST`、`COMFYUI_TRITON`、`COMFYUI_EASY_CACHE` 等，具体含义见对应后端源码。
+
+### 目录结构
+
+```text
+.
+├─ public/                 # 浏览器界面
+│  ├─ scripts/             # 页面模块
+│  └─ styles/              # 样式与组件样式
+├─ server/                 # Node.js 服务端
+│  ├─ api/                 # 按领域拆分的 HTTP 路由
+│  ├─ backends/            # 推理后端适配器
+│  ├─ downloads/           # 下载队列与文件传输
+│  ├─ engines/             # 引擎注册、安装、进程与权重
+│  ├─ models/              # 模型目录、清单、安装与导入
+│  ├─ workflows/           # ComfyUI API 工作流
+│  └─ ...
+├─ tools/setup_models.py   # 按目录约定建立模型链接
+├─ start.cmd               # Windows 启动入口
+└─ README.md
+```
+
+运行时目录 `engines/`、`results/`、`config/`、`.tmp/`、`engines.json` 和 `tunableop_results*.csv` 不进入版本库。
+
+### 主要接口
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/api/catalog` | 模型预设与通道能力 |
+| GET | `/api/status` | 后端运行状态与已装载模型 |
+| GET | `/api/models` | 模型清单、目录与依赖状态 |
+| POST | `/api/generate` | 创建生成作业 |
+| POST | `/api/load` | 装载模型 |
+| POST | `/api/unload` | 卸载模型 |
+| GET | `/api/job/:id` | 查询作业进度、预览与结果 |
+| POST | `/api/cancel/:id` | 停止作业 |
+| GET | `/api/results?content=all\|sfw\|nsfw` | 查询生成结果 |
+| GET | `/api/downloads` | 下载队列 |
+| GET | `/api/engines` | 引擎、安装与权重准备状态 |
+| GET | `/metrics` | 内存、CPU 与 GPU 指标 |
+
+完整路由见 `server/api/`。
+
+### 安全说明
+
+- 服务只监听 `127.0.0.1`，没有账户与访问控制，不要直接暴露到局域网或公网。
+- Civitai API Key 只保存在当前浏览器会话，不写入模型目录或配置文件。
+- 提示词助手的地址、模型与 API Key 保存在浏览器本地存储，直到清除助手配置。
+- 私密空间使用浏览器本地 PIN 校验，结果文件仍然保存在磁盘上；它不是磁盘加密。
+- 生成的图片可能包含 NSFW 内容，请自行确认存储、展示与分发范围。
+
+---
+
+## English
+
+### Features
+
+- **Multiple backends**: ComfyUI, stable-diffusion.cpp, TheNoise, and VigenFlow share one request, job, and result model.
+- **Built-in presets**: Anima Turbo 512, Anima Turbo 1024, FLUX.2 Klein 4B (VigenFlow), and FLUX.2 Klein 4B (ComfyUI).
+- **Custom models**: register local checkpoints, UNet / CLIP / VAE combinations, stable-diffusion.cpp recipes, or VigenFlow models.
+- **Generation modes**: text-to-image, image-to-image, and inpainting. Reference-image and mask support is declared by the server catalog for each channel.
+- **Live preview**: channels that expose preview frames stream the first frame and later progress during generation.
+- **LoRA management**: local LoRA inventory, trigger words, details, channel filtering, and VigenFlow manifest registration.
+- **Model and LoRA sites**: search Civitai, inspect details, choose versions and files, and send downloads to the unified download manager.
+- **Model management**: local import, direct URLs, ModelScope / Hugging Face repository installs, removal, and directory browsing.
+- **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions.
+- **Prompt assistant**: calls an OpenAI-compatible endpoint to turn Chinese descriptions, references, and the current model into an English prompt.
+- **Result management**: persistent results, detail viewer, zoom and pan, favorites, automatic NSFW detection, manual overrides, all / SFW / NSFW filters, and a private space.
+- **Engine management**: installation, path resolution, status probing, model load and unload, and VigenFlow weight preparation.
+- **Resource monitoring**: unified memory, dedicated GPU memory, shared GPU memory, and CPU usage.
+
+### Architecture
+
+The server listens on `127.0.0.1` only and uses the native Node.js HTTP stack for both the API and static files. Each inference backend owns its process, protocol, and model state. `server/generation.mjs` validates a request, `server/jobs.mjs` tracks the job, and the browser polls job state.
+
+### Requirements
+
+- Windows 10 / 11 x64.
+- Node.js 20 or newer.
+- At least one usable inference backend and its runtime.
+- No `npm install`: the project has no third-party Node.js dependencies.
+
+ComfyUI can be installed through ComfyUI Desktop. stable-diffusion.cpp, TheNoise, and VigenFlow can be installed from the engine panel, or an existing runtime can be registered in `engines.json`.
+
+### Quick start
+
+```cmd
+cd igpu-draw
+start.cmd
+```
+
+Or:
+
+```cmd
+node server\index.mjs
+```
+
+Open <http://127.0.0.1:8765>.
+
+First run:
+
+1. Open the Models tab and import a local model or download one from a model site.
+2. Check the model root and category. The default workbench root is a sibling `models` directory.
+3. Open the Engines panel and confirm the target backend is installed.
+4. Select a model at the top, enter a prompt, and generate. The model loads on demand.
+5. Use the All / SFW / NSFW result filter, or enter the private space.
+
+### Model layout
+
+Default workbench model root:
+
+```text
+..\models
+```
+
+Override it with `MODEL_DIR`. Directory convention:
+
+```text
+models/
+├─ checkpoints/
+├─ diffusion_models/
+├─ text_encoders/
+├─ vae/
+├─ upscale_models/
+├─ controlnet/
+└─ loras/
+```
+
+ComfyUI uses its own `models` directory. The workbench auto-detects a ComfyUI Desktop installation and also reads additional paths from `extra_model_paths.yaml`. Model downloads can target either the workbench root or the ComfyUI root.
+
+`tools/setup_models.py` creates hard links from the Hugging Face cache according to this layout. The default cache is `.cache/huggingface/hub` under the user profile and can be overridden with `MODEL_CACHE`.
+
+### Inference engines
+
+| Engine | Default port | Notes |
+|---|---:|---|
+| stable-diffusion.cpp | 1235 | Local weights, references, masks, and LoRAs |
+| TheNoise | 8002 | ROCm / CUDA instruction-style editing; the official Windows bundle is selected for the GPU |
+| ComfyUI | 8188 | Node workflows; Anima 1024 and FLUX.2 Klein use this channel |
+| VigenFlow | 11283 | NPU acceleration; FLUX.2 Klein 4B uses this channel |
+
+Engines live under `engines/<id>` by default. Set `IGPU_DRAW_ENGINES` to change the root, or create `engines.json` at the repository root:
+
+```json
+{
+  "comfyui": "D:\\Applications\\ComfyUI",
+  "vigenflow": { "path": "D:\\Applications\\VigenFlow\\runtime" }
+}
+```
+
+Individual paths may also be set with `IGPU_DRAW_ENGINE_<ID>`, such as `IGPU_DRAW_ENGINE_COMFYUI` or `IGPU_DRAW_ENGINE_VIGENFLOW`. `engines.json` is local configuration and is ignored by Git.
+
+### Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `8765` | HTTP port |
+| `MODEL_DIR` | sibling `models` | Workbench model root |
+| `IGPU_DRAW_ENGINES` | `./engines` | Engine root |
+| `IGPU_DRAW_CONFIG` | `./config` | Local configuration directory |
+| `IGPU_DRAW_RESULTS` | `./results` | Generated result directory |
+| `CIVITAI_HOST` | `civitai.red`, then `civitai.com` | Preferred Civitai API host |
+| `DOWNLOAD_NETWORK_CONCURRENCY` | `2` | Concurrent network downloads |
+| `HF_ENDPOINT` | `https://huggingface.co` | Hugging Face mirror or proxy |
+| `MODEL_CACHE` | user cache directory | Model cache location |
+| `THENOISE_TARGET` | auto-detected | Force the TheNoise bundle target, such as `gfx1152` or `cuda` |
+
+TheNoise installation reads the PCI identity of the AMD GPU and selects the matching Windows portable bundle from [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases). Set `THENOISE_TARGET` when detection is not possible. Bundles larger than 2 GB are downloaded in parts, verified, and joined before extraction.
+
+Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTENTION`, `COMFYUI_FAST`, `COMFYUI_TRITON`, and `COMFYUI_EASY_CACHE`. See the backend modules for details.
+
+### Project layout
+
+```text
+.
+├─ public/                 # Browser application
+│  ├─ scripts/             # Page modules
+│  └─ styles/              # Base and component styles
+├─ server/                 # Node.js server
+│  ├─ api/                 # Domain HTTP routes
+│  ├─ backends/            # Inference adapters
+│  ├─ downloads/           # Queue and file transfer
+│  ├─ engines/             # Registry, installer, processes, weights
+│  ├─ models/              # Roots, inventory, install, import
+│  ├─ workflows/           # ComfyUI API workflows
+│  └─ ...
+├─ tools/setup_models.py   # Link models into the expected layout
+├─ start.cmd               # Windows launcher
+└─ README.md
+```
+
+`engines/`, `results/`, `config/`, `.tmp/`, `engines.json`, and `tunableop_results*.csv` are local runtime data and are excluded from version control.
+
+### Core API
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/catalog` | Presets and channel capabilities |
+| GET | `/api/status` | Backend state and loaded models |
+| GET | `/api/models` | Model inventory and dependency state |
+| POST | `/api/generate` | Create a generation job |
+| POST | `/api/load` | Load a model |
+| POST | `/api/unload` | Unload models |
+| GET | `/api/job/:id` | Job progress, preview, and result |
+| POST | `/api/cancel/:id` | Cancel a job |
+| GET | `/api/results?content=all\|sfw\|nsfw` | Query generated results |
+| GET | `/api/downloads` | Download queue |
+| GET | `/api/engines` | Engine, install, and weight state |
+| GET | `/metrics` | Memory, CPU, and GPU metrics |
+
+See `server/api/` for the full route table.
+
+### Security
+
+- The server binds to `127.0.0.1` and has no account system or access control. Do not expose it to a LAN or the public internet.
+- Civitai API keys stay in the current browser session and are not written to model directories or configuration files.
+- Prompt-assistant settings, including its API key, are stored in browser local storage until the assistant configuration is cleared.
+- The private space uses a browser-local PIN check. Result files remain on disk; it is not disk encryption.
+- Generated images may contain NSFW content. Confirm where they are stored, displayed, and distributed.

@@ -1,0 +1,300 @@
+// 模型目录、通道能力与界面提示。
+//
+// 通道、参考图上限、蒙版与固定步数都由服务端目录给出，前端只做同一套判断：
+// 通道接不住当前请求时说明原因并禁用生成，不存在悄悄换通道的做法。
+
+import { getJson } from "./api.js";
+import { el, setService, setStatus, showNotice } from "./dom.js";
+import { loadLoras } from "./loras.js";
+import { MODES, currentPreset, state } from "./store.js";
+import { makeOption } from "./ui.js";
+import { channelSupportsPreview } from "./preview.js";
+import { applyModelProfile } from "./modelSettings.js";
+
+// 本次请求在通道上的特征。
+function requestFeatures() {
+  const mask = state.mode === "inpaint";
+  const references = state.mode === "generations" ? 0 : state.references.length;
+  return { references, mask };
+}
+
+// 当前模型生效的通道。
+export function resolveChannel() {
+  return currentPreset()?.channel ?? null;
+}
+
+export function channelLabel(channel) {
+  return state.catalog.channels.find((item) => item.id === channel)?.label ?? channel;
+}
+
+function channelNote(channel) {
+  return state.catalog.channels.find((item) => item.id === channel)?.note ?? "";
+}
+
+// 通道接不住本次请求的原因。
+function channelRejection(preset, features) {
+  if (preset === null) {
+    return "当前没有可用的模型";
+  }
+  if (features.mask && preset.mask !== true) {
+    return "不支持蒙版";
+  }
+  if (features.references === 0) {
+    return "";
+  }
+  if (features.references > preset.referenceLimit) {
+    return `最多接收 ${preset.referenceLimit} 张参考图，本次有 ${features.references} 张`;
+  }
+  return "";
+}
+
+// 模型只接受固定步数时，填错就是白等一趟。
+function stepRejection(preset) {
+  if (preset === null || preset.stepsOptions === null || preset.stepsOptions === undefined) {
+    return "";
+  }
+  const steps = Number(el.steps.value);
+  if (preset.stepsOptions.includes(steps)) {
+    return "";
+  }
+  return `只接受 ${preset.stepsOptions.join(" 或 ")} 步，当前是 ${steps} 步`;
+}
+
+// 当前通道能接收几张参考图。
+function referenceLimit() {
+  const preset = currentPreset();
+  return preset === null ? 0 : preset.referenceLimit;
+}
+
+export async function loadCatalog() {
+  setStatus("正在读取模型目录", "");
+  try {
+    const payload = await getJson("/api/catalog");
+    state.catalog = payload;
+    setService(true, `后端就绪 · ${payload.presets.length} 个模型`);
+    const changed = renderModelSelect();
+    el.backendInfo.textContent = payload.backend?.modelDir ?? "";
+    setStatus("就绪", `模型目录 ${payload.backend?.modelDir ?? ""}`);
+    document.dispatchEvent(new CustomEvent("catalog-updated"));
+    return changed;
+  } catch (error) {
+    state.catalog = { presets: [], channels: [], backend: {} };
+    setService(false, "后端未就绪");
+    renderModelSelect();
+    setStatus("无法连接后端", error.message);
+    document.dispatchEvent(new CustomEvent("catalog-updated"));
+    return false;
+  }
+}
+
+// 重绘模型下拉框；返回选中的模型是否发生变化。
+function renderModelSelect() {
+  const previous = state.presetId;
+  el.modelSelect.innerHTML = "";
+  if (state.catalog.presets.length === 0) {
+    el.modelSelect.append(makeOption("", "没有可用的模型"));
+    state.presetId = "";
+    return previous !== state.presetId;
+  }
+  for (const preset of state.catalog.presets) {
+    el.modelSelect.append(makeOption(preset.id, `${preset.label} · ${preset.note}`));
+  }
+  if (!state.catalog.presets.some((preset) => preset.id === state.presetId)) {
+    state.presetId = state.catalog.presets[0].id;
+  }
+  el.modelSelect.value = state.presetId;
+  return previous !== state.presetId;
+}
+
+// 顶栏显示当前模型生效的通道。
+function renderChannelBadge() {
+  const preset = currentPreset();
+  el.channelBadge.textContent = preset === null ? "—" : preset.channelLabel;
+  el.channelBadge.title = preset === null ? "" : channelNote(preset.channel);
+}
+
+// 启动时已经有目录和全局设置，只补当前模型的覆盖值。
+export function applyCurrentModelProfile() {
+  return applyModelProfile(currentPreset());
+}
+
+// 切换模型时把默认值带到参数面板。
+export function applyPresetDefaults() {
+  const preset = currentPreset();
+  if (preset === null) {
+    return;
+  }
+  el.width.value = preset.width;
+  el.height.value = preset.height;
+  el.width.step = String(preset.sizeMultiple);
+  el.height.step = String(preset.sizeMultiple);
+  el.steps.value = preset.steps;
+  el.cfg.value = preset.cfgScale;
+  applyModelProfile(preset);
+  renderChannelBadge();
+}
+
+// 说明本次请求能不能被当前通道承接。
+function renderNotice() {
+  const preset = currentPreset();
+  if (preset === null) {
+    showNotice("当前没有可用的模型，请确认模型目录中已放置权重文件。", "warn");
+    return;
+  }
+  const features = requestFeatures();
+  const reason = channelRejection(preset, features);
+  if (reason !== "") {
+    showNotice(`${preset.label} 走 ${preset.channelLabel} 时${reason}。`, "warn");
+    return;
+  }
+  const stepReason = stepRejection(preset);
+  if (stepReason !== "") {
+    showNotice(`${preset.label} ${stepReason}。`, "warn");
+    return;
+  }
+  const messages = [];
+  const size = Math.max(Number(el.width.value), Number(el.height.value));
+  if (preset.maxSize !== null && size > preset.maxSize) {
+    messages.push(`当前尺寸超出该通道的推荐范围，${preset.maxSize} 以内更快。`);
+  }
+  if (features.references > 0) {
+    messages.push(`本次以 ${features.references} 张参考图参与生成。`);
+  }
+  if (features.mask) {
+    messages.push("局部重绘只使用第一张参考图。");
+  }
+  showNotice(messages.join(" "));
+}
+
+// 高亮与当前宽高一致的快捷尺寸。
+export function renderSizeChips() {
+  const current = `${el.width.value}x${el.height.value}`;
+  for (const chip of el.sizePresets.querySelectorAll(".chip")) {
+    chip.classList.toggle("active", chip.dataset.size === current);
+  }
+}
+
+// 按钮的可用状态随模式与通道能力变化。
+export function syncControls() {
+  const preset = currentPreset();
+  const channel = resolveChannel();
+  const blocked = preset === null
+    || channelRejection(preset, requestFeatures()) !== ""
+    || stepRejection(preset) !== "";
+  const canStop = state.busy && (state.jobKind === "generate" || state.jobKind === "load");
+  el.generate.disabled = state.busy ? !canStop : blocked;
+  el.generate.textContent = state.busy
+    ? (state.jobKind === "load" ? "停止装载" : "停止生成")
+    : `开始生成 · ${MODES[state.mode].label}`;
+  el.generate.classList.toggle("stop-mode", canStop);
+
+  for (const button of el.modes.querySelectorAll(".mode-card")) {
+    const active = button.dataset.mode === state.mode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  }
+
+  el.stageMeta.textContent = preset === null
+    ? ""
+    : `${preset.label} · ${el.width.value}×${el.height.value} · ${el.steps.value} 步`;
+
+  el.referenceSection.hidden = state.mode === "generations";
+  const randomSeed = el.randomSeedMode.checked;
+  el.seed.disabled = randomSeed;
+  el.randomSeed.disabled = randomSeed;
+  el.seed.title = randomSeed ? "每次生成自动选择随机种子" : "固定种子";
+  el.loraTabCount.textContent = String(state.loras.length);
+  el.loraTabCount.hidden = state.loras.length === 0;
+  el.runSummary.textContent = preset === null
+    ? "尚未选择模型"
+    : `${el.width.value} × ${el.height.value} · ${el.steps.value} 步 · ${el.count.value} 张`;
+
+  el.enhanceBtn.title = "转换为英文提示词";
+
+  // 固定步数的模型给输入框列出合法值。
+  const allowed = preset?.stepsOptions ?? null;
+  el.stepOptions.innerHTML = "";
+  if (allowed !== null) {
+    for (const value of allowed) {
+      el.stepOptions.append(makeOption(String(value), String(value)));
+    }
+    el.steps.min = String(Math.min(...allowed));
+    el.steps.max = String(Math.max(...allowed));
+    el.steps.step = "1";
+  } else {
+    el.steps.min = "1";
+    el.steps.max = "100";
+  }
+
+  const limit = referenceLimit();
+  el.referenceCount.textContent = `${state.references.length} / ${limit === 0 ? "—" : limit}`;
+  el.referenceHint.textContent =
+    limit === 0
+      ? `${preset?.channelLabel ?? "当前通道"} 不接收参考图。`
+      : `当前通道最多接收 ${limit} 张；点击缩略图可设为主图。`;
+
+  el.maskEdit.hidden = !(state.mode === "inpaint" && state.references.length > 0 && preset?.mask === true);
+  el.clearReferences.hidden = state.references.length === 0;
+
+  const samplerReady = channel === "sd-cpp" || channel === "thenoise";
+  el.samplerSelect.disabled = !samplerReady || state.samplers.length === 0;
+  el.schedulerSelect.disabled = channel !== "sd-cpp" || state.schedulers.length === 0;
+  const previewReady = channelSupportsPreview(channel);
+  el.previewEnabled.disabled = !previewReady;
+  el.previewEnabled.title = previewReady
+    ? "生成时显示后端推送的中间帧"
+    : "该通道只更新采样进度，不提供中间帧";
+
+  // 超出该通道推荐尺寸的快捷尺寸按钮置灰，避免用户踩到明显更慢的路径。
+  const maxSize = preset?.maxSize ?? null;
+  for (const chip of el.sizePresets.querySelectorAll(".chip")) {
+    const [width, height] = chip.dataset.size.split("x").map(Number);
+    const tooBig = maxSize !== null && Math.max(width, height) > maxSize;
+    chip.disabled = tooBig;
+    chip.classList.toggle("over-limit", tooBig);
+  }
+}
+
+// NPU 通道在带参考图时改用编辑变体，LoRA 清单要跟着换。
+function channelModelId() {
+  const preset = currentPreset();
+  if (preset === null || preset.npu === null || preset.npu === undefined) {
+    return "";
+  }
+  if (state.references.length > 0) {
+    return preset.npu.editModel ?? preset.npu.model ?? "";
+  }
+  return preset.npu.model ?? "";
+}
+
+// 通道或模型变化后同步提示、控件与 LoRA 清单。
+export async function syncChannel() {
+  const preset = currentPreset();
+  renderChannelBadge();
+  if (preset !== null) {
+    el.width.step = String(preset.sizeMultiple);
+    el.height.step = String(preset.sizeMultiple);
+  }
+  renderNotice();
+  syncControls();
+  const channel = resolveChannel();
+  const model = channel === "npu" ? channelModelId() : "";
+  if (channel === state.loraChannel && model === state.loraModel) {
+    return;
+  }
+  state.loraModel = model;
+  await loadLoras(channel, model);
+}
+
+// 强制重读当前通道的 LoRA 清单。
+export async function refreshLoras() {
+  const channel = resolveChannel();
+  return loadLoras(channel, channel === "npu" ? channelModelId() : "");
+}
+
+// 参数变化后统一刷新尺寸高亮、提示与控件状态。
+export function syncUi() {
+  renderSizeChips();
+  renderNotice();
+  syncControls();
+}

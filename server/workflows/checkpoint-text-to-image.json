@@ -1,0 +1,60 @@
+{
+  "meta": {
+    "checkpoint": ["1", "ckpt_name"],
+    "positive": "2",
+    "negative": "3",
+    "prefix": "7",
+    "inputs": {
+      "cfgScale": ["5", "cfg"],
+      "seed": ["5", "seed"],
+      "steps": ["5", "steps"],
+      "width": ["4", "width"],
+      "height": ["4", "height"],
+      "batchSize": ["4", "batch_size"]
+    },
+    "loraModel": "1",
+    "loraClip": "1",
+    "loraClipOutput": 1
+  },
+  "workflow": {
+    "1": {
+      "class_type": "CheckpointLoaderSimple",
+      "inputs": { "ckpt_name": "model.safetensors" }
+    },
+    "2": {
+      "class_type": "CLIPTextEncode",
+      "inputs": { "clip": ["1", 1], "text": "" }
+    },
+    "3": {
+      "class_type": "CLIPTextEncode",
+      "inputs": { "clip": ["1", 1], "text": "" }
+    },
+    "4": {
+      "class_type": "EmptyLatentImage",
+      "inputs": { "width": 1024, "height": 1024, "batch_size": 1 }
+    },
+    "5": {
+      "class_type": "KSampler",
+      "inputs": {
+        "model": ["1", 0],
+        "seed": 42,
+        "steps": 20,
+        "cfg": 4,
+        "sampler_name": "euler",
+        "scheduler": "normal",
+        "positive": ["2", 0],
+        "negative": ["3", 0],
+        "latent_image": ["4", 0],
+        "denoise": 1
+      }
+    },
+    "6": {
+      "class_type": "VAEDecode",
+      "inputs": { "samples": ["5", 0], "vae": ["1", 2] }
+    },
+    "7": {
+      "class_type": "SaveImage",
+      "inputs": { "images": ["6", 0], "filename_prefix": "igpu-draw/checkpoint" }
+    }
+  }
+}

@@ -1,0 +1,246 @@
+/* 下载管理器 ------------------------------------------------------------ */
+
+.download-button {
+  width: auto;
+  padding: 0 9px;
+  gap: 5px;
+}
+
+.download-button.busy {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.download-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 9px;
+  font-family: var(--font-mono);
+  line-height: 1;
+}
+
+.download-modal {
+  width: min(820px, 96vw);
+}
+
+.download-filters {
+  display: flex;
+  gap: 3px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.download-filter {
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.download-filter:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.download-filter.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
+.modal-body.download-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.download-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 13px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.download-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.download-kind {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: var(--bg-inset);
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.download-kind.kind-lora {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.download-kind.kind-engine {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.download-kind.kind-prepare {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.download-label {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-base);
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.download-state {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: var(--bg-inset);
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.download-state.status-running {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.download-state.status-queued,
+.download-state.status-paused {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.download-state.status-completed {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.download-state.status-failed,
+.download-state.status-cancelled {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.download-detail {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.download-track {
+  height: 5px;
+  background: var(--bg-inset);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.download-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent-gradient);
+  border-radius: inherit;
+  transition: width 0.25s ease;
+}
+
+.download-fill.indeterminate {
+  width: 35% !important;
+  animation: download-indeterminate 1.1s ease-in-out infinite;
+}
+
+@keyframes download-indeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(310%);
+  }
+}
+
+.download-metrics {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.download-error {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.download-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.download-empty {
+  padding: 42px 20px;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .download-modal {
+    width: 100%;
+  }
+
+  .download-head {
+    flex-wrap: wrap;
+  }
+
+  .download-label {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  .download-metrics {
+    white-space: normal;
+    overflow: hidden;
+    text-overflow: unset;
+  }
+}

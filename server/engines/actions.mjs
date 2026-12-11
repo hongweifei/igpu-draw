@@ -1,0 +1,63 @@
+// 引擎操作：安装、启动、停止与权重准备。
+//
+// 安装与权重准备是后台作业，接口立即返回，界面轮询 /api/engines 看进度。
+// 启动与停止等待后端完成，失败时把原因交给调用方。
+
+import { findPreset } from "../catalog.mjs";
+import { byEngine } from "../backends/index.mjs";
+import { installEngine, installState } from "./installer.mjs";
+import { ENGINES, engineStates, findEngine } from "./registry.mjs";
+import { prepareStates, prepareWeights, weightModels } from "./weights.mjs";
+
+export async function enginesView() {
+  const states = await engineStates();
+  const engines = states.map((engine) => engine.id === "comfyui"
+    ? { ...engine, acceleration: byEngine("comfyui").accelerationProfile() }
+    : engine);
+  return {
+    engines,
+    installs: Object.fromEntries(ENGINES.map((engine) => [engine.id, installState(engine.id)])),
+    weights: weightModels(),
+    prepares: prepareStates(),
+  };
+}
+
+export async function engineAction(id, action, body) {
+  const engine = findEngine(id);
+  if (engine === null) {
+    throw new Error(`未知的引擎：${id}`);
+  }
+  const backend = byEngine(id);
+
+  if (action === "install") {
+    if (engine.install === null) {
+      throw new Error(engine.installHint ?? `${engine.label} 没有可自动安装的发行包`);
+    }
+    // 安装会整体替换引擎目录，运行中的引擎占着文件，先停止再安装。
+    backend.stop();
+    const task = await installEngine(id);
+    return { id, status: "installing", taskId: task.id };
+  }
+
+  if (action === "prepare") {
+    if (id !== "vigenflow") {
+      throw new Error(`${engine.label} 的权重不由工作台准备`);
+    }
+    if (typeof body.model !== "string" || body.model === "") {
+      throw new Error("缺少要准备的模型");
+    }
+    return prepareWeights(body.model, body.force === true);
+  }
+
+  if (action === "stop") {
+    backend.stop();
+    return { id, status: "stopped" };
+  }
+
+  if (action !== "start") {
+    throw new Error(`未知的引擎操作：${action}`);
+  }
+  const preset = body.preset === undefined ? null : findPreset(body.preset);
+  await backend.start(preset);
+  return { id, status: "running" };
+}
