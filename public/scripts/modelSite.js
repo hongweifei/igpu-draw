@@ -5,6 +5,7 @@
 
 import { getJson, postJson } from "./api.js";
 import { el, setStatus } from "./dom.js";
+import { attachModelFile } from "./models/attach.js";
 import { create } from "./ui.js";
 
 import {
@@ -143,12 +144,14 @@ function showPreview(entry) {
 }
 
 function renderDownload(entry) {
-  const { button, state, progress, fill } = entry.refs;
+  const { button, attach, state, progress, fill } = entry.refs;
   const download = entry.download;
   const file = selectedFile(entry);
   const installed = file?.installed === true;
   progress.hidden = true;
   button.disabled = false;
+  attach.hidden = true;
+  attach.disabled = false;
   state.className = "site-download-state";
   if (download === undefined) {
     button.textContent = "下载到本地";
@@ -173,6 +176,7 @@ function renderDownload(entry) {
     button.disabled = true;
     state.classList.add("done");
     state.textContent = download.file === null ? "下载完成" : `已保存：${download.file}`;
+    attach.hidden = download.file === null || entry.attached === true;
     return;
   }
   if (download.paused) {
@@ -300,12 +304,15 @@ function buildCard(model) {
   });
   const button = create("button", "primary small", "下载到本地");
   button.type = "button";
+  const attach = create("button", "ghost tiny", "接入为模型");
+  attach.type = "button";
+  attach.hidden = true;
   const state = create("span", "site-download-state");
   const progress = create("div", "site-progress");
   const fill = create("span", "site-progress-fill");
   progress.append(fill);
   progress.hidden = true;
-  actions.append(button, detailButton, state);
+  actions.append(button, attach, detailButton, state);
   body.append(actions, progress);
 
   entry.refs = {
@@ -315,6 +322,7 @@ function buildCard(model) {
     root,
     category,
     button,
+    attach,
     state,
     progress,
     fill,
@@ -342,6 +350,9 @@ function buildCard(model) {
   });
   button.addEventListener("click", () => {
     void download(entry);
+  });
+  attach.addEventListener("click", () => {
+    void attachDownload(entry, attach);
   });
 
   entry.root = root.value;
@@ -613,6 +624,33 @@ async function search(page = 1, reset = false) {
   }
 }
 
+async function attachDownload(entry, button) {
+  const downloadState = entry.download;
+  if (downloadState?.done !== true || downloadState.file === null) {
+    return;
+  }
+  button.disabled = true;
+  const fileName = downloadState.file.split("/").filter(Boolean).pop() ?? downloadState.file;
+  const fallback = fileName.replace(/\.[^.]+$/, "");
+  const label = downloadState.modelName ? downloadState.modelName : fallback;
+  try {
+    const result = await attachModelFile({
+      root: downloadState.root ?? entry.root,
+      path: downloadState.file,
+      label,
+      family: label,
+    });
+    if (result.opened !== true) {
+      entry.attached = true;
+      button.hidden = true;
+    }
+  } catch (error) {
+    setStatusText(`接入失败：${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function download(entry) {
   if (entry.download?.paused === true && typeof entry.download.taskId === "string") {
     try {
@@ -641,6 +679,8 @@ async function download(entry) {
       category: entry.refs.category.value,
       token: token(),
       allowMirror: el.modelSiteMirror.checked,
+      modelName: entry.model.name,
+      baseModel: version.baseModel,
     });
     entry.download = task;
     entry.root = entry.refs.root.value;

@@ -32,7 +32,7 @@ async function ensureCustomData() {
   modelState.baseView = models;
 }
 
-async function reloadAfterCustomChange(touchedId = null) {
+export async function reloadAfterCustomChange(touchedId = null) {
   const changed = await loadCatalog();
   if (changed || (touchedId !== null && touchedId === state.presetId)) {
     applyPresetDefaults();
@@ -43,35 +43,37 @@ async function reloadAfterCustomChange(touchedId = null) {
 
 function buildCustomForm() {
   const editing = modelState.customEditing;
-  const config = editing?.config ?? {};
+  const draft = modelState.customDraft;
+  const source = editing ?? draft;
+  const config = source?.config ?? {};
   const form = create("form", "custom-model-form");
   const grid = create("div", "custom-model-grid");
   grid.append(
-    textField("模型名称", "label", editing?.label ?? "", "例如：SDXL Illustrious 角色模型"),
-    customSelect("通道", "channel", editing?.channel ?? "comfyui", [
+    textField("模型名称", "label", source?.label ?? "", "例如：SDXL Illustrious 角色模型"),
+    customSelect("通道", "channel", source?.channel ?? "comfyui", [
       ["comfyui", "ComfyUI"],
       ["sd-cpp", "stable-diffusion.cpp"],
       ["thenoise", "TheNoise"],
       ["npu", "VigenFlow（NPU）"],
     ]),
-    customSelect("提示词格式", "promptStyle", editing?.promptStyle ?? "natural", [
+    customSelect("提示词格式", "promptStyle", source?.promptStyle ?? "natural", [
       ["tags", "标签式"],
       ["natural", "自然语言"],
     ]),
-    textField("模型系列", "family", editing?.family ?? "", "同一模型的多种运行方式填写相同系列"),
-    textField("说明", "note", editing?.note ?? "", "可选"),
-    numericField("步数", "steps", editing?.steps ?? 20, { min: 1, max: 100, step: 1 }),
-    numericField("CFG", "cfgScale", editing?.cfgScale ?? 4, { min: 0, max: 20, step: 0.1 }),
-    numericField("宽度", "width", editing?.width ?? 1024, { min: 64, max: 4096, step: 16 }),
-    numericField("高度", "height", editing?.height ?? 1024, { min: 64, max: 4096, step: 16 }),
-    numericField("尺寸倍数", "sizeMultiple", editing?.sizeMultiple ?? 16, { min: 1, max: 128, step: 1 }),
-    numericField("最大尺寸", "maxSize", editing?.maxSize ?? 1536, { min: 64, max: 4096, step: 16 }),
+    textField("模型系列", "family", source?.family ?? "", "同一模型的多种运行方式填写相同系列"),
+    textField("说明", "note", source?.note ?? "", "可选"),
+    numericField("步数", "steps", source?.steps ?? 20, { min: 1, max: 100, step: 1 }),
+    numericField("CFG", "cfgScale", source?.cfgScale ?? 4, { min: 0, max: 20, step: 0.1 }),
+    numericField("宽度", "width", source?.width ?? 1024, { min: 64, max: 4096, step: 16 }),
+    numericField("高度", "height", source?.height ?? 1024, { min: 64, max: 4096, step: 16 }),
+    numericField("尺寸倍数", "sizeMultiple", source?.sizeMultiple ?? 16, { min: 1, max: 128, step: 1 }),
+    numericField("最大尺寸", "maxSize", source?.maxSize ?? 1536, { min: 64, max: 4096, step: 16 }),
   );
   form.append(grid);
 
   const comfy = create("fieldset", "custom-channel");
   comfy.append(create("legend", "", "ComfyUI"));
-  const mode = customSelect("接入方式", "comfyMode", config.checkpoint !== undefined || editing?.channel !== "comfyui" ? "checkpoint" : "components", [
+  const mode = customSelect("接入方式", "comfyMode", config.checkpoint !== undefined || source?.channel !== "comfyui" ? "checkpoint" : "components", [
     ["checkpoint", "检查点 · 使用通用工作流"],
     ["components", "组件 · UNet / CLIP / VAE + 工作流"],
   ]);
@@ -141,7 +143,11 @@ function buildCustomForm() {
   syncChannelFields();
 
   const actions = create("div", "model-config-actions");
-  const status = create("span", "hint", editing === null ? "新建自定义模型" : `正在编辑：${editing.label}`);
+  const status = create(
+    "span",
+    "hint",
+    editing !== null ? `正在编辑：${editing.label}` : draft !== null ? "从模型文件接入" : "新建自定义模型",
+  );
   const save = create("button", "primary small", editing === null ? "添加模型" : "保存修改");
   save.type = "submit";
   const cancel = makeButton("取消", "ghost small", () => {
@@ -197,6 +203,7 @@ function buildCustomForm() {
     try {
       const saved = await postJson("/api/model-presets/save", body);
       modelState.customEditing = null;
+      modelState.customDraft = null;
       closeModelEditor();
       await reloadAfterCustomChange(saved.id);
       setStatus("自定义模型已保存", saved.label);
@@ -265,7 +272,7 @@ function buildQuickCheckpoints() {
   return section;
 }
 
-export async function openCustomEditor(presetId = null) {
+export async function openCustomEditor(presetId = null, draft = null) {
   try {
     await ensureCustomData();
   } catch (error) {
@@ -280,19 +287,22 @@ export async function openCustomEditor(presetId = null) {
     return;
   }
   modelState.customEditing = editing;
+  modelState.customDraft = editing === null ? draft : null;
   const content = create("div", "model-editor-content");
-  if (editing === null) {
+  if (editing === null && draft === null) {
     const quick = buildQuickCheckpoints();
     if (quick !== null) {
       content.append(quick);
     }
   }
   content.append(buildCustomForm());
-  openModelEditor(
-    editing === null ? "新建模型" : "编辑模型",
-    editing === null ? "把已安装的权重接入为模型的一种运行方式。" : editing.label,
-    content,
-  );
+  const title = editing !== null ? "编辑模型" : draft !== null ? "从模型文件接入" : "新建模型";
+  const hint = editing !== null
+    ? editing.label
+    : draft !== null
+      ? "确认模型名称、系列、运行方式与预填路径后保存。"
+      : "把已安装的权重接入为模型的一种运行方式。";
+  openModelEditor(title, hint, content);
 }
 
 export async function deleteCustomPreset(preset) {

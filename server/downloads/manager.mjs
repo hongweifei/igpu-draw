@@ -446,6 +446,50 @@ export function taskBySubject(subject) {
   return task === undefined || task === null ? null : formatStatus(task);
 }
 
+// 记录一个已经完成的任务，让不属于队列的导入也进入统一下载历史。
+export function recordCompleted(spec) {
+  const now = Date.now();
+  const bytes = Math.max(0, Number(spec.bytes) || 0);
+  const task = {
+    id: randomUUID(),
+    kind: String(spec.kind ?? "model"),
+    subject: String(spec.subject ?? randomUUID()),
+    label: String(spec.label ?? "导入完成"),
+    source: String(spec.source ?? ""),
+    target: String(spec.target ?? ""),
+    detail: String(spec.detail ?? ""),
+    phase: "完成",
+    status: "completed",
+    received: bytes,
+    total: bytes,
+    speed: 0,
+    etaSeconds: null,
+    error: null,
+    createdAt: now,
+    startedAt: now,
+    finishedAt: now,
+    meta: spec.meta ?? {},
+    retry: null,
+    result: spec.result ?? null,
+    runner: null,
+    network: false,
+    pausable: false,
+    cancellable: false,
+    retryable: false,
+    controller: null,
+    pauseRequested: false,
+    cancelRequested: false,
+    restored: false,
+    store: {},
+    cleanup: null,
+    lastSampleAt: 0,
+    lastSampleBytes: bytes,
+  };
+  tasks.set(task.id, task);
+  schedulePersist();
+  return formatStatus(task);
+}
+
 export function enqueue(spec) {
   const subject = String(spec.subject ?? randomUUID());
   const existing = findBySubject(subject);

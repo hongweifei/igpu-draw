@@ -9,6 +9,7 @@ import { mkdir, rename, rm, stat, statfs } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { findModelInRoot, rootById, safeModelPath } from "./roots.mjs";
+import { recordCompleted } from "../downloads/index.mjs";
 import { validateSafetensors } from "../safetensors.mjs";
 
 const MIN_FREE_BYTES = 256 * 1024 * 1024;
@@ -59,7 +60,19 @@ export async function importUpload(request, query) {
       throw new Error(`模型文件已存在：${relative}`);
     }
     await rename(temporary, target);
-    return { root: root.id, path: relative, bytes: info.size, source: "浏览器导入" };
+    const result = { root: root.id, path: relative, bytes: info.size, source: "浏览器导入" };
+    recordCompleted({
+      kind: "model",
+      subject: `upload:${root.id}:${relative}:${randomUUID()}`,
+      label: `浏览器导入 · ${path.basename(relative)}`,
+      source: "浏览器导入",
+      target,
+      detail: relative,
+      bytes: info.size,
+      meta: { root: root.id, path: relative, import: "upload" },
+      result,
+    });
+    return result;
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => {});
     throw error;

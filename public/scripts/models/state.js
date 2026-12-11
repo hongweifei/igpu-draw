@@ -7,6 +7,7 @@ export const modelState = {
   baseView: null,
   customView: null,
   customEditing: null,
+  customDraft: null,
   customFieldSeq: 0,
   loraView: null,
   loraFilter: "",

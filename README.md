@@ -33,9 +33,10 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **生成模式**：文生图、图生图、局部重绘；通道是否支持参考图与蒙版由服务端目录明确给出。
 - **实时预览**：支持预览帧的通道会在生成过程中推送首帧与后续进度。
 - **LoRA 管理**：本地 LoRA 清单、触发词、详情、按通道筛选、VigenFlow 清单注册。
-- **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器。
+- **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器；完成的模型可以直接接入为运行方式。
+- **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
 - **模型管理**：按模型分组管理运行方式、自定义模型、权重文件、本地导入与仓库安装。
-- **下载管理器**：网络与进程任务统一排队，支持暂停、继续、取消、重试、清理与打开所在目录。
+- **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。
 - **提示词助手**：调用 OpenAI 兼容接口，把中文描述、参考图与当前模型信息转换为英文提示词。
 - **结果管理**：持久化结果、详情查看、缩放拖动、收藏、NSFW 自动判断、手动标记、全部 / SFW / NSFW 筛选、私密空间。
 - **引擎管理**：引擎安装、路径解析、状态探测、模型装载与卸载、VigenFlow 权重准备。
@@ -186,6 +187,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 | GET | `/api/catalog` | 模型、运行方式与通道能力 |
 | GET | `/api/status` | 后端运行状态与已装载模型 |
 | GET | `/api/models` | 模型清单、目录与依赖状态 |
+| POST | `/api/models/attach` | 把已落位的模型文件接入为运行方式 |
 | POST | `/api/generate` | 创建生成作业 |
 | POST | `/api/load` | 装载模型 |
 | POST | `/api/unload` | 卸载模型 |
@@ -355,6 +357,7 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 | GET | `/api/catalog` | Presets and channel capabilities |
 | GET | `/api/status` | Backend state and loaded models |
 | GET | `/api/models` | Model inventory and dependency state |
+| POST | `/api/models/attach` | Attach an installed model file as a runtime |
 | POST | `/api/generate` | Create a generation job |
 | POST | `/api/load` | Load a model |
 | POST | `/api/unload` | Unload models |

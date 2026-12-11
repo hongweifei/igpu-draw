@@ -7,12 +7,13 @@
 import { getJson, postJson } from "./api.js";
 import { refreshLoras } from "./catalog.js";
 import { el, setStatus } from "./dom.js";
+import { attachModelFile } from "./models/attach.js";
 import { openModelManager } from "./models/manager.js";
 import { create } from "./ui.js";
 
 const KIND_LABELS = {
   lora: "LoRA",
-  model: "模型安装",
+  model: "模型",
   engine: "引擎安装",
   prepare: "权重准备",
   file: "文件",
@@ -34,6 +35,7 @@ let polling = false;
 let opened = false;
 let firstPoll = true;
 const knownStatus = new Map();
+const attachedTasks = new Set();
 
 function kindLabel(kind) {
   return KIND_LABELS[kind] ?? kind;
@@ -156,6 +158,18 @@ function actionButton(label, action, className = "ghost tiny") {
   return button;
 }
 
+function attachTarget(task) {
+  if (task.kind !== "model" || task.status !== "completed") {
+    return null;
+  }
+  const root = task.meta?.root ?? task.result?.root ?? "";
+  const file = task.meta?.path ?? task.result?.path ?? task.result?.file ?? "";
+  if (typeof root !== "string" || root === "" || typeof file !== "string" || file === "") {
+    return null;
+  }
+  return { root, file };
+}
+
 function buildTask(task) {
   const item = create("article", "download-item");
   const head = create("div", "download-head");
@@ -245,6 +259,31 @@ function buildTask(task) {
     const button = actionButton("重试", "retry", "ghost tiny");
     button.dataset.task = task.id;
     actions.append(button);
+  }
+  const target = attachTarget(task);
+  if (target !== null && !attachedTasks.has(task.id)) {
+    const attach = create("button", "ghost tiny", "接入模型");
+    attach.type = "button";
+    attach.addEventListener("click", async () => {
+      attach.disabled = true;
+      const name = (target.file.split("/").filter(Boolean).pop() ?? target.file).replace(/\.[^.]+$/, "");
+      const label = typeof task.meta?.modelName === "string" && task.meta.modelName !== ""
+        ? task.meta.modelName
+        : name;
+      try {
+        const result = await attachModelFile({ root: target.root, path: target.file, label, family: label });
+        if (result.opened === true) {
+          attach.disabled = false;
+        } else {
+          attachedTasks.add(task.id);
+          attach.textContent = "已接入";
+        }
+      } catch (error) {
+        attach.disabled = false;
+        setStatus("模型接入失败", error.message);
+      }
+    });
+    actions.append(attach);
   }
   if (task.target !== "") {
     const open = actionButton("打开目录", "open");

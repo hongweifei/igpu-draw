@@ -2,6 +2,7 @@ import { readJsonBody } from "../http.mjs";
 import { runtimeStatus } from "../backends/status.mjs";
 import { modelDetail, modelSiteDownloads, searchModels, startModelDownload } from "../models-site.mjs";
 import { customModelWorkflows, customPresets, deleteCustomPreset, saveCustomPreset } from "../models/custom.mjs";
+import { attachModelFile } from "../models/attach.mjs";
 import { deleteModel, modelView } from "../models/inventory.mjs";
 import { importModelFromPath, installCustomModel, installKnownModel, installRepositoryModel } from "../models/install.mjs";
 import { importUpload } from "../models/import-upload.mjs";
@@ -67,6 +68,11 @@ export const routes = [
     method: "POST",
     pattern: /^\/api\/models\/import-upload$/,
     handle: (match, request, url) => importUpload(request, url.searchParams),
+  },
+  {
+    method: "POST",
+    pattern: /^\/api\/models\/attach$/,
+    handle: async (match, request) => attachModelFile(await readJsonBody(request)),
   },
   {
     method: "POST",

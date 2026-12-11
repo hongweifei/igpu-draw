@@ -268,6 +268,10 @@ function siteState(task) {
     error: task.status === "failed" ? task.error : null,
     done: task.status === "completed",
     file: meta.file ?? task.result?.file ?? null,
+    root: meta.root ?? null,
+    category: meta.category ?? null,
+    modelName: typeof meta.modelName === "string" ? meta.modelName : "",
+    baseModel: typeof meta.baseModel === "string" ? meta.baseModel : "",
   };
 }
 
@@ -301,6 +305,8 @@ export function startModelDownload(body = {}) {
   }
   rootById(rootId);
   const token = typeof body.token === "string" ? body.token.trim().slice(0, 500) : "";
+  const modelName = typeof body.modelName === "string" ? body.modelName.trim().slice(0, 200) : "";
+  const baseModel = typeof body.baseModel === "string" ? body.baseModel.trim().slice(0, 80) : "";
   const siteKey = `${versionId}:${fileName}:${rootId}:${category}`;
   const subject = `civitai-model:${siteKey}`;
   const existing = taskBySubject(subject);
@@ -313,7 +319,16 @@ export function startModelDownload(body = {}) {
     label: `Civitai 模型 · ${fileName === "" ? versionId : fileName}`,
     source: "Civitai",
     target: "",
-    meta: { site: "civitai-model", siteKey, versionId: Number(versionId), fileName, root: rootId, category },
+    meta: {
+      site: "civitai-model",
+      siteKey,
+      versionId: Number(versionId),
+      fileName,
+      root: rootId,
+      category,
+      modelName,
+      baseModel,
+    },
     replaceFinishedSubject: true,
     network: true,
     runner: (ctx) =>

@@ -17,6 +17,7 @@ import {
   focusImportFor,
   installSource,
 } from "./install.js";
+import { attachModelFile } from "./attach.js";
 import { deleteCustomPreset, openCustomEditor } from "./custom.js";
 import { openModelSettings } from "./settings.js";
 import {
@@ -181,6 +182,30 @@ function buildModelRow(item, root) {
     copy.append(used);
   }
   row.append(copy);
+
+  if (item.usedBy.length === 0) {
+    const attach = makeButton("接入", "ghost tiny", async () => {
+      attach.disabled = true;
+      try {
+        const result = await attachModelFile({
+          root: root.id,
+          path: item.path,
+          label: item.label,
+          family: item.label,
+        });
+        if (result.opened === true) {
+          attach.disabled = false;
+        }
+      } catch (error) {
+        attach.disabled = false;
+        statusText(`接入失败：${error.message}`);
+        setStatus("模型接入失败", error.message);
+        showToast("模型接入失败", { detail: error.message, kind: "error" });
+      }
+    });
+    attach.title = `把 ${item.path} 接入为运行方式`;
+    row.append(attach);
+  }
 
   const remove = makeButton("删除", "ghost tiny danger-text", () => {
     const confirmed = window.confirm(
