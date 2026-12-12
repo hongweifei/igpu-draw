@@ -27,13 +27,13 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 ### 功能
 
 - **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise、VigenFlow 与 Ryzen AI 使用同一套请求、作业与结果模型。
-- **模型与运行方式**：创作画布顶部按模型选择；同一模型可以挂 TheNoise、ComfyUI、VigenFlow、Ryzen AI 等不同运行方式，并分别保存默认参数。
+- **模型与运行方式**：创作画布顶部只列出依赖就绪、当前可直接运行的方式；缺少权重或引擎的模型留在模型管理中处理。同一模型可以挂 TheNoise、ComfyUI、VigenFlow、Ryzen AI 等不同运行方式，并分别保存默认参数。
 - **工作区导航**：创作、内容库与工作流集中在顶栏，模型选择放在创作页内。
 - **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo 与 MOSS Image SFT。安装了 Ryzen AI 后，模型选择器还会列出 SD 1.5、SD Turbo、SDXL、Playground 2.5、SSD-1B、DreamShaper XL、Segmind Vega、SD3.5 与 FLUX 系列官方 NPU 权重。
 - **U-Net 检查点**：ComfyUI `checkpoints` 目录中的 SDXL、Pony、Illustrious、NoobAI 等检查点会自动发现并接入，使用通用文生图、图生图与局部重绘工作流。
 - **ComfyUI 工作流库**：在「工作流」页面导入、查看、搜索、下载、复制、替换与删除 ComfyUI 的 API 格式工作流；常见 KSampler、提示词、尺寸、模型加载、参考图与蒙版节点会自动绑定，供自定义模型选择。
 - **VigenFlow 权重**：在引擎面板按模型准备权重；模型选择器、模型管理与生成按钮会显示权重是否就绪。
-- **Ryzen AI NPU**：识别 AMD Ryzen AI Software 安装，按需启动官方 GenAI-SD 进程，调用 NPU 生成；模型页签列出官方权重及缓存状态，支持下载、取消、继续与删除，生成时也会自动下载。支持文生图、FLUX.2 Klein 多图参考编辑与 Segmind Vega 图生图。
+- **Ryzen AI NPU**：识别 AMD Ryzen AI Software 安装，按需启动官方 GenAI-SD 进程，调用 NPU 生成；模型页签列出官方权重及缓存状态，支持下载、取消、继续与删除，下载完成后进入模型选择器。支持文生图、FLUX.2 Klein 多图参考编辑与 Segmind Vega 图生图。
 - **自定义模型**：接入本机检查点、UNet / CLIP / VAE 组合、stable-diffusion.cpp recipe 或 VigenFlow 模型，并归入同一模型系列。
 - **生成模式**：文生图、图生图、局部重绘；通道是否支持参考图与蒙版由服务端目录明确给出。
 - **实时预览**：支持预览帧的通道会在生成过程中推送首帧与后续进度。
@@ -251,12 +251,13 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 ### Features
 
 - **Multiple backends**: ComfyUI, stable-diffusion.cpp, TheNoise, VigenFlow, and Ryzen AI share one request, job, and result model.
+- **Model runtimes**: the creation picker lists only runtimes with a usable engine and weights; models with missing dependencies stay in model management. One model can expose TheNoise, ComfyUI, VigenFlow, Ryzen AI, and other runtimes with separate defaults.
 - **Workspace navigation**: creation, content library, and workflows share the top bar; model selection lives on the creation page.
 - **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, and MOSS Image SFT. With Ryzen AI installed, the picker also lists official NPU weights for SD 1.5, SD Turbo, SDXL, Playground 2.5, SSD-1B, DreamShaper XL, Segmind Vega, SD3.5, and the FLUX family.
 - **U-Net checkpoints**: SDXL, Pony, Illustrious, NoobAI, and similar checkpoints in the ComfyUI `checkpoints` directory are discovered automatically and use the generic text-to-image, image-to-image, and inpainting workflows.
 - **ComfyUI workflow library**: import, inspect, search, download, copy, replace, and delete ComfyUI API-format workflows in the model manager; common KSampler, prompt, size, model loader, reference image, and mask nodes are bound automatically for custom models.
 - **VigenFlow weights**: prepare per-model weights in the engine panel; the picker, model manager, and generate button reflect weight readiness.
-- **Ryzen AI NPU**: detects AMD Ryzen AI Software, starts the official GenAI-SD process on demand, and generates on the NPU. The Models tab lists official weights with cache status and supports download, cancel, resume, and delete; generation also downloads on demand. Text-to-image, FLUX.2 Klein multi-reference editing, and Segmind Vega image-to-image are supported.
+- **Ryzen AI NPU**: detects AMD Ryzen AI Software, starts the official GenAI-SD process on demand, and generates on the NPU. The Models tab lists official weights with cache status and supports download, cancel, resume, and delete; downloaded weights enter the model picker. Text-to-image, FLUX.2 Klein multi-reference editing, and Segmind Vega image-to-image are supported.
 - **Custom models**: register local checkpoints, UNet / CLIP / VAE combinations, stable-diffusion.cpp recipes, or VigenFlow models.
 - **Generation modes**: text-to-image, image-to-image, and inpainting. Reference-image and mask support is declared by the server catalog for each channel.
 - **Live preview**: channels that expose preview frames stream the first frame and later progress during generation.

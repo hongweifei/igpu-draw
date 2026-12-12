@@ -47,6 +47,11 @@ export function currentPreset() {
   return state.catalog.presets.find((preset) => preset.id === state.presetId) ?? null;
 }
 
+// 选择器只展示当前可直接运行的方式；模型管理仍读取完整目录。
+export function availablePresets() {
+  return state.catalog.presets.filter((preset) => preset.usable !== false);
+}
+
 export function readStored(key) {
   const raw = localStorage.getItem(key);
   if (raw === null) {

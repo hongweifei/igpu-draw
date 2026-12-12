@@ -10,9 +10,18 @@ import { badge, formatBytes, statusText, variantLabel } from "./shared.js";
 import { modelState } from "./state.js";
 
 let view = { items: [], installs: {} };
+let installedSignature = "";
 let refreshing = false;
 let timer = null;
 const cards = new Map();
+
+function installedKey(data) {
+  return data.items
+    .filter((item) => item.installed)
+    .map((item) => item.id)
+    .sort()
+    .join("|");
+}
 
 function installFor(item) {
   return view.installs?.[item.id] ?? null;
@@ -108,11 +117,17 @@ async function refresh() {
   refreshing = true;
   clearTimer();
   try {
-    view = await getJson("/api/models/ryzenai");
+    const next = await getJson("/api/models/ryzenai");
+    const changed = installedSignature !== "" && installedKey(next) !== installedSignature;
+    view = next;
+    installedSignature = installedKey(view);
     if (modelState.baseView !== null) {
       modelState.baseView.ryzenai = view;
     }
     renderAll();
+    if (changed) {
+      document.dispatchEvent(new CustomEvent("model-catalog-changed"));
+    }
     if (view.items.some((item) => installFor(item)?.running === true)) {
       timer = setTimeout(() => {
         timer = null;
@@ -167,6 +182,7 @@ async function remove(item, button) {
   try {
     await postJson("/api/models/ryzenai/delete", { id: item.id });
     document.dispatchEvent(new CustomEvent("model-base-stale"));
+    document.dispatchEvent(new CustomEvent("model-catalog-changed"));
   } catch (error) {
     button.disabled = false;
     statusText(`删除失败：${error.message}`);
@@ -175,6 +191,7 @@ async function remove(item, button) {
 
 export function setRyzenModelView(data) {
   view = data ?? { items: [], installs: {} };
+  installedSignature = installedKey(view);
 }
 
 export function stopRyzenAiPolling() {

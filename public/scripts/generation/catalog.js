@@ -6,7 +6,7 @@
 import { getJson } from "../core/api.js";
 import { el, setService, setStatus, showNotice } from "../core/dom.js";
 import { loadLoras } from "../loras/index.js";
-import { MODES, currentPreset, state } from "../core/store.js";
+import { MODES, availablePresets, currentPreset, state } from "../core/store.js";
 import { makeOption } from "../core/ui.js";
 import { channelSupportsPreview } from "./preview.js";
 import { applyModelProfile } from "../models/profiles.js";
@@ -103,7 +103,7 @@ export async function loadCatalog() {
   try {
     const payload = await getJson("/api/catalog");
     state.catalog = payload;
-    setService(true, `后端就绪 · ${payload.presets.length} 个模型`);
+    setService(true, `后端就绪 · ${availablePresets().length} 个可用模型`);
     const changed = renderModelSelect();
     el.backendInfo.textContent = payload.backend?.modelDir ?? "";
     setStatus("就绪", `模型目录 ${payload.backend?.modelDir ?? ""}`);
@@ -122,17 +122,18 @@ export async function loadCatalog() {
 // 重绘模型下拉框；返回选中的模型是否发生变化。
 function renderModelSelect() {
   const previous = state.presetId;
+  const presets = availablePresets();
   el.modelSelect.innerHTML = "";
-  if (state.catalog.presets.length === 0) {
+  if (presets.length === 0) {
     el.modelSelect.append(makeOption("", "没有可用的模型"));
     state.presetId = "";
     return previous !== state.presetId;
   }
-  for (const preset of state.catalog.presets) {
+  for (const preset of presets) {
     el.modelSelect.append(makeOption(preset.id, `${preset.label} · ${preset.note}`));
   }
-  if (!state.catalog.presets.some((preset) => preset.id === state.presetId)) {
-    state.presetId = state.catalog.presets[0].id;
+  if (!presets.some((preset) => preset.id === state.presetId)) {
+    state.presetId = presets[0].id;
   }
   el.modelSelect.value = state.presetId;
   return previous !== state.presetId;

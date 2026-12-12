@@ -4,7 +4,7 @@ import { postEventStream } from "../core/api.js";
 import { blobToBase64, el, setStatus } from "../core/dom.js";
 import { revealTab } from "../core/layout.js";
 import { writeSettings } from "../core/settings.js";
-import { MODES, currentPreset, state } from "../core/store.js";
+import { MODES, availablePresets, currentPreset, state } from "../core/store.js";
 import { create } from "../core/ui.js";
 import { addReferences } from "../generation/references.js";
 import {
@@ -533,7 +533,7 @@ function renderChat() {
 }
 
 function compactPresets() {
-  return state.catalog.presets.map((preset) => ({
+  return availablePresets().map((preset) => ({
     id: preset.id,
     label: preset.label,
     note: preset.note,

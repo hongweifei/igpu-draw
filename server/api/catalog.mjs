@@ -1,21 +1,51 @@
 import { paths as sdPaths } from "../backends/sd-cpp.mjs";
+import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { catalogView } from "../models/catalog.mjs";
+import { modelView } from "../models/inventory.mjs";
+import { ryzenAiModelView } from "../models/ryzenai.mjs";
 import { runtimeStatus } from "../backends/status.mjs";
-import { weightModels } from "../engines/weights.mjs";
 
-// NPU 运行方式需要单独准备权重；把权重状态一并交给选择器，避免用户装载后才发现缺失。
-function withWeights(view) {
-  const weights = weightModels();
-  const readyModels = new Set(
-    weights.filter((entry) => entry.ready).flatMap((entry) => entry.models),
-  );
+const ENGINE_BY_CHANNEL = {
+  thenoise: "thenoise",
+  comfyui: "comfyui",
+  "sd-cpp": "sd-cpp",
+  npu: "vigenflow",
+};
+
+// 选择器只展示当前机器能直接运行的运行方式；模型管理仍展示全部依赖状态。
+// 外部模型与按需模型不需要本地权重，其余运行方式按模型清单的就绪状态判断。
+function withReadiness(view) {
+  const inventory = modelView();
+  const byId = new Map(inventory.presets.map((preset) => [preset.id, preset]));
+  const ryzenById = new Map(ryzenAiModelView().items.map((item) => [item.id, item]));
+  const installed = new Map();
+  const engineInstalled = (channel) => {
+    const engineId = ENGINE_BY_CHANNEL[channel];
+    if (engineId === undefined) {
+      return true;
+    }
+    if (!installed.has(engineId)) {
+      const engine = findEngine(engineId);
+      installed.set(engineId, engine !== null && locateEngine(engine) !== null);
+    }
+    return installed.get(engineId);
+  };
   for (const preset of view.presets) {
-    if (preset.channel !== "npu") {
+    if (preset.channel === "external") {
+      preset.usable = true;
       continue;
     }
-    const models = [preset.npu?.model, preset.npu?.editModel]
-      .filter((model) => typeof model === "string" && model !== "");
-    preset.weightsReady = models.length > 0 && models.every((model) => readyModels.has(model));
+    if (preset.onDemand === true) {
+      const ready = ryzenById.get(preset.id)?.installed === true;
+      preset.usable = ready;
+      preset.weightsReady = ready;
+      continue;
+    }
+    const entry = byId.get(preset.id);
+    preset.usable = engineInstalled(preset.channel) && entry?.ready === true;
+    if (preset.channel === "npu") {
+      preset.weightsReady = entry?.weightsReady === true;
+    }
   }
   return view;
 }
@@ -24,7 +54,7 @@ export const routes = [
   {
     method: "GET",
     pattern: /^\/api\/catalog$/,
-    handle: () => withWeights(catalogView(sdPaths())),
+    handle: () => withReadiness(catalogView(sdPaths())),
   },
   {
     method: "GET",

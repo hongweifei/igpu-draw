@@ -5,7 +5,7 @@ import { loadModelById } from "../generation/generator.js";
 import { openModelManager } from "./manager.js";
 import { groupModels, variantLabel } from "./shared.js";
 import { unloadAll } from "../generation/status.js";
-import { currentPreset, state } from "../core/store.js";
+import { availablePresets, currentPreset, state } from "../core/store.js";
 import { create } from "../core/ui.js";
 
 function loadedPresetIds() {
@@ -205,7 +205,8 @@ function buildModel(model, keyword, loaded) {
 
 function renderList() {
   const keyword = el.modelPickerSearch.value.trim().toLowerCase();
-  const groups = groupModels(state.catalog.presets);
+  const presets = availablePresets();
+  const groups = groupModels(presets);
   const loaded = loadedPresetIds();
   el.modelPickerList.innerHTML = "";
   let count = 0;
@@ -218,7 +219,15 @@ function renderList() {
   }
   if (count === 0) {
     el.modelPickerList.append(
-      create("p", "model-picker-empty", state.catalog.presets.length === 0 ? "模型目录尚未读取。" : "没有匹配的模型。"),
+      create(
+        "p",
+        "model-picker-empty",
+        state.catalog.presets.length === 0
+          ? "模型目录尚未读取。"
+          : presets.length === 0
+            ? "没有可用的模型。请先在模型管理中准备权重。"
+            : "没有匹配的模型。",
+      ),
     );
   }
 }

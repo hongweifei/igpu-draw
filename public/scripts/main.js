@@ -27,7 +27,7 @@ import { startCreationCanvas } from "./generation/canvas.js";
 import { startWorkflowPage } from "./workflows/page.js";
 import { state } from "./core/store.js";
 
-document.addEventListener("external-models-changed", () => {
+function refreshCatalog() {
   void loadCatalog().then((changed) => {
     if (changed) {
       applyPresetDefaults();
@@ -38,7 +38,10 @@ document.addEventListener("external-models-changed", () => {
     syncControls();
     void syncChannel();
   });
-});
+}
+
+document.addEventListener("external-models-changed", refreshCatalog);
+document.addEventListener("model-catalog-changed", refreshCatalog);
 
 async function boot() {
   const previousStatus = readPersistedStatus();
