@@ -2,6 +2,7 @@ import { readJsonBody } from "../core/http.mjs";
 import { channelLoras } from "../loras/index.mjs";
 import { deleteLora, loraManagerView } from "../loras/manage.mjs";
 import { downloadStates, searchLoras, startDownload } from "../loras/site.mjs";
+import { downloadDefaultLoras } from "../loras/vigenflow-downloads.mjs";
 
 export const routes = [
   {
@@ -50,6 +51,14 @@ export const routes = [
         model: body.model ?? "",
         fileName: body.fileName ?? "",
       });
+    },
+  },
+  {
+    method: "POST",
+    pattern: /^\/api\/loras\/vigenflow\/download$/,
+    handle: async (match, request) => {
+      const body = await readJsonBody(request);
+      return { tasks: await downloadDefaultLoras(body.model, body.file ?? "") };
     },
   },
   {

@@ -81,11 +81,43 @@ function manifestEntries(text, manifest) {
       end: object.end,
       file,
       source,
+      enabled: /"enabled"\s*:\s*true/.test(block),
       version: sourceVersionId(source),
       exists: fileExists(manifest, file),
     };
   });
   return { array, entries };
+}
+
+// 清单里默认启用但文件尚未落盘的 LoRA。生成时关闭这些默认 LoRA，
+// 避免 VigenFlow 在请求内部下载失败后直接中断整次生成；
+// 下载管理器通过同一份清单把缺失文件下载到目标位置。
+export async function missingDefaultLoras(model) {
+  if (typeof model !== "string" || model === "") {
+    return [];
+  }
+  let manifest;
+  try {
+    manifest = manifestPath(model);
+  } catch {
+    return [];
+  }
+  if (!existsSync(manifest)) {
+    return [];
+  }
+  const text = await readFile(manifest, "utf8");
+  return manifestEntries(text, manifest).entries
+    .filter((entry) => entry.enabled && !entry.exists && /^https?:\/\//i.test(entry.source))
+    .map((entry) => ({
+      file: entry.file,
+      source: entry.source,
+      target: manifestFile(manifest, entry.file),
+    }))
+    .filter((entry) => entry.target !== null);
+}
+
+export async function hasMissingDefaultLoras(model) {
+  return (await missingDefaultLoras(model)).length > 0;
 }
 
 // 当前模型清单里出现的 Civitai 版本，以及条目指向的文件是否存在。

@@ -304,7 +304,7 @@ export const PRESETS = [
   {
     id: "moss-image-sft",
     label: "MOSS Image SFT（VigenFlow）",
-    note: "默认 turbo4 四步；未启用 LoRA 时为 50 步，最小尺寸 256",
+    note: "默认 turbo4 四步；未启用 LoRA 时至少 8 步，最小尺寸 256",
     recipe: "moss-image-sft",
     modelId: "moss-image-sft",
     family: "MOSS Image SFT",

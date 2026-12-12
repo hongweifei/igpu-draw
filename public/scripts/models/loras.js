@@ -193,6 +193,25 @@ function buildVigenflowBlock() {
       }
       row.append(copy);
       row.append(badge(item.status === "" ? "未知" : item.status, item.status === "ok" ? "ready" : "missing"));
+      if ((item.status === "download" || item.status === "missing") && item.file !== "") {
+        const download = makeButton("下载", "ghost tiny", () => {
+          download.disabled = true;
+          download.textContent = "加入中…";
+          postJson("/api/loras/vigenflow/download", { model: item.model, file: item.file })
+            .then(() => {
+              download.textContent = "已加入下载";
+              statusText(`已加入下载管理器：${item.file}`);
+              setStatus("LoRA 已加入下载管理器", item.file);
+            })
+            .catch((error) => {
+              download.disabled = false;
+              download.textContent = "下载";
+              statusText(`下载加入失败：${error.message}`);
+              setStatus("LoRA 下载加入失败", error.message);
+            });
+        });
+        row.append(download);
+      }
       group.append(row);
     }
     block.append(group);

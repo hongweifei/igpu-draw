@@ -278,6 +278,14 @@ export async function generate(preset, options, context) {
     throw new Error("作业已取消");
   }
 
+  const { hasMissingDefaultLoras } = await import("./vigenflow-loras.mjs");
+  const defaultLorasMissing = (options.loras === undefined || options.loras.length === 0)
+    && await hasMissingDefaultLoras(model);
+  if (defaultLorasMissing) {
+    // 基础模型没有 LoRA 加速时，四步采样只能得到模糊轮廓；至少保留八步。
+    options.steps = Math.max(Number(options.steps) || 1, 8);
+  }
+
   const body = {
     model,
     prompt: options.prompt,
@@ -294,9 +302,18 @@ export async function generate(preset, options, context) {
   }
   if (options.loras !== undefined && options.loras.length > 0) {
     body.loras = options.loras.map((item) => item.id);
+  } else if (defaultLorasMissing) {
+    // 默认 LoRA 没有落盘时，VigenFlow 会尝试自行下载；下载器在部分网络环境中
+    // 无法完成，生成会直接失败。此时显式关闭默认 LoRA，用基础模型出图。
+    body.loras = ["none"];
   }
 
-  context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "等待采样" });
+  context.progress({
+    stage: "sampling",
+    completed: 0,
+    total: options.steps,
+    detail: defaultLorasMissing ? "默认 LoRA 未下载，使用无 LoRA 模式" : "等待采样",
+  });
   let payload;
   try {
     if (references.length > 0) {

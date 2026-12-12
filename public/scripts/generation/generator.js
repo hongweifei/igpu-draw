@@ -1,6 +1,7 @@
 // 作业的提交、轮询与刷新恢复。
 
 import { getJson, postJson } from "../core/api.js";
+import { formatBytes } from "../core/format.js";
 import { syncControls } from "./catalog.js";
 import { el, setStatus } from "../core/dom.js";
 import { addSavedResult } from "../results/gallery.js";
@@ -15,6 +16,7 @@ const LOAD_POLL_MS = 400;
 const STAGE_LABELS = {
   queued: "排队中",
   loading: "装载模型",
+  downloading: "下载模型",
   ready: "准备就绪",
   conditioning: "条件编码",
   sampling: "采样中",
@@ -55,10 +57,16 @@ function renderProgress(job) {
   const seconds = (job.progress.elapsedMs / 1000).toFixed(1);
   el.jobTitle.textContent = `${stage} · ${seconds} 秒`;
   const detail = job.progress.detail ?? "";
-  const step = job.progress.total > 0 ? `第 ${job.progress.completed} / ${job.progress.total} 步` : "";
-  el.jobDetail.textContent = [detail, step].filter((item) => item !== "").join(" · ");
+  const total = Number(job.progress.total) || 0;
+  const completed = Number(job.progress.completed) || 0;
+  const progressText = total > 0
+    ? (job.progress.unit === "bytes"
+      ? `${formatBytes(completed)} / ${formatBytes(total)}`
+      : `第 ${completed} / ${total} 步`)
+    : "";
+  el.jobDetail.textContent = [detail, progressText].filter((item) => item !== "").join(" · ");
 
-  const ratio = job.progress.total > 0 ? job.progress.completed / job.progress.total : 0;
+  const ratio = total > 0 ? completed / total : 0;
   if (ratio > 0) {
     el.jobFill.classList.remove("indeterminate");
     el.jobFill.style.width = `${Math.min(100, ratio * 100).toFixed(1)}%`;

@@ -6,9 +6,12 @@ import http from "node:http";
 import { handleApi } from "./api/index.mjs";
 import { stopAll } from "./backends/index.mjs";
 import { restoreVigenflowLoras } from "./backends/vigenflow-loras.mjs";
+import { installSystemCAs } from "./core/certificates.mjs";
 import { isTrustedMutation, replyJson, serveStatic } from "./core/http.mjs";
 import { collectMetrics, readCpu } from "./core/metrics.mjs";
 import { MODEL_DIR, PORT, PUBLIC_DIR } from "./core/paths.mjs";
+
+installSystemCAs();
 
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, "http://localhost");

@@ -564,6 +564,7 @@ function siteState(task) {
 export function downloadStates() {
   return listTasks("lora")
     .filter((task) => task.restored !== true)
+    .filter((task) => typeof task.meta?.siteKey === "string")
     .filter(
       (task) =>
         task.status !== "completed" ||

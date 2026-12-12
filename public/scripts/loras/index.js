@@ -3,7 +3,7 @@
 // 选择结果与权重保存在本地；通道或模型变化后，新清单里不存在的条目会被剔除。
 // 每个通道有独立数量上限，达到上限后未选项不可再添加。
 
-import { getJson } from "../core/api.js";
+import { getJson, postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
 import { currentPreset, state } from "../core/store.js";
 import { writeSettings } from "../core/settings.js";
@@ -13,15 +13,21 @@ const STATUS_LABELS = {
   ok: { text: "可用", kind: "ready" },
   ready: { text: "可用", kind: "ready" },
   available: { text: "可用", kind: "ready" },
-  download: { text: "需下载", kind: "download" },
+  download: { text: "点击下载", kind: "download" },
   downloading: { text: "下载中", kind: "download" },
   error: { text: "不可用", kind: "broken" },
   failed: { text: "不可用", kind: "broken" },
-  missing: { text: "缺失", kind: "broken" },
+  missing: { text: "点击下载", kind: "download" },
 };
 
 function statusView(status) {
   return STATUS_LABELS[status] ?? { text: status ?? "未知", kind: "" };
+}
+
+function usable(item) {
+  return item.status === undefined
+    || item.status === ""
+    || ["ok", "ready", "available"].includes(item.status);
 }
 
 function isSelected(id) {
@@ -85,7 +91,7 @@ export async function loadLoras(channel, model) {
     const before = snapshotLoras();
     const byId = new Map(items.map((item) => [item.id, item]));
     state.loras = state.loras
-      .filter((entry) => byId.has(entry.id))
+      .filter((entry) => byId.has(entry.id) && usable(byId.get(entry.id)))
       .map((entry) => {
         const item = byId.get(entry.id);
         return {
@@ -122,6 +128,29 @@ export function clearLoras() {
   state.loras = [];
   renderLoras();
   writeSettings();
+}
+
+function needsDownload(item) {
+  return item.status === "download" || item.status === "missing";
+}
+
+async function downloadLora(item, button, status) {
+  const model = currentPreset()?.modelId;
+  if (state.loraChannel !== "npu" || typeof model !== "string" || model === "") {
+    setStatus("无法下载 LoRA", "当前模型没有 VigenFlow 标识");
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "加入中…";
+  try {
+    await postJson("/api/loras/vigenflow/download", { model, file: item.file });
+    status.textContent = "已加入下载";
+    setStatus("已加入下载管理器", item.label);
+  } catch (error) {
+    button.disabled = false;
+    status.textContent = statusView(item.status).text;
+    setStatus("下载加入失败", error.message);
+  }
 }
 
 function toggleLora(item) {
@@ -221,17 +250,25 @@ function renderList() {
 
   for (const item of matched) {
     const selected = isSelected(item.id);
+    const downloadable = state.loraChannel === "npu" && needsDownload(item);
     const atLimit = !selected && state.loras.length >= limit;
     const button = create("button", "lora-item");
     button.type = "button";
     button.classList.toggle("selected", selected);
     button.classList.toggle(
       "unavailable",
-      item.status !== undefined && item.status !== "" && !["ok", "ready", "available"].includes(item.status),
+      !downloadable
+        && item.status !== undefined
+        && item.status !== ""
+        && !["ok", "ready", "available"].includes(item.status),
     );
     button.dataset.file = item.file ?? item.id;
-    button.disabled = atLimit;
-    button.title = atLimit ? `最多选择 ${limit} 个 LoRA` : (item.file ?? item.label);
+    button.disabled = downloadable ? false : atLimit;
+    button.title = downloadable
+      ? "加入下载管理器"
+      : atLimit
+        ? `最多选择 ${limit} 个 LoRA`
+        : (item.file ?? item.label);
 
     const check = create("span", "lora-check", "✓");
     const text = create("span", "lora-text");
@@ -243,7 +280,13 @@ function renderList() {
     const status = create("span", `lora-state ${view.kind}`, view.text);
 
     button.append(check, text, status);
-    button.addEventListener("click", () => toggleLora(item));
+    button.addEventListener("click", () => {
+      if (downloadable) {
+        void downloadLora(item, button, status);
+      } else {
+        toggleLora(item);
+      }
+    });
     el.loraList.append(button);
   }
 }
