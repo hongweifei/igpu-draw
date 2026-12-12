@@ -2,9 +2,9 @@
 
 [中文](#中文) | [English](#english)
 
-本地优先的图像生成工作台。它把模型、LoRA、推理引擎、下载任务与生成结果放在同一个界面里，直接面向本机的 ComfyUI、stable-diffusion.cpp、TheNoise 与 VigenFlow。
+本地优先的图像生成工作台。它把模型、LoRA、推理引擎、下载任务与生成结果放在同一个界面里，直接面向本机的 ComfyUI、stable-diffusion.cpp、TheNoise、VigenFlow 与 Ryzen AI。
 
-A local-first image generation workbench. It brings models, LoRAs, inference engines, downloads, and generated results into one interface for ComfyUI, stable-diffusion.cpp, TheNoise, and VigenFlow running on the local machine.
+A local-first image generation workbench. It brings models, LoRAs, inference engines, downloads, and generated results into one interface for ComfyUI, stable-diffusion.cpp, TheNoise, VigenFlow, and Ryzen AI running on the local machine.
 
 ## 界面 / Screenshots
 
@@ -26,26 +26,27 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 
 ### 功能
 
-- **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise 与 VigenFlow 使用同一套请求、作业与结果模型。
-- **模型与运行方式**：创作画布顶部按模型选择；同一模型可以挂 TheNoise、ComfyUI、VigenFlow 等不同运行方式，并分别保存默认参数。
+- **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise、VigenFlow 与 Ryzen AI 使用同一套请求、作业与结果模型。
+- **模型与运行方式**：创作画布顶部按模型选择；同一模型可以挂 TheNoise、ComfyUI、VigenFlow、Ryzen AI 等不同运行方式，并分别保存默认参数。
 - **工作区导航**：创作、内容库与工作流集中在顶栏，模型选择放在创作页内。
-- **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo 与 MOSS Image SFT。每类模型按可用后端提供运行方式。
+- **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo 与 MOSS Image SFT。安装了 Ryzen AI 后，模型选择器还会列出 SD 1.5、SD Turbo、SDXL、Playground 2.5、SSD-1B、DreamShaper XL、Segmind Vega、SD3.5 与 FLUX 系列官方 NPU 权重。
 - **U-Net 检查点**：ComfyUI `checkpoints` 目录中的 SDXL、Pony、Illustrious、NoobAI 等检查点会自动发现并接入，使用通用文生图、图生图与局部重绘工作流。
 - **ComfyUI 工作流库**：在「工作流」页面导入、查看、搜索、下载、复制、替换与删除 ComfyUI 的 API 格式工作流；常见 KSampler、提示词、尺寸、模型加载、参考图与蒙版节点会自动绑定，供自定义模型选择。
 - **VigenFlow 权重**：在引擎面板按模型准备权重；模型选择器、模型管理与生成按钮会显示权重是否就绪。
+- **Ryzen AI NPU**：识别 AMD Ryzen AI Software 安装，按需启动官方 GenAI-SD 进程，调用 NPU 生成；模型页签列出官方权重及缓存状态，支持下载、取消、继续与删除，生成时也会自动下载。支持文生图、FLUX.2 Klein 多图参考编辑与 Segmind Vega 图生图。
 - **自定义模型**：接入本机检查点、UNet / CLIP / VAE 组合、stable-diffusion.cpp recipe 或 VigenFlow 模型，并归入同一模型系列。
 - **生成模式**：文生图、图生图、局部重绘；通道是否支持参考图与蒙版由服务端目录明确给出。
 - **实时预览**：支持预览帧的通道会在生成过程中推送首帧与后续进度。
 - **LoRA 管理**：本地 LoRA 清单、触发词、详情、按通道筛选、VigenFlow 清单注册。
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器；完成的模型可以直接接入为运行方式。
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
-- **模型管理**：按模型分组管理运行方式、自定义模型、权重文件、本地导入与仓库安装。
+- **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。
 - **外部模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力；配置保存在 `config/external-models.json`。外部图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。
 - **AI 帮画**：以多模态对话理解创作意图并流式回复；助手从统一外部模型配置中选择模型，按该模型的输入能力发送文本、图片或视频。需要创作时，助手通过原生工具把英文提示词、负向词、运行方式与参考图填入画布，并决定立即绘图还是只准备提示词。附件被接口拒绝时自动改用纯文本。
 - **创作画布**：创作页直接显示最近结果，支持缩放、拖动、图片切换与详情侧栏；生成进度与实时预览叠加在画布内，集成图生图、局部重绘、复用参数、收藏与下载。当前模型不支持的能力会禁用并说明原因。
 - **内容库**：持久化图片与视频结果，支持提示词、模型与通道搜索，按时间、耗时或尺寸排序，按媒体类型与通道筛选；显示总数与分页，并支持批量收藏、移入或移出私密空间与删除。详情查看、NSFW 标记与创作画布共用同一套媒体舞台。
-- **引擎管理**：引擎安装、路径解析、版本识别、最新版本检查、自动更新、状态探测、模型装载与卸载、VigenFlow 权重准备。ComfyUI 的版本显示为本机版本，更新由 ComfyUI Desktop 管理。
+- **引擎管理**：引擎安装、路径解析、版本识别、最新版本检查、自动更新、状态探测、模型装载与卸载、VigenFlow 权重准备。ComfyUI 的版本显示为本机版本，更新由 ComfyUI Desktop 管理；Ryzen AI 识别 AMD 官方安装并按需运行。
 - **资源监控**：统一内存、专用显存、共享显存与处理器占用。
 
 ### 架构
@@ -67,6 +68,7 @@ flowchart LR
   BACKENDS --> TN["TheNoise"]
   BACKENDS --> CF["ComfyUI"]
   BACKENDS --> VF["VigenFlow"]
+  BACKENDS --> RA["Ryzen AI / GenAI-SD"]
   GENERATION --> RESULTS
 ```
 
@@ -84,6 +86,8 @@ flowchart LR
 - 不需要 `npm install`，项目没有第三方 Node.js 依赖。
 
 ComfyUI 可以通过 ComfyUI Desktop 独立安装；stable-diffusion.cpp、TheNoise 与 VigenFlow 都可以在界面内安装，也可以在 `engines.json` 中指定已有运行时。stable-diffusion.cpp 按需启动，不再随工作台启动。
+
+Ryzen AI 使用 AMD 官方安装的 GenAI-SD 与 `ryzen-ai-<版本>` Python 环境，工作台自动识别 `C:\Program Files\RyzenAI` 下的版本目录。生成时启动一次性进程，结束后释放 NPU 内存；官方权重缓存在 `config/ryzenai-models`，也可以用 `IGPU_DRAW_RYZENAI_MODELS` 指向其他目录。
 
 ### 快速开始
 
@@ -141,6 +145,7 @@ ComfyUI 使用自己的 `models` 目录；工作台会从 ComfyUI Desktop 的安
 | TheNoise | 8002 | ROCm / CUDA 指令式编辑；官方 Windows 发行包按 GPU 自动选择 |
 | ComfyUI | 8188 | 节点式工作流，Anima Turbo 与 FLUX.2 Klein 4B 使用此通道 |
 | VigenFlow | 11283 | NPU 加速，FLUX.2 Klein 4B 使用此通道 |
+| Ryzen AI | 按需 | AMD 官方 GenAI-SD，不常驻端口；生成时启动并释放 NPU |
 
 引擎默认安装在 `engines/<id>`。可以设置 `IGPU_DRAW_ENGINES` 改变引擎根目录，或在仓库根目录创建 `engines.json`：
 
@@ -167,6 +172,7 @@ ComfyUI 使用自己的 `models` 目录；工作台会从 ComfyUI Desktop 的安
 | `HF_ENDPOINT` | `https://huggingface.co` | Hugging Face 镜像或代理地址 |
 | `MODEL_CACHE` | 用户缓存目录 | 模型缓存位置 |
 | `THENOISE_TARGET` | 自动检测 | 强制 TheNoise 发行包目标，例如 `gfx1152` 或 `cuda` |
+| `IGPU_DRAW_RYZENAI_MODELS` | `./config/ryzenai-models` | Ryzen AI GenAI-SD 权重缓存 |
 
 TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases) 选择匹配的 Windows 便携包；无法识别时可以设置 `THENOISE_TARGET`。大于 2 GB 的发行包会按分片下载、校验后合并。
 
@@ -201,6 +207,10 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 | GET | `/api/catalog` | 模型、运行方式与通道能力 |
 | GET | `/api/status` | 后端运行状态与已装载模型 |
 | GET | `/api/models` | 模型清单、目录与依赖状态 |
+| GET | `/api/models/ryzenai` | Ryzen AI 官方权重缓存状态 |
+| POST | `/api/models/ryzenai/install` | 下载或续传官方权重 |
+| POST | `/api/models/ryzenai/cancel` | 取消 Ryzen AI 权重下载 |
+| POST | `/api/models/ryzenai/delete` | 删除 Ryzen AI 权重缓存 |
 | GET | `/api/external-models` | 外部模型供应商、模型与能力汇总 |
 | POST | `/api/external-models/save` | 保存完整的供应商与模型配置 |
 | POST | `/api/external/generate` | 使用外部模型生成文本、图片或视频 |
@@ -240,23 +250,24 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 
 ### Features
 
-- **Multiple backends**: ComfyUI, stable-diffusion.cpp, TheNoise, and VigenFlow share one request, job, and result model.
+- **Multiple backends**: ComfyUI, stable-diffusion.cpp, TheNoise, VigenFlow, and Ryzen AI share one request, job, and result model.
 - **Workspace navigation**: creation, content library, and workflows share the top bar; model selection lives on the creation page.
-- **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, and MOSS Image SFT. Each model exposes the runtimes available on this machine.
+- **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, and MOSS Image SFT. With Ryzen AI installed, the picker also lists official NPU weights for SD 1.5, SD Turbo, SDXL, Playground 2.5, SSD-1B, DreamShaper XL, Segmind Vega, SD3.5, and the FLUX family.
 - **U-Net checkpoints**: SDXL, Pony, Illustrious, NoobAI, and similar checkpoints in the ComfyUI `checkpoints` directory are discovered automatically and use the generic text-to-image, image-to-image, and inpainting workflows.
 - **ComfyUI workflow library**: import, inspect, search, download, copy, replace, and delete ComfyUI API-format workflows in the model manager; common KSampler, prompt, size, model loader, reference image, and mask nodes are bound automatically for custom models.
 - **VigenFlow weights**: prepare per-model weights in the engine panel; the picker, model manager, and generate button reflect weight readiness.
+- **Ryzen AI NPU**: detects AMD Ryzen AI Software, starts the official GenAI-SD process on demand, and generates on the NPU. The Models tab lists official weights with cache status and supports download, cancel, resume, and delete; generation also downloads on demand. Text-to-image, FLUX.2 Klein multi-reference editing, and Segmind Vega image-to-image are supported.
 - **Custom models**: register local checkpoints, UNet / CLIP / VAE combinations, stable-diffusion.cpp recipes, or VigenFlow models.
 - **Generation modes**: text-to-image, image-to-image, and inpainting. Reference-image and mask support is declared by the server catalog for each channel.
 - **Live preview**: channels that expose preview frames stream the first frame and later progress during generation.
 - **LoRA management**: local LoRA inventory, trigger words, details, channel filtering, and VigenFlow manifest registration.
 - **Model and LoRA sites**: search Civitai, inspect details, choose versions and files, and send downloads to the unified download manager.
-- **Model management**: one model page for runnable presets, custom models, weight files, local imports, and repository installs.
+- **Model management**: the Models tab is split into the model library, model files, and import/install sections; the library filters by all, local, each inference engine, and custom models, runtimes in the same family stay together, and weight downloads and local files remain separate.
 - **External models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities. The configuration lives in `config/external-models.json`. External image and video models join the model picker and share the creation, job, result, and library structure with local models.
 - **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions.
 - **AI drawing assistant**: multimodal chat answers in a stream. The assistant selects a model from the unified external model configuration and sends text, images, or video according to that model's input capabilities. When creation is needed, it fills English prompts, negative prompts, a runnable preset, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Attachments fall back to text-only when the endpoint rejects them.
 - **Content library**: persistent image and video results with prompt, model, and channel search; sorting by time, duration, or size; media and channel filters; total counts and pagination; and bulk favorite, private-space, and delete actions. The detail viewer, NSFW flags, and creation canvas share the same media stage.
-- **Engine management**: installation, path resolution, version detection, latest-release checks, updates, status probing, model load and unload, and VigenFlow weight preparation. ComfyUI shows its local version and is updated through ComfyUI Desktop.
+- **Engine management**: installation, path resolution, version detection, latest-release checks, updates, status probing, model load and unload, and VigenFlow weight preparation. ComfyUI shows its local version and is updated through ComfyUI Desktop; Ryzen AI detects the AMD installation and runs on demand.
 - **Resource monitoring**: unified memory, dedicated GPU memory, shared GPU memory, and CPU usage.
 
 ### Architecture
@@ -273,6 +284,8 @@ The server is split into core, API, backends, engines, models, generation, workf
 - No `npm install`: the project has no third-party Node.js dependencies.
 
 ComfyUI can be installed through ComfyUI Desktop. stable-diffusion.cpp, TheNoise, and VigenFlow can be installed from the engine panel, or an existing runtime can be registered in `engines.json`. stable-diffusion.cpp starts on demand instead of at workbench startup.
+
+Ryzen AI uses the GenAI-SD project and `ryzen-ai-<version>` Python environment from the official AMD installation. The workbench discovers version directories under `C:\Program Files\RyzenAI`. Each generation starts a one-shot process and releases NPU memory when it exits. Official weights are cached in `config/ryzenai-models`; set `IGPU_DRAW_RYZENAI_MODELS` to use another directory.
 
 ### Quick start
 
@@ -330,6 +343,7 @@ ComfyUI uses its own `models` directory. The workbench auto-detects a ComfyUI De
 | TheNoise | 8002 | ROCm / CUDA instruction-style editing; the official Windows bundle is selected for the GPU |
 | ComfyUI | 8188 | Node workflows; Anima Turbo and FLUX.2 Klein 4B use this channel |
 | VigenFlow | 11283 | NPU acceleration; FLUX.2 Klein 4B uses this channel |
+| Ryzen AI | on demand | Official AMD GenAI-SD; no persistent port; starts per generation and releases the NPU |
 
 Engines live under `engines/<id>` by default. Set `IGPU_DRAW_ENGINES` to change the root, or create `engines.json` at the repository root:
 
@@ -356,6 +370,7 @@ Individual paths may also be set with `IGPU_DRAW_ENGINE_<ID>`, such as `IGPU_DRA
 | `HF_ENDPOINT` | `https://huggingface.co` | Hugging Face mirror or proxy |
 | `MODEL_CACHE` | user cache directory | Model cache location |
 | `THENOISE_TARGET` | auto-detected | Force the TheNoise bundle target, such as `gfx1152` or `cuda` |
+| `IGPU_DRAW_RYZENAI_MODELS` | `./config/ryzenai-models` | Ryzen AI GenAI-SD weight cache |
 
 TheNoise installation reads the PCI identity of the AMD GPU and selects the matching Windows portable bundle from [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases). Set `THENOISE_TARGET` when detection is not possible. Bundles larger than 2 GB are downloaded in parts, verified, and joined before extraction.
 
@@ -390,6 +405,10 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 | GET | `/api/catalog` | Presets and channel capabilities |
 | GET | `/api/status` | Backend state and loaded models |
 | GET | `/api/models` | Model inventory and dependency state |
+| GET | `/api/models/ryzenai` | Ryzen AI official weight cache status |
+| POST | `/api/models/ryzenai/install` | Download or resume official weights |
+| POST | `/api/models/ryzenai/cancel` | Cancel a Ryzen AI weight download |
+| POST | `/api/models/ryzenai/delete` | Delete a Ryzen AI weight cache |
 | GET | `/api/external-models` | External providers, models, and capability summary |
 | POST | `/api/external-models/save` | Save the complete provider and model configuration |
 | POST | `/api/external/generate` | Generate text, images, or video with an external model |

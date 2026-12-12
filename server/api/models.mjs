@@ -6,6 +6,12 @@ import { attachModelFile } from "../models/attach.mjs";
 import { deleteModel, modelView } from "../models/inventory.mjs";
 import { importModelFromPath, installCustomModel, installKnownModel, installRepositoryModel } from "../models/install.mjs";
 import { importUpload } from "../models/import-upload.mjs";
+import {
+  cancelRyzenAiInstall,
+  deleteRyzenAiModel,
+  installRyzenAiModel,
+  ryzenAiModelView,
+} from "../models/ryzenai.mjs";
 import { bearerToken } from "./auth.mjs";
 
 export const routes = [
@@ -14,7 +20,41 @@ export const routes = [
     pattern: /^\/api\/models$/,
     handle: async () => {
       const [view, runtime] = await Promise.all([Promise.resolve(modelView()), runtimeStatus()]);
-      return { ...view, loaded: runtime.loaded, engines: runtime.engines };
+      return {
+        ...view,
+        ryzenai: ryzenAiModelView(),
+        loaded: runtime.loaded,
+        engines: runtime.engines,
+      };
+    },
+  },
+  {
+    method: "GET",
+    pattern: /^\/api\/models\/ryzenai$/,
+    handle: () => ryzenAiModelView(),
+  },
+  {
+    method: "POST",
+    pattern: /^\/api\/models\/ryzenai\/install$/,
+    handle: async (match, request) => {
+      const body = await readJsonBody(request);
+      return installRyzenAiModel(body.id);
+    },
+  },
+  {
+    method: "POST",
+    pattern: /^\/api\/models\/ryzenai\/cancel$/,
+    handle: async (match, request) => {
+      const body = await readJsonBody(request);
+      return cancelRyzenAiInstall(body.id);
+    },
+  },
+  {
+    method: "POST",
+    pattern: /^\/api\/models\/ryzenai\/delete$/,
+    handle: async (match, request) => {
+      const body = await readJsonBody(request);
+      return deleteRyzenAiModel(body.id);
     },
   },
   {

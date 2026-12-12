@@ -57,6 +57,12 @@ export async function buildRequest() {
   }
 
   const size = readSize();
+  if (preset.fixedSize === true && (size.width !== preset.width || size.height !== preset.height)) {
+    throw new Error(`${preset.label} 固定使用 ${preset.width} × ${preset.height}`);
+  }
+  if (Array.isArray(preset.sizes) && !preset.sizes.includes(`${size.width}x${size.height}`)) {
+    throw new Error(`${preset.label} 不接受 ${size.width} × ${size.height}`);
+  }
   const seed = readSeed();
   state.seedUsed = seed;
   el.seed.value = String(seed);

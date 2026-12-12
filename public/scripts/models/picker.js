@@ -122,8 +122,12 @@ function buildRow(preset, model, loaded) {
   const status = create("span", stateText === "" ? "model-picker-state" : "model-picker-state ready", stateText);
   row.append(status);
 
-  if (preset.external !== null && preset.external !== undefined) {
-    const badge = create("span", "model-picker-state ready", "外部");
+  if (preset.onDemand === true || (preset.external !== null && preset.external !== undefined)) {
+    const badge = create(
+      "span",
+      "model-picker-state ready",
+      preset.onDemand === true ? "按需" : "外部",
+    );
     row.append(badge);
     row.addEventListener("click", (event) => {
       if (event.target.closest(".model-picker-state") !== null) {

@@ -27,9 +27,12 @@ function buildEngineItem(engine) {
   head.append(
     create("strong", "", engine.label),
     create("span", `engine-state ${view.kind}`, view.text),
-    create("span", "engine-port", `端口 ${engine.port}`),
+    create("span", "engine-port", engine.onDemand ? "按需运行" : `端口 ${engine.port}`),
   );
   item.append(head, create("p", "hint", engine.note));
+  if (!engine.installed && engine.installHint !== null && engine.installHint !== "") {
+    item.append(create("p", "hint", engine.installHint));
+  }
 
   if (engine.installed) {
     const line = create("p", "engine-version");
@@ -85,6 +88,11 @@ function buildEngineItem(engine) {
   item.append(where);
 
   const actions = create("div", "engine-actions");
+  if (engine.onDemand) {
+    actions.append(create("span", "hint", "生成时按需调用，不常驻端口"));
+    item.append(actions);
+    return item;
+  }
   if (engine.running) {
     const stop = makeButton("停止", "ghost small", () => {
       stop.disabled = true;

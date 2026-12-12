@@ -34,9 +34,15 @@ export function normalizeModelProfile(preset, raw) {
   if (Array.isArray(preset.stepsOptions) && !preset.stepsOptions.includes(steps)) {
     throw new Error(`${preset.label} 只接受 ${preset.stepsOptions.join(" 或 ")} 步`);
   }
+  let width = sizeValue(raw.width, preset.sizeMultiple, preset.width);
+  let height = sizeValue(raw.height, preset.sizeMultiple, preset.height);
+  if (preset.fixedSize === true || (Array.isArray(preset.sizes) && !preset.sizes.includes(`${width}x${height}`))) {
+    width = preset.width;
+    height = preset.height;
+  }
   return {
-    width: sizeValue(raw.width, preset.sizeMultiple, preset.width),
-    height: sizeValue(raw.height, preset.sizeMultiple, preset.height),
+    width,
+    height,
     steps,
     cfgScale: clamp(Number(raw.cfgScale) || preset.cfgScale, 0, 20),
     batchSize: clamp(integer(raw.batchSize, 1), 1, 8),
@@ -96,6 +102,10 @@ export function applyModelProfile(preset) {
   }
   if (profile.height !== undefined) {
     el.height.value = String(profile.height);
+  }
+  if (preset.fixedSize === true || (Array.isArray(preset.sizes) && !preset.sizes.includes(`${el.width.value}x${el.height.value}`))) {
+    el.width.value = String(preset.width);
+    el.height.value = String(preset.height);
   }
   if (profile.steps !== undefined) {
     el.steps.value = String(profile.steps);

@@ -19,6 +19,7 @@ import {
 } from "./install.js";
 import { attachModelFile } from "./attach.js";
 import { deleteCustomPreset, openCustomEditor } from "./custom.js";
+import { buildRyzenModelCard, setRyzenModelView, stopRyzenAiPolling } from "./ryzenai.js";
 import { openModelSettings } from "./settings.js";
 import {
   badge,
@@ -116,11 +117,13 @@ function buildPresetActions(preset) {
   return row;
 }
 
-function buildPreset(preset, sources, modelLabel) {
+function buildPreset(preset, sources, modelLabel, options = {}) {
   const card = create("article", "resource-preset");
   const head = create("div", "resource-preset-head");
   const variant = variantLabel(preset);
-  const title = variant === modelLabel ? "默认运行方式" : variant;
+  const title = options.flat === true
+    ? (preset.modelLabel ?? modelLabel)
+    : (variant === modelLabel ? "默认运行方式" : variant);
   const name = create("strong", "", title);
   name.title = preset.label;
   head.append(name);
@@ -295,7 +298,218 @@ function sourceMap() {
   return new Map((modelState.baseView?.sources ?? []).map((source) => [source.id, source]));
 }
 
+function buildSectionTabs(sections) {
+  const tabs = create("div", "resource-tabs resource-subtabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "模型管理分区");
+  for (const section of sections) {
+    const button = create("button", "resource-tab", section.label);
+    button.type = "button";
+    button.dataset.section = section.id;
+    button.setAttribute("role", "tab");
+    const active = section.id === modelState.baseSection;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+    if (section.count !== null) {
+      button.append(create("span", "counter", String(section.count)));
+    }
+    button.addEventListener("click", () => {
+      if (modelState.baseSection === section.id) {
+        return;
+      }
+      modelState.baseSection = section.id;
+      renderBase();
+      el.modelBody.scrollTop = 0;
+    });
+    tabs.append(button);
+  }
+  return tabs;
+}
+
+function mergeModelGroups(localGroups, ryzenItems) {
+  const groups = localGroups.map((group) => ({ ...group, variants: [...group.variants] }));
+  const byModel = new Map(groups.map((group) => [group.id, group]));
+  for (const item of ryzenItems) {
+    const id = item.modelId ?? `family:${item.family ?? item.label}`;
+    let group = byModel.get(id);
+    if (group === undefined) {
+      group = {
+        id,
+        label: item.modelLabel ?? item.family ?? item.label,
+        variants: [],
+      };
+      byModel.set(id, group);
+      groups.push(group);
+    }
+    group.variants.push({ ...item, ryzen: true });
+  }
+  return groups;
+}
+
+function matchesLibraryFilter(preset, filter) {
+  if (filter === "all") {
+    return true;
+  }
+  if (filter === "local") {
+    return preset.ryzen !== true && preset.custom !== true;
+  }
+  if (filter === "custom") {
+    return preset.custom === true;
+  }
+  if (filter.startsWith("channel:")) {
+    return preset.channel === filter.slice("channel:".length);
+  }
+  return true;
+}
+
+function filterModelGroups(groups, filter) {
+  if (filter === "all") {
+    return groups;
+  }
+  return groups
+    .map((group) => {
+      const variants = group.variants.filter((preset) => matchesLibraryFilter(preset, filter));
+      return variants.length === 0 ? null : { ...group, variants };
+    })
+    .filter((group) => group !== null);
+}
+
+const CHANNEL_ORDER = ["thenoise", "comfyui", "npu", "ryzenai", "sd-cpp"];
+
+function libraryFilters(models) {
+  const channels = new Map();
+  for (const model of models) {
+    for (const preset of model.variants) {
+      if (preset.channel !== undefined && !channels.has(preset.channel)) {
+        channels.set(preset.channel, String(preset.channelLabel ?? preset.channel).replace(/（[^）]*）/g, ""));
+      }
+    }
+  }
+  const channelFilters = [...channels.entries()]
+    .sort((left, right) => {
+      const leftIndex = CHANNEL_ORDER.indexOf(left[0]);
+      const rightIndex = CHANNEL_ORDER.indexOf(right[0]);
+      return (leftIndex === -1 ? CHANNEL_ORDER.length : leftIndex) - (rightIndex === -1 ? CHANNEL_ORDER.length : rightIndex);
+    })
+    .map(([channel, label]) => ({
+      id: `channel:${channel}`,
+      label,
+      match: (preset) => preset.channel === channel,
+    }));
+  const filters = [
+    { id: "all", label: "全部", match: () => true },
+    { id: "local", label: "本地", match: (preset) => preset.ryzen !== true && preset.custom !== true },
+    ...channelFilters,
+    { id: "custom", label: "自定义", match: (preset) => preset.custom === true },
+  ];
+  return filters.map((filter) => ({
+    ...filter,
+    count: models.filter((model) => model.variants.some((preset) => filter.match(preset))).length,
+  }));
+}
+
+function buildModelSection(models, sources) {
+  const fragment = document.createDocumentFragment();
+  const engineView = modelState.libraryFilter.startsWith("channel:");
+  const toolbar = create("div", "resource-toolbar");
+  toolbar.append(makeButton("新建模型", "ghost small", () => {
+    void openCustomEditor();
+  }));
+  toolbar.append(makeButton("运行参数", "ghost small", () => {
+    openModelSettings();
+  }));
+  const add = makeButton("添加模型", "ghost small", () => focusInstall("import"));
+  add.title = "本地导入、直链下载或从仓库安装";
+  toolbar.append(add);
+  fragment.append(toolbar);
+  fragment.append(sectionTitle(
+    "模型库",
+    engineView ? "按推理引擎列出全部运行方式" : "按模型系列分组；同一系列的不同运行方式放在一起",
+  ));
+
+  const filters = libraryFilters(models);
+  if (!filters.some((filter) => filter.id === modelState.libraryFilter)) {
+    modelState.libraryFilter = "all";
+  }
+  const filterBar = create("div", "resource-filters");
+  const chips = create("div", "chips");
+  for (const filter of filters) {
+    const chip = create("button", "chip", filter.label);
+    chip.type = "button";
+    chip.append(create("span", "counter", String(filter.count)));
+    chip.classList.toggle("active", modelState.libraryFilter === filter.id);
+    chip.addEventListener("click", () => {
+      if (modelState.libraryFilter === filter.id) {
+        return;
+      }
+      modelState.libraryFilter = filter.id;
+      renderBase();
+    });
+    chips.append(chip);
+  }
+  filterBar.append(chips);
+
+  const shown = filterModelGroups(models, modelState.libraryFilter);
+  fragment.append(filterBar);
+
+  if (shown.length === 0) {
+    fragment.append(create("p", "resource-empty", "该分类下没有模型。"));
+    return fragment;
+  }
+
+  if (engineView) {
+    const flat = create("div", "resource-presets");
+    for (const model of shown) {
+      for (const preset of model.variants) {
+        flat.append(
+          preset.ryzen === true
+            ? buildRyzenModelCard(preset, { flat: true })
+            : buildPreset(preset, sources, model.label, { flat: true }),
+        );
+      }
+    }
+    fragment.append(flat);
+    return fragment;
+  }
+
+  const modelList = create("div", "resource-models");
+  for (const model of shown) {
+    const box = create("section", "resource-model");
+    const modelHead = create("div", "resource-model-head");
+    modelHead.append(create("strong", "", model.label));
+    modelHead.append(create("span", "resource-meta", `${model.variants.length} 种运行方式`));
+    box.append(modelHead);
+    const grid = create("div", "resource-presets");
+    for (const preset of model.variants) {
+      grid.append(preset.ryzen === true ? buildRyzenModelCard(preset) : buildPreset(preset, sources, model.label));
+    }
+    box.append(grid);
+    modelList.append(box);
+  }
+  fragment.append(modelList);
+  return fragment;
+}
+
+function buildFilesSection(allRoots) {
+  const fragment = document.createDocumentFragment();
+  fragment.append(sectionTitle("模型文件", "工作台与 ComfyUI 分别管理"));
+  for (const root of allRoots) {
+    fragment.append(buildRootSection(root));
+  }
+  return fragment;
+}
+
+function buildInstallSection(allRoots) {
+  const fragment = document.createDocumentFragment();
+  fragment.append(sectionTitle("导入与安装", "本地导入、仓库下载与自定义运行方式"));
+  fragment.append(buildImportInstall(allRoots));
+  fragment.append(buildRepositoryInstall(allRoots));
+  fragment.append(buildCustomInstall(allRoots));
+  return fragment;
+}
+
 export function renderBase() {
+  stopRyzenAiPolling();
   el.modelBody.innerHTML = "";
   if (modelState.baseView === null) {
     el.modelBody.append(create("p", "resource-empty", "尚未读取模型清单。"));
@@ -307,59 +521,56 @@ export function renderBase() {
   const totalBytes = allRoots.reduce((sum, root) => sum + root.totalBytes, 0);
   const loadedCount = Object.values(modelState.baseView.loaded ?? {}).filter((entry) => entry.presetId !== null).length;
   const presetCount = modelState.baseView.presets.length;
-  const models = groupModels(modelState.baseView.presets);
+  const localGroups = groupModels(modelState.baseView.presets);
+  const ryzenView = modelState.baseView.ryzenai ?? { items: [], installs: {} };
+  const ryzenCount = ryzenView.items.length;
+  const libraryGroups = mergeModelGroups(localGroups, ryzenView.items);
   const customCount = modelState.baseView.presets.filter((preset) => preset.custom === true).length;
   const rootLabels = allRoots.map((root) => root.label).join(" · ");
+  const sections = [
+    { id: "library", label: "模型库", count: libraryGroups.length },
+    { id: "files", label: "模型文件", count },
+    { id: "install", label: "导入与安装", count: null },
+  ];
+  if (!sections.some((section) => section.id === modelState.baseSection)) {
+    modelState.baseSection = "library";
+  }
+  setRyzenModelView(ryzenView);
+
   el.modelBody.append(
     summary(
-      `${models.length} 个模型 · ${presetCount} 种运行方式 · ${count} 个模型文件 · ${formatBytes(totalBytes)}`,
+      `${libraryGroups.length} 个模型 · ${presetCount + ryzenCount} 种运行方式 · ${count} 个模型文件 · ${formatBytes(totalBytes)}`,
       [
         customCount > 0 ? `其中 ${customCount} 个自定义运行方式` : "",
+        ryzenCount > 0 ? `Ryzen AI ${ryzenCount} 个官方模型` : "",
         rootLabels,
         loadedCount > 0 ? `已装载 ${loadedCount} 种` : "未装载模型",
       ].filter((value) => value !== "").join(" · "),
     ),
   );
+  el.modelBody.append(buildSectionTabs(sections));
 
-  const toolbar = create("div", "resource-toolbar");
-  toolbar.append(makeButton("新建模型", "ghost small", () => {
-    void openCustomEditor();
-  }));
-  toolbar.append(makeButton("运行参数", "ghost small", () => {
-    openModelSettings();
-  }));
-  const add = makeButton("添加模型", "ghost small", () => focusInstall("import"));
-  add.title = "本地导入、直链下载或从仓库安装";
-  toolbar.append(add);
-  el.modelBody.append(toolbar);
-
-  el.modelBody.append(buildImportInstall(allRoots));
-  el.modelBody.append(buildRepositoryInstall(allRoots));
-  el.modelBody.append(buildCustomInstall(allRoots));
-
-  el.modelBody.append(sectionTitle("模型", "每个模型可以挂多种运行方式；权重缺失时不能装载"));
-  const modelList = create("div", "resource-models");
-  for (const model of models) {
-    const box = create("section", "resource-model");
-    const modelHead = create("div", "resource-model-head");
-    modelHead.append(create("strong", "", model.label));
-    modelHead.append(create("span", "resource-meta", `${model.variants.length} 种运行方式`));
-    box.append(modelHead);
-    const grid = create("div", "resource-presets");
-    for (const preset of model.variants) {
-      grid.append(buildPreset(preset, sources, model.label));
-    }
-    box.append(grid);
-    modelList.append(box);
+  if (modelState.baseSection === "files") {
+    el.modelBody.append(buildFilesSection(allRoots));
+  } else if (modelState.baseSection === "install") {
+    el.modelBody.append(buildInstallSection(allRoots));
+  } else {
+    el.modelBody.append(buildModelSection(libraryGroups, sources));
   }
-  el.modelBody.append(modelList);
-
-  el.modelBody.append(sectionTitle("模型文件", "工作台与 ComfyUI 分别管理"));
-  for (const root of allRoots) {
-    el.modelBody.append(buildRootSection(root));
-  }
-
 }
+
+document.addEventListener("model-section", (event) => {
+  if (typeof event.detail !== "string" || modelState.baseView === null) {
+    return;
+  }
+  if (modelState.baseSection === event.detail) {
+    return;
+  }
+  modelState.baseSection = event.detail;
+  if (modelState.activeTab === "base") {
+    renderBase();
+  }
+});
 
 
 export async function loadBase() {

@@ -47,6 +47,22 @@
   border-color: var(--accent-border);
 }
 
+.resource-subtabs {
+  flex-wrap: wrap;
+  padding: 0 0 7px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+}
+
+.resource-subtabs .resource-tab {
+  padding: 4px 12px;
+}
+
+.resource-subtabs .counter {
+  margin-left: 4px;
+  padding: 0 5px;
+}
+
 .modal-body.resource-body {
   display: flex;
   flex-direction: column;
@@ -109,9 +125,22 @@
   font-size: var(--text-md);
 }
 
+.resource-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.resource-filters .chip .counter {
+  margin-left: 4px;
+  padding: 0 5px;
+}
+
 .resource-presets {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 9px;
 }
 
@@ -724,7 +753,6 @@
 }
 
 @media (max-width: 760px) {
-  .resource-presets,
   .resource-install-form {
     grid-template-columns: minmax(0, 1fr);
   }

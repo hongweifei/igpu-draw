@@ -31,6 +31,9 @@ function setTab(tab) {
 
 export function openModelManager(tab = "base", focus = null) {
   modelState.pendingFocus = focus;
+  if (tab === "base" && focus === null) {
+    modelState.baseSection = "library";
+  }
   el.modelOverlay.hidden = false;
   setTab(tab);
 }

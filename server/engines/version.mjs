@@ -95,6 +95,9 @@ export function installedVersion(engine, directory) {
   if (directory === null) {
     return { version: "", source: null };
   }
+  if (engine.versionFromDirectory === true) {
+    return { version: displayVersion(path.basename(directory)), source: "安装目录" };
+  }
   const manifest = readManifest(directory);
   if (manifest !== null && typeof manifest.version === "string" && manifest.version !== "") {
     return { version: displayVersion(manifest.version), source: "安装记录" };
@@ -155,14 +158,14 @@ export async function checkEngineVersions() {
       latestLabel: "",
       installed: location !== null,
       installable: engine.install !== null,
-      managed: engine.id === "comfyui" ? "ComfyUI Desktop" : "",
+      managed: engine.managedLabel ?? (engine.id === "comfyui" ? "ComfyUI Desktop" : ""),
       updateAvailable: false,
       error: null,
     };
     if (location === null) {
       return base;
     }
-    if (engine.id === "comfyui") {
+    if (engine.id === "comfyui" || engine.onDemand === true) {
       return base;
     }
     try {

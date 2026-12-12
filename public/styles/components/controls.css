@@ -73,7 +73,8 @@
   border-radius: var(--radius-xs);
 }
 
-.ghost.tiny {
+.ghost.tiny,
+.primary.tiny {
   padding: 3px 8px;
   font-size: var(--text-xs);
   border-radius: var(--radius-xs);

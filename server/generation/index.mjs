@@ -66,6 +66,9 @@ export function submitLoad(preset, channel) {
   if (preset.channel === "external") {
     throw new Error("外部模型无需装载");
   }
+  if (preset.onDemand === true) {
+    throw new Error("按需模型无需装载，生成时自动启动");
+  }
   if (activeJobView() !== null) {
     throw new Error("已有作业正在运行，结束或停止后再装载模型");
   }

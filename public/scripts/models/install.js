@@ -25,7 +25,11 @@ const MODEL_CATEGORIES = [
 const MODEL_FILE_PATTERN = /\.(safetensors|ckpt|pt|pth|gguf|bin)$/i;
 
 export function focusInstall(kind) {
-  const target = el.modelBody.querySelector(`[data-install="${kind}"]`);
+  let target = el.modelBody.querySelector(`[data-install="${kind}"]`);
+  if (target === null) {
+    document.dispatchEvent(new CustomEvent("model-section", { detail: "install" }));
+    target = el.modelBody.querySelector(`[data-install="${kind}"]`);
+  }
   if (target === null) {
     return;
   }

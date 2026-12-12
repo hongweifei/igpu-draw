@@ -4,6 +4,8 @@
 
 export const modelState = {
   activeTab: "base",
+  baseSection: "library",
+  libraryFilter: "all",
   baseView: null,
   customView: null,
   customEditing: null,

@@ -68,6 +68,20 @@ function stepRejection(preset) {
   return `只接受 ${preset.stepsOptions.join(" 或 ")} 步，当前是 ${steps} 步`;
 }
 
+// 动态分辨率通道只接受官方编译过的尺寸；固定尺寸通道不开放宽高输入。
+function sizeRejection(preset) {
+  if (preset === null || !Array.isArray(preset.sizes)) {
+    return "";
+  }
+  const size = `${el.width.value}x${el.height.value}`;
+  if (preset.sizes.includes(size)) {
+    return "";
+  }
+  return preset.fixedSize === true
+    ? `固定为 ${preset.sizes[0]}`
+    : `不接受 ${size}，改用官方动态分辨率`;
+}
+
 // 当前通道能接收几张参考图。
 function referenceLimit() {
   const preset = currentPreset();
@@ -168,6 +182,11 @@ function renderNotice() {
     showNotice(`${preset.label} ${stepReason}。`, "warn");
     return;
   }
+  const sizeReason = sizeRejection(preset);
+  if (sizeReason !== "") {
+    showNotice(`${preset.label} ${sizeReason}。`, "warn");
+    return;
+  }
   const messages = [];
   const size = Math.max(Number(el.width.value), Number(el.height.value));
   if (preset.maxSize !== null && size > preset.maxSize) {
@@ -181,6 +200,12 @@ function renderNotice() {
   }
   if (preset.channel === "external") {
     messages.push(preset.external?.output === "video" ? "外部视频生成可能需要较长时间。" : "由外部模型生成，参数由供应商接口决定。");
+  }
+  if (preset.channel === "ryzenai") {
+    messages.push("Ryzen AI 按需运行，首次使用会下载官方量化模型。");
+  }
+  if (preset.fixedSize === true) {
+    messages.push(`固定使用 ${preset.width} × ${preset.height}。`);
   }
   showNotice(messages.join(" "));
 }
@@ -200,7 +225,8 @@ export function syncControls() {
   const blocked = preset === null
     || weightRejection(preset) !== ""
     || channelRejection(preset, requestFeatures()) !== ""
-    || stepRejection(preset) !== "";
+    || stepRejection(preset) !== ""
+    || sizeRejection(preset) !== "";
   const canStop = state.busy && (state.jobKind === "generate" || state.jobKind === "load");
   el.generate.disabled = state.busy ? !canStop : blocked;
   el.generate.textContent = state.busy
@@ -255,6 +281,13 @@ export function syncControls() {
   el.maskEdit.hidden = !(state.mode === "inpaint" && state.references.length > 0 && preset?.mask === true);
   el.clearReferences.hidden = state.references.length === 0;
 
+  const fixedSize = preset?.fixedSize === true;
+  el.width.disabled = fixedSize;
+  el.height.disabled = fixedSize;
+  el.swapSize.disabled = fixedSize;
+  el.width.title = fixedSize ? `该模型固定为 ${preset.width} × ${preset.height}` : "";
+  el.height.title = el.width.title;
+
   const samplerReady = channel === "sd-cpp" || channel === "thenoise";
   el.samplerSelect.disabled = !samplerReady || state.samplers.length === 0;
   el.schedulerSelect.disabled = channel !== "sd-cpp" || state.schedulers.length === 0;
@@ -276,13 +309,16 @@ export function syncControls() {
     ? "生成时显示后端推送的中间帧"
     : "该通道只更新采样进度，不提供中间帧";
 
-  // 超出该通道推荐尺寸的快捷尺寸按钮置灰，避免用户踩到明显更慢的路径。
+  // 超出该通道推荐尺寸或不在官方分辨率清单内的快捷尺寸按钮置灰。
   const maxSize = preset?.maxSize ?? null;
+  const allowedSizes = preset?.sizes ?? null;
   for (const chip of el.sizePresets.querySelectorAll(".chip")) {
     const [width, height] = chip.dataset.size.split("x").map(Number);
     const tooBig = maxSize !== null && Math.max(width, height) > maxSize;
-    chip.disabled = tooBig;
-    chip.classList.toggle("over-limit", tooBig);
+    const fixedMismatch = fixedSize && chip.dataset.size !== `${preset.width}x${preset.height}`;
+    const unsupported = fixedMismatch || (Array.isArray(allowedSizes) && !allowedSizes.includes(chip.dataset.size));
+    chip.disabled = tooBig || unsupported;
+    chip.classList.toggle("over-limit", tooBig || unsupported);
   }
 }
 

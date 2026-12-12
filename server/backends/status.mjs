@@ -10,6 +10,7 @@ import * as comfyui from "./comfyui.mjs";
 import * as sdCpp from "./sd-cpp.mjs";
 import * as thenoise from "./thenoise.mjs";
 import * as vigenflow from "./vigenflow.mjs";
+import * as ryzenai from "./ryzenai.mjs";
 
 function loadedEntry(preset, channel, detail) {
   return {
@@ -40,11 +41,12 @@ function matchVigenflow(model) {
 
 // 各后端在同一个进程内记录最近装载的模型；引擎重启后仍能按权重识别。
 export async function runtimeStatus() {
-  const [sdResult, noiseResult, comfyResult, npuResult] = await Promise.allSettled([
+  const [sdResult, noiseResult, comfyResult, npuResult, ryzenResult] = await Promise.allSettled([
     sdCpp.summary(),
     thenoise.runtime(),
     comfyui.runtime(),
     vigenflow.runtime(),
+    ryzenai.runtime(),
   ]);
   const errors = {};
   const sd = sdResult.status === "fulfilled"
@@ -53,7 +55,14 @@ export async function runtimeStatus() {
   const noise = noiseResult.status === "fulfilled" ? noiseResult.value : { running: false, presetId: null };
   const comfy = comfyResult.status === "fulfilled" ? comfyResult.value : { running: false, presetId: null };
   const npu = npuResult.status === "fulfilled" ? npuResult.value : { running: false, presetId: null };
-  for (const [key, result] of [["sd-cpp", sdResult], ["thenoise", noiseResult], ["comfyui", comfyResult], ["npu", npuResult]]) {
+  const ryzen = ryzenResult.status === "fulfilled" ? ryzenResult.value : { running: false, presetId: null };
+  for (const [key, result] of [
+    ["sd-cpp", sdResult],
+    ["thenoise", noiseResult],
+    ["comfyui", comfyResult],
+    ["npu", npuResult],
+    ["ryzenai", ryzenResult],
+  ]) {
     if (result.status === "rejected") {
       errors[key] = result.reason instanceof Error ? result.reason.message : String(result.reason);
     }
@@ -78,6 +87,10 @@ export async function runtimeStatus() {
     const preset = presets.find((item) => item.id === npu.presetId) ?? matchVigenflow(npu.model);
     loaded.npu = loadedEntry(preset, "npu", npu.model ?? "VigenFlow 运行时");
   }
+  if (ryzen.running) {
+    const preset = presets.find((item) => item.id === ryzen.presetId) ?? null;
+    loaded.ryzenai = loadedEntry(preset, "ryzenai", "GenAI-SD 生成中");
+  }
   const state = Object.keys(loaded).length > 0 ? "ready" : sd.state;
   return {
     ...sd,
@@ -88,6 +101,7 @@ export async function runtimeStatus() {
       thenoise: { running: noise.running, presetId: noise.presetId },
       comfyui: { running: comfy.running, presetId: comfy.presetId },
       npu: { running: npu.running, presetId: npu.presetId },
+      ryzenai: { running: ryzen.running, presetId: ryzen.presetId },
       "sd-cpp": { running: sd.state === "ready", presetId: sd.presetId },
     },
   };
@@ -113,6 +127,7 @@ export async function unloadModel(channel = null) {
     comfyui.unload(),
     Promise.resolve(thenoise.stop()),
     Promise.resolve(vigenflow.stop()),
+    Promise.resolve(ryzenai.stop()),
   ]);
   return await runtimeStatus();
 }

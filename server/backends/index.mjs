@@ -8,9 +8,10 @@ import * as sdCpp from "./sd-cpp.mjs";
 import * as thenoise from "./thenoise.mjs";
 import * as comfyui from "./comfyui.mjs";
 import * as vigenflow from "./vigenflow.mjs";
+import * as ryzenai from "./ryzenai.mjs";
 import * as external from "./external.mjs";
 
-const BACKENDS = [sdCpp, thenoise, comfyui, vigenflow, external];
+const BACKENDS = [sdCpp, thenoise, comfyui, vigenflow, ryzenai, external];
 
 export function byChannel(channel) {
   const backend = BACKENDS.find((item) => item.channel === channel);

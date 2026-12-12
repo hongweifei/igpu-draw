@@ -10,6 +10,7 @@ import path from "node:path";
 import { ENGINES_DIR, ROOT } from "../core/paths.mjs";
 import { resolveSdCppInstall, resolveVigenflowInstall } from "./releases.mjs";
 import { resolveThennoiseInstall } from "./thenoise-release.mjs";
+import { ryzenAiInstallDirs } from "./ryzenai.mjs";
 
 const LOCAL_APP_DATA = process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local");
 export const ENGINE_MANIFEST = ".igpu-draw-engine.json";
@@ -75,6 +76,20 @@ export const ENGINES = [
       label: "VigenFlow 官方 Windows 发行包",
       resolve: resolveVigenflowInstall,
     },
+  },
+  {
+    id: "ryzenai",
+    label: "Ryzen AI",
+    port: null,
+    health: null,
+    marker: "GenAI-SD/test/run.py",
+    note: "AMD NPU 官方 GenAI-SD，按需载入参数量化模型",
+    versionFromDirectory: true,
+    managedLabel: "AMD Ryzen AI Software",
+    onDemand: true,
+    install: null,
+    installHint: "用 AMD Ryzen AI Software 安装程序安装；工作台直接调用 GenAI-SD，无需在引擎目录内另装",
+    external: ryzenAiInstallDirs(),
   },
 ];
 
@@ -175,6 +190,9 @@ export function engineHome(id) {
 
 // 探活：引擎的健康接口是否在应答。
 async function probeEngine(engine) {
+  if (engine.port === null || engine.health === null) {
+    return false;
+  }
   try {
     const response = await fetch(`http://127.0.0.1:${engine.port}${engine.health}`, {
       signal: AbortSignal.timeout(2500),
@@ -199,6 +217,7 @@ export async function engineStates() {
       directory: location?.directory ?? null,
       source: location?.source ?? null,
       running: await probeEngine(engine),
+      onDemand: engine.onDemand === true,
       installable: engine.install !== null,
       installLabel: engine.install?.label ?? null,
       installHint: engine.installHint ?? null,
