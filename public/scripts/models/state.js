@@ -14,6 +14,8 @@ export const modelState = {
   workflows: [],
   loraView: null,
   loraFilter: "",
+  loraScope: "all",
+  loraStatus: "all",
   baseRequest: 0,
   loraRequest: 0,
   pendingFocus: null,

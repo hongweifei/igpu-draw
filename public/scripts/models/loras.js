@@ -1,4 +1,4 @@
-// LoRA 页签：本地清单、搜索、定位、删除与 VigenFlow 清单。
+// LoRA 页签：本地清单与 VigenFlow 清单的分类浏览、搜索、下载与管理。
 
 import { getJson, postJson } from "../core/api.js";
 import { refreshLoras } from "../generation/catalog.js";
@@ -23,6 +23,7 @@ import { modelState } from "./state.js";
 const VIGENFLOW_STATUS = {
   ok: "可用",
   ready: "可用",
+  available: "可用",
   download: "需下载",
   downloading: "下载中",
   missing: "缺失",
@@ -34,14 +35,47 @@ function vigenflowStatus(status) {
   return VIGENFLOW_STATUS[status] ?? (status === "" ? "未知" : status);
 }
 
-function loraMatches(item) {
-  if (modelState.loraFilter === "") {
+function readyStatus(status) {
+  return status === undefined || status === "" || ["ok", "ready", "available"].includes(status);
+}
+
+function missingStatus(status) {
+  return status === "download" || status === "missing";
+}
+
+function keywordMatches(values) {
+  const keyword = modelState.loraFilter.trim().toLowerCase();
+  if (keyword === "") {
     return true;
   }
-  const keyword = modelState.loraFilter.toLowerCase();
-  return [item.label, item.path, item.trigger, item.baseModel, item.architecture]
-    .filter((value) => typeof value === "string")
+  return values
+    .filter((value) => typeof value === "string" && value !== "")
     .some((value) => value.toLowerCase().includes(keyword));
+}
+
+function loraMatches(item) {
+  return keywordMatches([item.label, item.path, item.trigger, item.baseModel, item.architecture]);
+}
+
+function vigenflowMatches(item) {
+  return keywordMatches([item.name, item.file, item.trigger, item.model]);
+}
+
+function localStatusMatches() {
+  return modelState.loraStatus === "all" || modelState.loraStatus === "ready";
+}
+
+function vigenflowStatusMatches(item) {
+  if (modelState.loraStatus === "ready") {
+    return readyStatus(item.status);
+  }
+  if (modelState.loraStatus === "missing") {
+    return missingStatus(item.status);
+  }
+  if (modelState.loraStatus === "enabled") {
+    return item.enabled === true;
+  }
+  return true;
 }
 
 function locateLoraItem(item) {
@@ -147,91 +181,208 @@ function buildLoraRow(item) {
   return row;
 }
 
-function renderLoraItems() {
-  const list = el.modelBody.querySelector(".resource-lora-list");
-  if (list === null) {
-    return;
-  }
-  list.innerHTML = "";
-  const items = (modelState.loraView?.items ?? []).filter(loraMatches);
-  if (items.length === 0) {
-    list.append(
-      create(
-        "p",
-        "resource-empty",
-        (modelState.loraView?.items ?? []).length === 0 ? "LoRA 目录为空，打开站点下载。" : "没有匹配的 LoRA。",
-      ),
-    );
-    return;
-  }
+function localGroups(items) {
+  const groups = new Map();
   for (const item of items) {
-    list.append(buildLoraRow(item));
+    const key = (item.baseModel ?? "").trim() || "未标注基础模型";
+    const list = groups.get(key) ?? [];
+    list.push(item);
+    groups.set(key, list);
   }
+  return [...groups.entries()].sort(([left], [right]) => {
+    if (left === right) {
+      return 0;
+    }
+    if (left === "未标注基础模型") {
+      return 1;
+    }
+    if (right === "未标注基础模型") {
+      return -1;
+    }
+    return left.localeCompare(right);
+  });
 }
 
-function buildVigenflowBlock() {
-  const block = create("section", "resource-vigenflow");
-  block.append(sectionTitle("VigenFlow 清单", modelState.loraView?.vigenflow.running ? "服务端当前可见条目" : ""));
-  if (modelState.loraView === null || modelState.loraView.vigenflow.running !== true) {
-    block.append(create("p", "hint", "VigenFlow 未运行。启动引擎后刷新，可查看当前模型清单。"));
-    const open = makeButton("引擎面板", "ghost tiny", () => {
-      hideModelManager();
-      void openEnginePanel();
+function buildLocalSection(all, visible) {
+  const section = create("section", "resource-lora-section");
+  section.append(sectionTitle("本地 LoRA", `${all.length} 个 · ${formatBytes(all.reduce((sum, item) => sum + item.bytes, 0))}`));
+  if (all.length === 0) {
+    section.append(create("p", "resource-empty", "本地 LoRA 目录为空，打开 LoRA 站点下载。"));
+    return section;
+  }
+  if (visible.length === 0) {
+    section.append(create("p", "resource-empty", "没有匹配的本地 LoRA。"));
+    return section;
+  }
+  for (const [baseModel, items] of localGroups(visible)) {
+    const category = create("div", "resource-category");
+    const head = create("div", "resource-category-head");
+    head.append(create("strong", "", baseModel), create("span", "hint", `${items.length} 个`));
+    category.append(head);
+    for (const item of items) {
+      category.append(buildLoraRow(item));
+    }
+    section.append(category);
+  }
+  return section;
+}
+
+function openVigenflowDetail(item) {
+  const label = item.name !== "" ? item.name : item.file.replace(/\.safetensors$/i, "");
+  openLoraDetail({
+    title: label === "" ? "未命名 LoRA" : label,
+    subtitle: item.model,
+    facts: [
+      ["模型", item.model],
+      ["文件", item.file],
+      ["状态", vigenflowStatus(item.status)],
+      ["权重", item.scale === null ? "" : String(item.scale)],
+      ["启用", item.enabled ? "已启用" : "未启用"],
+    ],
+    triggers: item.trigger,
+    source: "VigenFlow",
+  });
+}
+
+function queueDownload(model, file, button, label) {
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = "加入中…";
+  return postJson("/api/loras/vigenflow/download", file === "" ? { model } : { model, file })
+    .then(() => {
+      button.textContent = "已加入下载";
+      statusText(`已加入下载管理器：${label}`);
+      setStatus("LoRA 已加入下载管理器", label);
+    })
+    .catch((error) => {
+      button.disabled = false;
+      button.textContent = original;
+      statusText(`下载加入失败：${error.message}`);
+      setStatus("LoRA 下载加入失败", error.message);
     });
-    block.append(open);
-    return block;
+}
+
+function buildVigenflowRow(item) {
+  const row = create("div", "resource-file");
+  const copy = create("div", "resource-file-copy");
+  const label = item.name !== "" ? item.name : item.file.replace(/\.safetensors$/i, "");
+  const head = create("div", "resource-lora-head");
+  head.append(
+    create("strong", "", label === "" ? "未命名 LoRA" : label),
+    badge(vigenflowStatus(item.status), readyStatus(item.status) ? "ready" : "missing"),
+  );
+  copy.append(head);
+  copy.append(create("code", "resource-path", item.file === "" ? "没有文件路径" : item.file));
+  const meta = [
+    item.trigger === "" ? "" : `触发词 ${item.trigger}`,
+    item.scale === null ? "" : `权重 ${item.scale}`,
+    item.enabled ? "已启用" : "",
+  ]
+    .filter((value) => value !== "")
+    .join(" · ");
+  if (meta !== "") {
+    copy.append(create("span", "resource-meta", meta));
   }
-  if (modelState.loraView.vigenflow.items.length === 0) {
-    block.append(create("p", "hint", "当前 VigenFlow 清单中没有 LoRA。"));
-    return block;
+  row.append(copy);
+
+  const actions = create("div", "resource-row-actions");
+  actions.append(makeButton("详情", "ghost tiny", () => openVigenflowDetail(item)));
+  if (missingStatus(item.status) && item.file !== "") {
+    const download = makeButton("下载", "ghost tiny resource-download", () => {
+      void queueDownload(item.model, item.file, download, label === "" ? item.file : label);
+    });
+    actions.append(download);
   }
+  row.append(actions);
+  return row;
+}
+
+function buildVigenflowSection(all, visible) {
+  const section = create("section", "resource-lora-section");
+  const missing = all.filter((item) => missingStatus(item.status)).length;
+  const enabled = all.filter((item) => item.enabled).length;
+  section.append(
+    sectionTitle(
+      "VigenFlow 清单",
+      all.length === 0 ? "" : `${all.length} 个 · ${missing} 个需下载 · ${enabled} 个已启用`,
+    ),
+  );
+  if (modelState.loraView.vigenflow?.running !== true) {
+    section.append(create("p", "hint", "VigenFlow 未运行。启动引擎后刷新，可查看当前模型清单。"));
+    section.append(
+      makeButton("引擎面板", "ghost tiny", () => {
+        hideModelManager();
+        void openEnginePanel();
+      }),
+    );
+    return section;
+  }
+  if (all.length === 0) {
+    section.append(create("p", "resource-empty", "当前 VigenFlow 清单中没有 LoRA。"));
+    return section;
+  }
+  if (visible.length === 0) {
+    section.append(create("p", "resource-empty", "没有匹配的 VigenFlow LoRA。"));
+    return section;
+  }
+
   const groups = new Map();
-  for (const item of modelState.loraView.vigenflow.items) {
+  for (const item of visible) {
     const list = groups.get(item.model) ?? [];
     list.push(item);
     groups.set(item.model, list);
   }
   for (const [model, items] of groups) {
+    const missingItems = items.filter((item) => missingStatus(item.status) && item.file !== "");
     const group = create("div", "resource-vigenflow-group");
-    group.append(create("strong", "", model));
-    for (const item of items) {
-      const row = create("div", "resource-file");
-      const copy = create("div", "resource-file-copy");
-      const label = item.name !== "" ? item.name : item.file.replace(/\.safetensors$/i, "");
-      copy.append(create("strong", "", label === "" ? "未命名 LoRA" : label));
-      copy.append(create("code", "resource-path", item.file === "" ? "没有文件路径" : item.file));
-      const meta = [item.trigger === "" ? "" : `触发词 ${item.trigger}`, item.enabled ? "已启用" : ""]
-        .filter((value) => value !== "")
-        .join(" · ");
-      if (meta !== "") {
-        copy.append(create("span", "resource-meta", meta));
-      }
-      row.append(copy);
-      row.append(badge(vigenflowStatus(item.status), item.status === "ok" ? "ready" : "missing"));
-      if ((item.status === "download" || item.status === "missing") && item.file !== "") {
-        const download = makeButton("下载", "ghost tiny", () => {
-          download.disabled = true;
-          download.textContent = "加入中…";
-          postJson("/api/loras/vigenflow/download", { model: item.model, file: item.file })
-            .then(() => {
-              download.textContent = "已加入下载";
-              statusText(`已加入下载管理器：${item.file}`);
-              setStatus("LoRA 已加入下载管理器", item.file);
-            })
-            .catch((error) => {
-              download.disabled = false;
-              download.textContent = "下载";
-              statusText(`下载加入失败：${error.message}`);
-              setStatus("LoRA 下载加入失败", error.message);
-            });
-        });
-        row.append(download);
-      }
-      group.append(row);
+    const head = create("div", "resource-vigenflow-head");
+    head.append(create("strong", "", model), create("span", "hint", `${items.length} 个 · ${missingItems.length} 个需下载`));
+    if (missingItems.length > 0) {
+      const download = makeButton("下载缺失", "ghost tiny", () => {
+        void queueDownload(model, "", download, `${model} 的缺失 LoRA`);
+      });
+      head.append(download);
     }
-    block.append(group);
+    group.append(head);
+    for (const item of items) {
+      group.append(buildVigenflowRow(item));
+    }
+    section.append(group);
   }
-  return block;
+  return section;
+}
+
+function buildFilterGroup(label, options) {
+  const group = create("div", "resource-filter-group");
+  group.append(create("span", "resource-filter-label", label));
+  const chips = create("div", "chips");
+  for (const option of options) {
+    const chip = create("button", "chip", option.label);
+    chip.type = "button";
+    chip.append(create("span", "counter", String(option.count)));
+    chip.classList.toggle("active", option.active);
+    chip.addEventListener("click", option.onSelect);
+    chips.append(chip);
+  }
+  group.append(chips);
+  return group;
+}
+
+function currentData() {
+  const localAll = modelState.loraView.items ?? [];
+  const vigenflow = modelState.loraView.vigenflow ?? { running: false, items: [] };
+  const vigenflowAll = vigenflow.items ?? [];
+  const total = localAll.length + vigenflowAll.length;
+  return {
+    localAll,
+    vigenflow,
+    vigenflowAll,
+    total,
+    ready: localAll.length + vigenflowAll.filter((item) => readyStatus(item.status)).length,
+    missing: vigenflowAll.filter((item) => missingStatus(item.status)).length,
+    enabled: vigenflowAll.filter((item) => item.enabled === true).length,
+    totalBytes: localAll.reduce((sum, item) => sum + item.bytes, 0),
+  };
 }
 
 export function renderLoras() {
@@ -240,20 +391,24 @@ export function renderLoras() {
     el.modelBody.append(create("p", "resource-empty", "尚未读取 LoRA 清单。"));
     return;
   }
-  const summaryBox = summary(
-    `${modelState.loraView.count} 个 LoRA · ${formatBytes(modelState.loraView.totalBytes)}`,
-    modelState.loraView.directory,
+  const data = currentData();
+  const { localAll, vigenflowAll, total, ready, missing, enabled, totalBytes } = data;
+
+  el.modelBody.append(
+    summary(
+      `${localAll.length} 个本地 · ${formatBytes(totalBytes)}`,
+      `VigenFlow ${vigenflowAll.length} 个 · ${missing} 个需下载 · ${enabled} 个已启用`,
+    ),
   );
-  el.modelBody.append(summaryBox);
 
   const toolbar = create("div", "resource-toolbar");
   const search = create("input", "search");
   search.type = "search";
-  search.placeholder = "搜索名称、路径、触发词或基础模型";
+  search.placeholder = "搜索本地与 VigenFlow 的名称、路径、触发词、基础模型";
   search.value = modelState.loraFilter;
   search.addEventListener("input", () => {
     modelState.loraFilter = search.value;
-    renderLoraItems();
+    renderResults();
   });
   toolbar.append(search);
   toolbar.append(
@@ -264,13 +419,72 @@ export function renderLoras() {
   );
   el.modelBody.append(toolbar);
 
-  el.modelBody.append(sectionTitle("本地 LoRA"));
-  const list = create("div", "resource-lora-list");
-  el.modelBody.append(list);
-  renderLoraItems();
-  el.modelBody.append(buildVigenflowBlock());
+  const filters = create("div", "resource-filters");
+  const scopeOptions = [
+    { id: "all", label: "全部", count: total },
+    { id: "local", label: "本地", count: localAll.length },
+    { id: "vigenflow", label: "VigenFlow", count: vigenflowAll.length },
+  ].map((option) => ({
+    ...option,
+    active: modelState.loraScope === option.id,
+    onSelect: () => {
+      modelState.loraScope = option.id;
+      renderLoras();
+    },
+  }));
+  filters.append(buildFilterGroup("范围", scopeOptions));
+  const statusOptions = [
+    { id: "all", label: "全部", count: total },
+    { id: "ready", label: "可用", count: ready },
+    { id: "missing", label: "需下载", count: missing },
+    { id: "enabled", label: "已启用", count: enabled },
+  ].map((option) => ({
+    ...option,
+    active: modelState.loraStatus === option.id,
+    onSelect: () => {
+      modelState.loraStatus = option.id;
+      renderLoras();
+    },
+  }));
+  filters.append(buildFilterGroup("状态", statusOptions));
+  el.modelBody.append(filters);
+
+  const results = create("div", "resource-lora-results");
+  results.id = "loraResults";
+  el.modelBody.append(results);
+  renderResults();
 }
 
+// 搜索只更新结果区，输入框保持焦点与光标位置。
+function renderResults() {
+  const results = document.getElementById("loraResults");
+  if (results === null || modelState.loraView === null) {
+    return;
+  }
+  const { localAll, vigenflowAll } = currentData();
+  const localVisible = localStatusMatches()
+    ? localAll.filter((item) => loraMatches(item))
+    : [];
+  const vigenflowVisible = vigenflowAll.filter(
+    (item) => vigenflowMatches(item) && vigenflowStatusMatches(item),
+  );
+
+  results.innerHTML = "";
+  const renderedLocal =
+    localStatusMatches()
+    && modelState.loraScope !== "vigenflow"
+    && (localAll.length > 0 || modelState.loraScope === "local");
+  if (renderedLocal) {
+    results.append(buildLocalSection(localAll, localVisible));
+  }
+  const renderedVigenflow = modelState.loraScope !== "local";
+  if (renderedVigenflow) {
+    results.append(buildVigenflowSection(vigenflowAll, vigenflowVisible));
+  }
+  if (!renderedLocal && !renderedVigenflow) {
+    results.append(create("p", "resource-empty", "没有匹配的 LoRA。"));
+  }
+}
 
 export async function loadLoras() {
   const ticket = ++modelState.loraRequest;

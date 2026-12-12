@@ -116,12 +116,18 @@ function notifyTransitions() {
       setStatus(`${kindLabel(task.kind)}完成`, task.label);
       if (task.kind === "lora") {
         void refreshLoras().catch(() => {});
+        document.dispatchEvent(new CustomEvent("loras-changed"));
       }
       if (task.kind === "model") {
         document.dispatchEvent(new CustomEvent("model-files-changed"));
       }
     } else if (task.status === "failed") {
       setStatus(`${kindLabel(task.kind)}失败`, task.error ?? task.label);
+      if (task.kind === "lora") {
+        document.dispatchEvent(new CustomEvent("loras-changed"));
+      }
+    } else if (task.status === "cancelled" && task.kind === "lora") {
+      document.dispatchEvent(new CustomEvent("loras-changed"));
     }
   }
   knownStatus.clear();

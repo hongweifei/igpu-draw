@@ -34,6 +34,11 @@ export function openModelManager(tab = "base", focus = null) {
   if (tab === "base" && focus === null) {
     modelState.baseSection = "library";
   }
+  if (tab === "loras") {
+    modelState.loraScope = "all";
+    modelState.loraStatus = "all";
+    modelState.loraFilter = "";
+  }
   el.modelOverlay.hidden = false;
   setTab(tab);
 }
@@ -90,6 +95,11 @@ export function startModels() {
   document.addEventListener("model-files-changed", () => {
     if (!el.modelOverlay.hidden && modelState.activeTab === "base") {
       void loadBase();
+    }
+  });
+  document.addEventListener("loras-changed", () => {
+    if (!el.modelOverlay.hidden && modelState.activeTab === "loras") {
+      void loadLoras();
     }
   });
 }
