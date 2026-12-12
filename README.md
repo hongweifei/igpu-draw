@@ -104,6 +104,17 @@ node server\index.mjs
 
 然后访问 <http://127.0.0.1:8765>。
 
+### 分发构建
+
+```bash
+npm run build:portable   # 附带 Node.js 的 Windows 便携包
+npm run build:slim       # 不附带 Node.js，要求 Node.js 20+
+```
+
+输出在 `dist/`：解压版目录、ZIP 与 SHA-256。便携包的 `start.cmd` 使用包内 `node.exe`，模型和引擎通过包内 `models/`、`engines/` 目录管理，也可用环境变量指向其他位置。模型权重、引擎运行时、配置、结果和下载缓存不会打进分发包。
+
+详细方案与安装器、单文件、自动更新的取舍见 [docs/distribution.md](docs/distribution.md)。
+
 首次使用时：
 
 1. 打开「模型」页签，导入本地模型或从模型站点下载。
@@ -194,6 +205,8 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 │  ├─ workflows/           # ComfyUI API 工作流
 │  └─ ...
 ├─ tools/setup_models.py   # 按目录约定建立模型链接
+├─ tools/build-dist.mjs    # Windows 分发构建
+├─ package.json            # 版本与脚本，无第三方依赖
 ├─ start.cmd               # Windows 启动入口
 └─ README.md
 ```
@@ -304,6 +317,15 @@ node server\index.mjs
 
 Open <http://127.0.0.1:8765>.
 
+### Distribution
+
+```bash
+npm run build:portable   # Windows portable package with Node.js
+npm run build:slim       # smaller package; requires Node.js 20+
+```
+
+Outputs go to `dist/`: an unpacked directory, a ZIP, and a SHA-256 file. The portable launcher uses its bundled `node.exe` and local `models/`, `engines/`, `config/`, and `results/` directories; environment variables can point elsewhere. Model weights, engine runtimes, configuration, results, and download caches are excluded. See [docs/distribution.md](docs/distribution.md) for installer, single-executable, signing, and auto-update tradeoffs.
+
 First run:
 
 1. Open the Models tab and import a local model or download one from a model site.
@@ -394,6 +416,8 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 │  ├─ workflows/           # ComfyUI API workflows
 │  └─ ...
 ├─ tools/setup_models.py   # Link models into the expected layout
+├─ tools/build-dist.mjs    # Windows distribution build
+├─ package.json            # Version and scripts; no third-party dependencies
 ├─ start.cmd               # Windows launcher
 └─ README.md
 ```

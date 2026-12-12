@@ -1,0 +1,15 @@
+{
+  "name": "igpu-draw",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local image generation workbench for AMD NPUs and local inference engines.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "build:dist": "node tools/build-dist.mjs",
+    "build:portable": "node tools/build-dist.mjs --with-node",
+    "build:slim": "node tools/build-dist.mjs --slim"
+  }
+}

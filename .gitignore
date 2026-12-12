@@ -4,3 +4,4 @@
 /config/
 /tunableop_results*.csv
 /engines.json
+/dist/
