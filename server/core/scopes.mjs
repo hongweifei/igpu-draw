@@ -7,7 +7,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CONFIG_DIR, RESULTS_DIR } from "./paths.mjs";
 
@@ -122,10 +122,6 @@ export function defaultScope() {
   return { ...DEFAULT_SCOPE };
 }
 
-export function isDefaultScope(scope) {
-  return scope.userId === DEFAULT_USER_ID && scope.environmentId === DEFAULT_ENVIRONMENT_ID;
-}
-
 export function resolveScope(value) {
   if (typeof value !== "string" || value.trim() === "") {
     return defaultScope();
@@ -211,10 +207,8 @@ export function selectScope(userId, environmentId) {
   return scope;
 }
 
-function userRoot(scope) {
-  return scope.userId === DEFAULT_USER_ID
-    ? CONFIG_DIR
-    : path.join(CONFIG_DIR, "users", scope.userId);
+function userRoot(scope = currentScope()) {
+  return path.join(CONFIG_DIR, "users", scope.userId);
 }
 
 export function userSettingsFile(name) {
@@ -222,9 +216,6 @@ export function userSettingsFile(name) {
 }
 
 export function environmentRoot(scope = currentScope()) {
-  if (isDefaultScope(scope)) {
-    return CONFIG_DIR;
-  }
   return path.join(CONFIG_DIR, "users", scope.userId, "environments", scope.environmentId);
 }
 
@@ -233,11 +224,57 @@ export function environmentFile(name) {
 }
 
 export function workflowsDir(scope = currentScope()) {
-  return isDefaultScope(scope) ? path.join(CONFIG_DIR, "workflows") : path.join(environmentRoot(scope), "workflows");
+  return path.join(environmentRoot(scope), "workflows");
 }
 
 export function resultsDir(scope = currentScope()) {
-  return isDefaultScope(scope)
-    ? RESULTS_DIR
-    : path.join(RESULTS_DIR, "users", scope.userId, "environments", scope.environmentId);
+  return path.join(RESULTS_DIR, "users", scope.userId, "environments", scope.environmentId);
+}
+
+
+const RESULT_ID_PATTERN = /^[a-f0-9-]{36}$/i;
+
+async function moveFile(source, target) {
+  if (!existsSync(source)) {
+    return;
+  }
+  if (existsSync(target)) {
+    throw new Error(`迁移默认环境失败：目标已存在 ${target}`);
+  }
+  await mkdir(path.dirname(target), { recursive: true });
+  await rename(source, target);
+}
+
+async function moveDirectoryFiles(source, target) {
+  if (!existsSync(source)) {
+    return;
+  }
+  await mkdir(target, { recursive: true });
+  for (const entry of await readdir(source, { withFileTypes: true })) {
+    await moveFile(path.join(source, entry.name), path.join(target, entry.name));
+  }
+  await rm(source, { recursive: true, force: true });
+}
+
+// 一次性把旧版默认目录迁入统一的用户/环境目录。迁移完成后运行时不再区分默认范围。
+export async function migrateLegacyScope() {
+  const scope = defaultScope();
+  const environment = environmentRoot(scope);
+  const root = resultsDir(scope);
+  await moveFile(path.join(CONFIG_DIR, "models.json"), path.join(environment, "models.json"));
+  await moveFile(path.join(CONFIG_DIR, "external-models.json"), path.join(userRoot(scope), "external-models.json"));
+  await moveDirectoryFiles(path.join(CONFIG_DIR, "workflows"), path.join(environment, "workflows"));
+  await mkdir(root, { recursive: true });
+  let entries;
+  try {
+    entries = await readdir(RESULTS_DIR, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith(".") || !RESULT_ID_PATTERN.test(entry.name)) {
+      continue;
+    }
+    await moveFile(path.join(RESULTS_DIR, entry.name), path.join(root, entry.name));
+  }
 }
