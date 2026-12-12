@@ -73,6 +73,11 @@ export async function downloadLoras(model, file = "") {
       target: entry.target,
       detail: path.basename(entry.file),
       meta: { model, file: path.basename(entry.file) },
+      retry: {
+        kind: "download",
+        url: source,
+        result: { model, file: path.basename(entry.file) },
+      },
       replaceFinishedSubject: true,
       network: true,
       runner: async (ctx) => {

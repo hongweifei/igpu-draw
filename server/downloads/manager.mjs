@@ -3,8 +3,9 @@
 // 所有下载都经过这里：LoRA 站点文件、推理引擎发行包与 VigenFlow 权重准备。
 // 文件传输细节在 transfer.mjs，进程任务与 HTTP 下载共用同一队列。
 //
-// 任务历史写入项目 .tmp/downloads.json。运行中的任务不跨进程恢复：服务重启后
-// 标记为已中断，用户可以在对应入口重新发起；令牌与请求头从不写入磁盘。
+// 任务历史写入项目 .tmp/downloads.json。带续传信息的下载任务在服务重启后恢复为
+// 暂停状态，继续时从 .part 文件续传；不支持续传的任务标记为已中断。
+// 令牌与请求头从不写入磁盘。
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -20,6 +21,7 @@ const STORE_FILE = path.join(STORE_DIR, "downloads.json");
 const MAX_NETWORK = Math.max(1, Number(process.env.DOWNLOAD_NETWORK_CONCURRENCY ?? 2));
 const MAX_PROCESS = 1;
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
+const STALE_INTERRUPTION = "服务重启，任务已中断";
 const RESUME_META = new Set(["queued", "running", "paused"]);
 
 const tasks = new Map();
@@ -131,7 +133,7 @@ function retryRunner(task) {
     ctx.setPausable(true);
     ctx.setCancellable(true);
     ctx.setRetryable(true);
-    ctx.report({ phase: "下载模型", detail: retry.url });
+    ctx.report({ phase: "下载模型", detail: task.detail === "" ? retry.url : task.detail });
     const validate = path.extname(task.target).toLowerCase() === ".safetensors" ? validateSafetensors : null;
     await downloadFile(ctx, {
       url: retry.url,
@@ -163,6 +165,7 @@ function restore() {
       continue;
     }
     const interrupted = RESUME_META.has(item.status);
+    const stale = item.status === "failed" && item.error === STALE_INTERRUPTION;
     const task = {
       id: item.id,
       kind: String(item.kind ?? "file"),
@@ -177,7 +180,7 @@ function restore() {
       total: Number(item.total ?? 0),
       speed: 0,
       etaSeconds: null,
-      error: interrupted ? "服务重启，任务已中断" : (item.error ?? null),
+      error: interrupted ? STALE_INTERRUPTION : (item.error ?? null),
       createdAt: Number(item.createdAt ?? Date.now()),
       startedAt: item.startedAt ?? null,
       finishedAt: interrupted ? Date.now() : (item.finishedAt ?? null),
@@ -211,8 +214,21 @@ function restore() {
         }
       };
     }
-    if (interrupted && task.retry !== null && task.retry.kind === "download" && task.target !== "") {
-      task.runner = retryRunner(task);
+    if ((interrupted || stale) && task.retry === null && task.kind === "lora" && task.target !== "" && /^https?:\/\//i.test(task.source)) {
+      task.retry = {
+        kind: "download",
+        url: task.source,
+        result: {
+          model: typeof meta.model === "string" ? meta.model : "",
+          file: typeof meta.file === "string" ? meta.file : "",
+        },
+      };
+    }
+    const runner = interrupted || stale
+      ? retryRunner(task)
+      : null;
+    if (runner !== null && task.target !== "") {
+      task.runner = runner;
       task.status = "paused";
       task.phase = "服务重启，任务已暂停";
       task.error = null;
