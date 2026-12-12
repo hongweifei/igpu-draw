@@ -151,6 +151,7 @@ export async function models() {
         trigger: lora.trigger ?? "",
         license: lora.license ?? "",
         status: lora.status ?? "unknown",
+        enabled: lora.enabled === true,
         steps: lora.steps ?? null,
       })),
     };

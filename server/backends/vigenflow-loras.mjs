@@ -89,10 +89,9 @@ function manifestEntries(text, manifest) {
   return { array, entries };
 }
 
-// 清单里默认启用但文件尚未落盘的 LoRA。生成时关闭这些默认 LoRA，
-// 避免 VigenFlow 在请求内部下载失败后直接中断整次生成；
-// 下载管理器通过同一份清单把缺失文件下载到目标位置。
-export async function missingDefaultLoras(model) {
+// 清单里文件尚未落盘的 LoRA。下载按钮对启用与未启用的条目都生效；
+// 生成流程只关心默认启用的条目。
+export async function missingLoras(model) {
   if (typeof model !== "string" || model === "") {
     return [];
   }
@@ -107,13 +106,20 @@ export async function missingDefaultLoras(model) {
   }
   const text = await readFile(manifest, "utf8");
   return manifestEntries(text, manifest).entries
-    .filter((entry) => entry.enabled && !entry.exists && /^https?:\/\//i.test(entry.source))
+    .filter((entry) => !entry.exists && /^https?:\/\//i.test(entry.source))
     .map((entry) => ({
       file: entry.file,
       source: entry.source,
       target: manifestFile(manifest, entry.file),
+      enabled: entry.enabled,
     }))
     .filter((entry) => entry.target !== null);
+}
+
+// 默认启用但文件尚未落盘的 LoRA。生成时关闭这些默认 LoRA，
+// 避免 VigenFlow 在请求内部下载失败后直接中断整次生成。
+export async function missingDefaultLoras(model) {
+  return (await missingLoras(model)).filter((entry) => entry.enabled);
 }
 
 export async function hasMissingDefaultLoras(model) {

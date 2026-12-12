@@ -20,6 +20,20 @@ import {
 } from "./shared.js";
 import { modelState } from "./state.js";
 
+const VIGENFLOW_STATUS = {
+  ok: "可用",
+  ready: "可用",
+  download: "需下载",
+  downloading: "下载中",
+  missing: "缺失",
+  error: "不可用",
+  failed: "不可用",
+};
+
+function vigenflowStatus(status) {
+  return VIGENFLOW_STATUS[status] ?? (status === "" ? "未知" : status);
+}
+
 function loraMatches(item) {
   if (modelState.loraFilter === "") {
     return true;
@@ -183,7 +197,8 @@ function buildVigenflowBlock() {
     for (const item of items) {
       const row = create("div", "resource-file");
       const copy = create("div", "resource-file-copy");
-      copy.append(create("strong", "", item.name === "" ? "未命名 LoRA" : item.name));
+      const label = item.name !== "" ? item.name : item.file.replace(/\.safetensors$/i, "");
+      copy.append(create("strong", "", label === "" ? "未命名 LoRA" : label));
       copy.append(create("code", "resource-path", item.file === "" ? "没有文件路径" : item.file));
       const meta = [item.trigger === "" ? "" : `触发词 ${item.trigger}`, item.enabled ? "已启用" : ""]
         .filter((value) => value !== "")
@@ -192,7 +207,7 @@ function buildVigenflowBlock() {
         copy.append(create("span", "resource-meta", meta));
       }
       row.append(copy);
-      row.append(badge(item.status === "" ? "未知" : item.status, item.status === "ok" ? "ready" : "missing"));
+      row.append(badge(vigenflowStatus(item.status), item.status === "ok" ? "ready" : "missing"));
       if ((item.status === "download" || item.status === "missing") && item.file !== "") {
         const download = makeButton("下载", "ghost tiny", () => {
           download.disabled = true;

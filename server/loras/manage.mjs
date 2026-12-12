@@ -65,13 +65,15 @@ async function vigenflowView() {
   const items = [];
   for (const model of vigenflowModelIds()) {
     for (const item of models[model]?.loras ?? []) {
+      const file = typeof item.file === "string" ? item.file : "";
+      const label = typeof item.label === "string" ? item.label : "";
       items.push({
         model,
-        name: typeof item.name === "string" ? item.name : "",
-        file: typeof item.file === "string" ? item.file : "",
+        name: label === "" ? path.basename(file, ".safetensors") : label,
+        file,
         trigger: typeof item.trigger === "string" ? item.trigger : "",
         status: typeof item.status === "string" ? item.status : "",
-        scale: typeof item.scale === "number" ? item.scale : null,
+        scale: typeof item.weight === "number" ? item.weight : null,
         enabled: item.enabled === true,
       });
     }
