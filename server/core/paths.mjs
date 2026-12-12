@@ -10,8 +10,6 @@ export const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.
 export const PUBLIC_DIR = path.join(ROOT, "public");
 export const WORKFLOW_DIR = path.join(ROOT, "server", "workflows");
 export const CONFIG_DIR = process.env.IGPU_DRAW_CONFIG ?? path.join(ROOT, "config");
-export const USER_WORKFLOW_DIR = path.join(CONFIG_DIR, "workflows");
-export const CUSTOM_MODELS_FILE = path.join(CONFIG_DIR, "models.json");
 export const PORT = Number(process.env.PORT ?? 8765);
 
 export const ENGINES_DIR = process.env.IGPU_DRAW_ENGINES ?? path.join(ROOT, "engines");

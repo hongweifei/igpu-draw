@@ -6,7 +6,8 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { USER_WORKFLOW_DIR, WORKFLOW_DIR } from "../core/paths.mjs";
+import { workflowsDir } from "../core/scopes.mjs";
+import { WORKFLOW_DIR } from "../core/paths.mjs";
 
 function workflowName(value, label = "工作流") {
   const text = typeof value === "string" ? value.trim() : "";
@@ -22,7 +23,7 @@ function readJson(file) {
 
 export function workflowExists(name) {
   const file = workflowName(name);
-  return existsSync(path.join(WORKFLOW_DIR, file)) || existsSync(path.join(USER_WORKFLOW_DIR, file));
+  return existsSync(path.join(WORKFLOW_DIR, file)) || existsSync(path.join(workflowsDir(), file));
 }
 
 function summarizeMeta(meta) {
@@ -80,7 +81,7 @@ function inspectFile(name, source, file) {
 
 function workflowFiles() {
   const items = new Map();
-  for (const [directory, source] of [[WORKFLOW_DIR, "builtin"], [USER_WORKFLOW_DIR, "user"]]) {
+  for (const [directory, source] of [[WORKFLOW_DIR, "builtin"], [workflowsDir(), "user"]]) {
     let names;
     try {
       names = readdirSync(directory).filter((name) => name.endsWith(".json")).sort();
@@ -114,7 +115,7 @@ export function workflowDetail(name) {
 export function loadWorkflow(name) {
   const file = workflowName(name);
   const builtin = path.join(WORKFLOW_DIR, file);
-  const user = path.join(USER_WORKFLOW_DIR, file);
+  const user = path.join(workflowsDir(), file);
   const target = existsSync(builtin) ? builtin : existsSync(user) ? user : null;
   if (target === null) {
     throw new Error(`工作流不存在：${file}`);
@@ -266,8 +267,8 @@ function validateMeta(meta, workflow = null) {
 }
 
 async function writeUserWorkflow(file, bindings, workflow) {
-  await mkdir(USER_WORKFLOW_DIR, { recursive: true });
-  const target = path.join(USER_WORKFLOW_DIR, file);
+  await mkdir(workflowsDir(), { recursive: true });
+  const target = path.join(workflowsDir(), file);
   const temporary = `${target}.tmp`;
   await writeFile(temporary, `${JSON.stringify({ meta: bindings, workflow }, null, 2)}\n`, "utf8");
   await rename(temporary, target);
@@ -278,7 +279,7 @@ export async function importWorkflow({ name, workflow, meta = null, replace = fa
   if (existsSync(path.join(WORKFLOW_DIR, file))) {
     throw new Error(`内置工作流不能覆盖：${file}`);
   }
-  if (existsSync(path.join(USER_WORKFLOW_DIR, file)) && replace !== true) {
+  if (existsSync(path.join(workflowsDir(), file)) && replace !== true) {
     throw new Error(`工作流已存在：${file}`);
   }
   if (workflow === null || typeof workflow !== "object" || Array.isArray(workflow)) {
@@ -291,7 +292,7 @@ export async function importWorkflow({ name, workflow, meta = null, replace = fa
   const bindings = meta !== null && typeof meta === "object" ? meta : derivedMeta(workflow);
   validateMeta(bindings, workflow);
   await writeUserWorkflow(file, bindings, workflow);
-  return inspectFile(file, "user", path.join(USER_WORKFLOW_DIR, file));
+  return inspectFile(file, "user", path.join(workflowsDir(), file));
 }
 
 export async function copyWorkflow(name) {
@@ -305,12 +306,12 @@ export async function copyWorkflow(name) {
     index += 1;
   }
   await writeUserWorkflow(candidate, body.meta, body.workflow);
-  return inspectFile(candidate, "user", path.join(USER_WORKFLOW_DIR, candidate));
+  return inspectFile(candidate, "user", path.join(workflowsDir(), candidate));
 }
 
 export async function deleteUserWorkflow(name) {
   const file = workflowName(name);
-  const target = path.join(USER_WORKFLOW_DIR, file);
+  const target = path.join(workflowsDir(), file);
   if (!existsSync(target)) {
     throw new Error("内置工作流不能删除");
   }

@@ -10,7 +10,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/p
 import path from "node:path";
 import { channelLabel } from "../models/catalog.mjs";
 import { detectNsfw } from "./nsfw.mjs";
-import { RESULTS_DIR } from "../core/paths.mjs";
+import { currentScope, resultsDir, scopeKey as cacheScopeKey } from "../core/scopes.mjs";
 
 const RESULT_FILE = "result.json";
 const MODE_LABELS = {
@@ -22,11 +22,15 @@ const ID_PATTERN = /^[a-f0-9-]{36}$/i;
 const metadataCache = new Map();
 let writeChain = Promise.resolve();
 
-function resultDirectory(id) {
+function resultDirectory(id, scope = currentScope()) {
   if (typeof id !== "string" || !ID_PATTERN.test(id)) {
     throw new Error("生成结果标识不合法");
   }
-  return path.join(RESULTS_DIR, id);
+  return path.join(resultsDir(scope), id);
+}
+
+function cacheKey(id, scope) {
+  return `${cacheScopeKey(scope)}:${id}`;
 }
 
 function imageMime(buffer) {
@@ -205,14 +209,15 @@ async function writeJsonAtomic(file, value) {
   }
 }
 
-export async function saveGeneration({ channel, preset, options, images, videos = [], started, finished }) {
+export async function saveGeneration({ channel, preset, options, images, videos = [], started, finished }, scope = currentScope()) {
   const id = randomUUID();
   const createdAt = new Date(started).toISOString();
   const finishedAt = new Date(finished).toISOString();
   const normalized = normalizeOptions(options);
-  const directory = resultDirectory(id);
-  const staging = path.join(RESULTS_DIR, `.tmp-${id}`);
-  await mkdir(RESULTS_DIR, { recursive: true });
+  const root = resultsDir(scope);
+  const directory = resultDirectory(id, scope);
+  const staging = path.join(root, `.tmp-${id}`);
+  await mkdir(root, { recursive: true });
   await mkdir(staging, { recursive: true });
   try {
     const savedImages = [];
@@ -287,7 +292,7 @@ export async function saveGeneration({ channel, preset, options, images, videos 
     };
     await writeFile(path.join(staging, RESULT_FILE), `${JSON.stringify(result, null, 2)}\n`, "utf8");
     await rename(staging, directory);
-    metadataCache.set(id, result);
+    metadataCache.set(cacheKey(id, scope), result);
     return resultView(result);
   } catch (error) {
     await rm(staging, { recursive: true, force: true }).catch(() => {});
@@ -295,8 +300,8 @@ export async function saveGeneration({ channel, preset, options, images, videos 
   }
 }
 
-async function readResult(id) {
-  const directory = resultDirectory(id);
+async function readResult(id, scope = currentScope()) {
+  const directory = resultDirectory(id, scope);
   const file = path.join(directory, RESULT_FILE);
   let info;
   try {
@@ -304,7 +309,7 @@ async function readResult(id) {
   } catch {
     return null;
   }
-  const cached = metadataCache.get(id);
+  const cached = metadataCache.get(cacheKey(id, scope));
   if (cached !== undefined && cached.finishedAt !== undefined) {
     // 收藏状态变化后缓存由 setFavorite 更新；这里只按存在性使用。
     const result = cached;
@@ -331,14 +336,14 @@ async function readResult(id) {
   if (typeof result.nsfw !== "boolean") {
     result.nsfw = detectNsfw({ prompt: result.prompt, loras: result.loras }).nsfw;
   }
-  metadataCache.set(id, result);
+  metadataCache.set(cacheKey(id, scope), result);
   return result;
 }
 
-async function allResults() {
+async function allResults(scope = currentScope()) {
   let entries;
   try {
-    entries = await readdir(RESULTS_DIR, { withFileTypes: true });
+    entries = await readdir(resultsDir(scope), { withFileTypes: true });
   } catch {
     return [];
   }
@@ -347,7 +352,7 @@ async function allResults() {
     if (!entry.isDirectory() || entry.name.startsWith(".") || !ID_PATTERN.test(entry.name)) {
       continue;
     }
-    const result = await readResult(entry.name);
+    const result = await readResult(entry.name, scope);
     if (result !== null) {
       results.push(result);
     }
@@ -497,9 +502,9 @@ export async function setResultFlags(id, values) {
   if (typeof values.private === "boolean") {
     result.private = values.private;
   }
-  await mkdir(RESULTS_DIR, { recursive: true });
+  await mkdir(resultsDir(), { recursive: true });
   await writeJsonAtomic(path.join(resultDirectory(id), RESULT_FILE), result);
-  metadataCache.set(id, result);
+  metadataCache.set(cacheKey(id, currentScope()), result);
   return resultView(result);
 }
 
@@ -510,9 +515,9 @@ export async function reclassifyResult(id) {
   }
   const detection = detectNsfw({ prompt: result.prompt, loras: result.loras });
   result.nsfw = detection.nsfw === true;
-  await mkdir(RESULTS_DIR, { recursive: true });
+  await mkdir(resultsDir(), { recursive: true });
   await writeJsonAtomic(path.join(resultDirectory(id), RESULT_FILE), result);
-  metadataCache.set(id, result);
+  metadataCache.set(cacheKey(id, currentScope()), result);
   return resultView(result);
 }
 
@@ -522,25 +527,26 @@ export async function setFavorite(id, favorite) {
     return null;
   }
   result.favorite = favorite === true;
-  await mkdir(RESULTS_DIR, { recursive: true });
+  await mkdir(resultsDir(), { recursive: true });
   await writeJsonAtomic(path.join(resultDirectory(id), RESULT_FILE), result);
-  metadataCache.set(id, result);
+  metadataCache.set(cacheKey(id, currentScope()), result);
   return resultView(result);
 }
 
-export async function deleteResult(id) {
-  const directory = resultDirectory(id);
-  const result = await readResult(id);
+export async function deleteResult(id, scope = currentScope()) {
+  const directory = resultDirectory(id, scope);
+  const result = await readResult(id, scope);
   if (result === null) {
     return false;
   }
   await rm(directory, { recursive: true, force: true });
-  metadataCache.delete(id);
+  metadataCache.delete(cacheKey(id, scope));
   return true;
 }
 
 export async function clearResults(scope = "all") {
-  const all = await allResults();
+  const active = currentScope();
+  const all = await allResults(active);
   const targets = all.filter((result) => {
     if (scope === "private") {
       return result.private === true;
@@ -552,16 +558,16 @@ export async function clearResults(scope = "all") {
   });
   let removed = 0;
   for (const result of targets) {
-    await rm(resultDirectory(result.id), { recursive: true, force: true });
-    metadataCache.delete(result.id);
+    await rm(resultDirectory(result.id, active), { recursive: true, force: true });
+    metadataCache.delete(cacheKey(result.id, active));
     removed += 1;
   }
   return removed;
 }
 
 // 供生成作业串行保存，避免同一进程内结果写入互相覆盖。
-export function queueSaveGeneration(entry) {
-  const operation = writeChain.then(() => saveGeneration(entry));
+export function queueSaveGeneration(entry, scope = currentScope()) {
+  const operation = writeChain.then(() => saveGeneration(entry, scope));
   writeChain = operation.catch(() => {});
   return operation;
 }

@@ -3,10 +3,12 @@
 // NSFW 显示模式保存在本地；手动模式下每个结果需要单独确认一次。
 // 私密空间 PIN 只做本机界面锁定，结果文件仍保存在本地结果目录。
 
+import { scopeStorageKey } from "../core/scope.js";
+
 const MODE_KEY = "igpu-draw-result-nsfw-mode";
 const PIN_KEY = "igpu-draw-private-pin";
 const revealed = new Set();
-let mode = localStorage.getItem(MODE_KEY) === "direct" ? "direct" : "manual";
+let mode = localStorage.getItem(scopeStorageKey(MODE_KEY)) === "direct" ? "direct" : "manual";
 let unlocked = false;
 
 export function nsfwMode() {
@@ -15,7 +17,7 @@ export function nsfwMode() {
 
 export function setNsfwMode(value) {
   mode = value === "direct" ? "direct" : "manual";
-  localStorage.setItem(MODE_KEY, mode);
+  localStorage.setItem(scopeStorageKey(MODE_KEY), mode);
   document.dispatchEvent(new CustomEvent("nsfw-mode-change", { detail: mode }));
 }
 
@@ -37,7 +39,7 @@ export function setPrivateUnlocked(value) {
 }
 
 export function hasPrivatePin() {
-  return localStorage.getItem(PIN_KEY) !== null;
+  return localStorage.getItem(scopeStorageKey(PIN_KEY)) !== null;
 }
 
 async function digest(pin) {
@@ -51,11 +53,11 @@ export async function setPrivatePin(pin) {
   if (value.length < 4) {
     throw new Error("PIN 至少需要 4 位");
   }
-  localStorage.setItem(PIN_KEY, await digest(value));
+  localStorage.setItem(scopeStorageKey(PIN_KEY), await digest(value));
 }
 
 export async function verifyPrivatePin(pin) {
-  const stored = localStorage.getItem(PIN_KEY);
+  const stored = localStorage.getItem(scopeStorageKey(PIN_KEY));
   if (stored === null) {
     return false;
   }

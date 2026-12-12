@@ -4,6 +4,7 @@
 // 供界面轮询。取消作业先标记状态，再调用后端注册的取消回调。
 
 import { randomUUID } from "node:crypto";
+import { currentScope, scopeKey } from "../core/scopes.mjs";
 import { deleteResult, queueSaveGeneration } from "../results/index.mjs";
 
 const jobs = new Map();
@@ -26,15 +27,17 @@ function pruneFinishedJobs(keepId = null) {
 
 function requireJob(id) {
   const job = jobs.get(id);
-  if (job === undefined) {
+  if (job === undefined || job.scopeKey !== scopeKey(currentScope())) {
     throw new Error("作业不存在");
   }
   return job;
 }
 
 export function startJob({ kind, channel, preset, options, run }) {
+  const scope = currentScope();
   const job = {
     id: randomUUID(),
+    scopeKey: scopeKey(scope),
     kind,
     channel,
     recipe: preset.recipe,
@@ -92,9 +95,9 @@ export function startJob({ kind, channel, preset, options, run }) {
           videos,
           started: job.started,
           finished: Date.now(),
-        });
+        }, scope);
         if (job.cancelled) {
-          await deleteResult(saved.id).catch(() => {});
+          await deleteResult(saved.id, scope).catch(() => {});
           return;
         }
         job.result = saved;
@@ -143,9 +146,10 @@ export function jobView(id, sincePreview = null) {
 }
 
 export function activeJobView() {
+  const activeScope = scopeKey(currentScope());
   let active = null;
   for (const job of jobs.values()) {
-    if (job.status !== "running") {
+    if (job.status !== "running" || job.scopeKey !== activeScope) {
       continue;
     }
     if (active === null || job.started > active.started) {

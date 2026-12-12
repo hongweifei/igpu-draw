@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="styles/components/overlays.css">
 <link rel="stylesheet" href="styles/components/details.css">
 <link rel="stylesheet" href="styles/components/downloads.css">
+<link rel="stylesheet" href="styles/components/profiles.css">
 <link rel="stylesheet" href="styles/components/manager.css">
 <link rel="stylesheet" href="styles/components/creation.css">
 <link rel="stylesheet" href="styles/components/workflows.css">
@@ -30,6 +31,17 @@
       <span class="brand-sub">LOCAL IMAGE GENERATION</span>
     </span>
   </div>
+
+<div class="profile-switcher">
+  <button class="profile-trigger" id="profileToggle" type="button" aria-haspopup="dialog" aria-expanded="false" title="切换用户与环境">
+    <span class="profile-mark" aria-hidden="true">U</span>
+    <span class="profile-copy">
+      <strong id="profileUserName">本地用户</strong>
+      <span id="profileEnvironmentName">默认环境</span>
+    </span>
+  </button>
+  <div class="profile-popover" id="profilePopover" hidden></div>
+</div>
 
 <nav class="primary-nav" id="primaryNav" aria-label="工作区">
   <button class="primary-nav-item active" data-view="create" type="button" aria-current="page" title="创作 · Alt + Shift + 1">创作</button>

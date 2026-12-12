@@ -1,13 +1,13 @@
 // 自定义模型预设：把任意已安装权重接入目录、参数面板与生成后端。
 //
-// 配置保存在 config/models.json。每个通道只接受该后端真正能消费的字段，
+// 配置按用户与环境保存；默认范围使用 config/models.json。每个通道只接受该后端真正能消费的字段，
 // 文件路径必须位于对应模型根目录内；ComfyUI 工作流必须是 workflows 目录中的文件。
 
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { CUSTOM_MODELS_FILE, CONFIG_DIR } from "../core/paths.mjs";
+import { currentScope, environmentFile, scopeKey } from "../core/scopes.mjs";
 import { engineCompatible, findEngine } from "../engines/registry.mjs";
 import { workflowExists } from "../workflows/index.mjs";
 
@@ -21,7 +21,7 @@ function assertChannelHardware(channel) {
   }
 }
 const CHAT_STYLES = new Set(["tags", "natural"]);
-let cache = null;
+const caches = new Map();
 
 function cleanText(value, maximum = 200) {
   return typeof value === "string" ? value.trim().slice(0, maximum) : "";
@@ -201,21 +201,23 @@ function normalize(input, existing = null) {
 }
 
 function readAll() {
-  if (cache !== null) {
-    return cache;
+  const scope = scopeKey(currentScope());
+  if (caches.has(scope)) {
+    return caches.get(scope);
   }
-  if (!existsSync(CUSTOM_MODELS_FILE)) {
-    cache = [];
-    return cache;
+  const file = environmentFile("models.json");
+  if (!existsSync(file)) {
+    caches.set(scope, []);
+    return [];
   }
   let parsed;
   try {
-    parsed = JSON.parse(readFileSync(CUSTOM_MODELS_FILE, "utf8"));
+    parsed = JSON.parse(readFileSync(file, "utf8"));
   } catch {
     throw new Error("自定义模型配置不是合法 JSON");
   }
   const list = Array.isArray(parsed) ? parsed : [];
-  cache = list
+  const value = list
     .filter((item) => item !== null && typeof item === "object")
     .map((item) => {
       try {
@@ -225,20 +227,22 @@ function readAll() {
       }
     })
     .filter((item) => item !== null);
-  return cache;
+  caches.set(scope, value);
+  return value;
 }
 
 async function writeAll(list) {
-  await mkdir(CONFIG_DIR, { recursive: true });
-  const temporary = `${CUSTOM_MODELS_FILE}.tmp`;
+  const file = environmentFile("models.json");
+  await mkdir(path.dirname(file), { recursive: true });
+  const temporary = `${file}.tmp`;
   await writeFile(temporary, `${JSON.stringify(list, null, 2)}\n`, "utf8");
   try {
-    await rename(temporary, CUSTOM_MODELS_FILE);
+    await rename(temporary, file);
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => {});
     throw error;
   }
-  cache = list;
+  caches.set(scopeKey(currentScope()), list);
 }
 
 export function customPresets() {

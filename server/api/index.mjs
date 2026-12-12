@@ -3,6 +3,7 @@
 // 处理函数返回载荷时统一序列化为 JSON；已经直接写响应的接口返回 undefined。
 
 import { replyJson } from "../core/http.mjs";
+import { scopeFromRequest, withScope } from "../core/scopes.mjs";
 import { routes as assistantRoutes } from "./assistant.mjs";
 import { routes as catalogRoutes } from "./catalog.mjs";
 import { routes as downloadRoutes } from "./downloads.mjs";
@@ -10,12 +11,14 @@ import { routes as engineRoutes } from "./engines.mjs";
 import { routes as externalRoutes } from "./external.mjs";
 import { routes as generationRoutes } from "./generation.mjs";
 import { routes as jobRoutes } from "./jobs.mjs";
+import { routes as profileRoutes } from "./profiles.mjs";
 import { routes as loraRoutes } from "./loras.mjs";
 import { routes as modelRoutes } from "./models.mjs";
 import { routes as resultRoutes } from "./results.mjs";
 import { routes as workflowRoutes } from "./workflows.mjs";
 
 const routes = [
+  ...profileRoutes,
   ...downloadRoutes,
   ...catalogRoutes,
   ...modelRoutes,
@@ -38,7 +41,8 @@ export async function handleApi(request, response, url) {
     if (match === null) {
       continue;
     }
-    const payload = await route.handle(match, request, url, response);
+    const scope = scopeFromRequest(request);
+    const payload = await withScope(scope, () => route.handle(match, request, url, response));
     if (payload !== undefined) {
       replyJson(response, 200, payload);
     }

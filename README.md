@@ -44,7 +44,8 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器；完成的模型可以直接接入为运行方式。
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
 - **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。
-- **外部模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力；配置保存在 `config/external-models.json`。外部图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
+- **用户与环境**：顶栏切换本机用户与环境。内容库、用户工作流、自定义模型、外部模型配置和界面设置按范围隔离，模型权重、推理引擎与下载管理器共享；默认用户继续使用原有目录，其他范围写入独立目录。
+- **外部模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力；配置按用户保存，默认用户使用 `config/external-models.json`。外部图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。
 - **AI 帮画**：以多模态对话理解创作意图并流式回复；助手从统一外部模型配置中选择模型，按该模型的输入能力发送文本、图片或视频。需要创作时，助手通过原生工具把英文提示词、负向词、运行方式与参考图填入画布，并决定立即绘图还是只准备提示词。附件被接口拒绝时自动改用纯文本。
 - **创作画布**：创作页直接显示最近结果，支持缩放、拖动、图片切换与详情侧栏；生成进度与实时预览叠加在画布内，集成图生图、局部重绘、复用参数、收藏与下载。当前模型不支持的能力会禁用并说明原因。
@@ -291,10 +292,16 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 
 运行时目录 `engines/`、`results/`、`config/`、`.tmp/`、`engines.json` 和 `tunableop_results*.csv` 不进入版本库。
 
+用户列表保存在 `config/users.json`。默认用户 `local` 的默认环境继续使用现有的 `config/` 与 `results/`；其他环境使用 `config/users/<用户>/environments/<环境>/` 与 `results/users/<用户>/environments/<环境>/`。用户级外部模型配置保存在 `config/users/<用户>/external-models.json`。用户切换只提供本机内容范围隔离，不包含密码认证，服务仍只监听本机回环地址。
+
 ### 主要接口
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
+| GET | `/api/profiles` | 用户、环境与当前内容范围 |
+| POST | `/api/profiles/select` | 切换用户或环境 |
+| POST | `/api/profiles/users` | 新建用户 |
+| POST | `/api/profiles/environments` | 新建环境 |
 | GET | `/api/catalog` | 模型、运行方式与通道能力 |
 | GET | `/api/status` | 后端运行状态与已装载模型 |
 | GET | `/api/models` | 模型清单、目录与依赖状态 |
@@ -359,7 +366,8 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 - **LoRA management**: local LoRA inventory, trigger words, details, channel filtering, and VigenFlow manifest registration.
 - **Model and LoRA sites**: search Civitai, inspect details, choose versions and files, and send downloads to the unified download manager.
 - **Model management**: the Models tab is split into the model library, model files, and import/install sections; the library filters by all, local, each inference engine, and custom models, runtimes in the same family stay together, and weight downloads and local files remain separate.
-- **External models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities. The configuration lives in `config/external-models.json`. External image and video models join the model picker and share the creation, job, result, and library structure with local models.
+- **Users and environments**: the top bar switches between local users and environments. The content library, user workflows, custom models, external model configuration, and UI settings are isolated per scope; model weights, inference engines, and the download manager are shared. The default user keeps the existing directories, while other scopes receive separate paths.
+- **External models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities. The configuration is stored per user, with `config/external-models.json` for the default user. External image and video models join the model picker and share the creation, job, result, and library structure with local models.
 - **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions.
 - **AI drawing assistant**: multimodal chat answers in a stream. The assistant selects a model from the unified external model configuration and sends text, images, or video according to that model's input capabilities. When creation is needed, it fills English prompts, negative prompts, a runnable preset, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Attachments fall back to text-only when the endpoint rejects them.
 - **Content library**: persistent image and video results with prompt, model, and channel search; sorting by time, duration, or size; media and channel filters; total counts and pagination; and bulk favorite, private-space, and delete actions. The detail viewer, NSFW flags, and creation canvas share the same media stage.
@@ -582,10 +590,16 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 
 `engines/`, `results/`, `config/`, `.tmp/`, `engines.json`, and `tunableop_results*.csv` are local runtime data and are excluded from version control.
 
+The user list lives in `config/users.json`. The default user `local` and its default environment keep the existing `config/` and `results/` directories; other scopes use `config/users/<user>/environments/<environment>/` and `results/users/<user>/environments/<environment>/`. User-level external model configuration lives in `config/users/<user>/external-models.json`. Profile switching is local content isolation, not password authentication; the server continues to listen only on the loopback address.
+
 ### Core API
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/api/profiles` | Users, environments, and the active content scope |
+| POST | `/api/profiles/select` | Switch user or environment |
+| POST | `/api/profiles/users` | Create a user |
+| POST | `/api/profiles/environments` | Create an environment |
 | GET | `/api/catalog` | Presets and channel capabilities |
 | GET | `/api/status` | Backend state and loaded models |
 | GET | `/api/models` | Model inventory and dependency state |

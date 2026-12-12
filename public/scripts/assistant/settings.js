@@ -1,7 +1,7 @@
 // AI 助手设置：从统一外部模型配置中选择模型，并设置提示词格式与绘图执行方式。
 
 import { el, setStatus } from "../core/dom.js";
-import { ASSISTANT_KEY, readStored, writeStored } from "../core/store.js";
+import { ASSISTANT_KEY, readStored, removeStored, writeStored } from "../core/store.js";
 import { openModelManager } from "../models/manager.js";
 import {
   assistantExternalModels,
@@ -184,7 +184,7 @@ function saveAssistantSettings() {
 }
 
 function clearAssistantSettings() {
-  localStorage.removeItem(ASSISTANT_KEY);
+  removeStored(ASSISTANT_KEY);
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: null }));
   el.assistantPromptStyle.value = "natural";
   el.assistantExternalModel.value = "";

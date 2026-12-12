@@ -290,13 +290,15 @@ export const el = {
   privateClose: document.getElementById("privateClose"),
 };
 
+import { scopeStorageKey } from "./scope.js";
+
 const STATUS_KEY = "igpu-draw-status";
 
 export function setStatus(text, detail = "") {
   el.footerStatus.textContent = text;
   el.footerDetail.textContent = detail;
   try {
-    localStorage.setItem(STATUS_KEY, JSON.stringify({ text, detail, at: Date.now() }));
+    localStorage.setItem(scopeStorageKey(STATUS_KEY), JSON.stringify({ text, detail, at: Date.now() }));
   } catch {
     // 本地存储不可用时只保留当前会话内的状态。
   }
@@ -304,7 +306,7 @@ export function setStatus(text, detail = "") {
 
 export function readPersistedStatus() {
   try {
-    const raw = localStorage.getItem(STATUS_KEY);
+    const raw = localStorage.getItem(scopeStorageKey(STATUS_KEY));
     if (raw === null) {
       return null;
     }

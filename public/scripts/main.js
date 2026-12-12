@@ -21,6 +21,7 @@ import { restoreSettings } from "./core/settings.js";
 import { recoverActiveJob } from "./generation/generator.js";
 import { refreshStatus } from "./generation/status.js";
 import { startTheme } from "./core/theme.js";
+import { startProfiles } from "./profiles/index.js";
 import { startGallery } from "./results/gallery.js";
 import { bindViewer } from "./results/viewer.js";
 import { startCreationCanvas } from "./generation/canvas.js";
@@ -46,6 +47,7 @@ document.addEventListener("model-catalog-changed", refreshCatalog);
 async function boot() {
   const previousStatus = readPersistedStatus();
   startTheme();
+  startProfiles();
   restoreSettings();
   state.brush = Number(el.brushSize.value);
   el.maskBrushValue.textContent = String(state.brush);

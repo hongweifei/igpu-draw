@@ -1,14 +1,13 @@
 // 外部模型配置：保存供应商、模型与输入输出能力，供文本、图片与视频生成功能读取。
 //
-// 配置保存在 config/external-models.json。供应商持有接口地址与密钥，模型通过
+// 配置按用户保存；默认用户使用 config/external-models.json。供应商持有接口地址与密钥，模型通过
 // providerId 归属供应商，并声明自己接受的输入与输出类型。
 
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { CONFIG_DIR } from "../core/paths.mjs";
+import { userSettingsFile } from "../core/scopes.mjs";
 
-const EXTERNAL_MODELS_FILE = path.join(CONFIG_DIR, "external-models.json");
 const MODALITIES = ["text", "image", "video"];
 const MAX_PROVIDERS = 50;
 const MAX_MODELS = 200;
@@ -114,12 +113,13 @@ function normalize(raw) {
 }
 
 function readAll() {
-  if (!existsSync(EXTERNAL_MODELS_FILE)) {
+  const file = userSettingsFile("external-models.json");
+  if (!existsSync(file)) {
     return { providers: [], models: [] };
   }
   let parsed;
   try {
-    parsed = JSON.parse(readFileSync(EXTERNAL_MODELS_FILE, "utf8"));
+    parsed = JSON.parse(readFileSync(file, "utf8"));
   } catch {
     throw new Error("外部模型配置不是合法 JSON");
   }
@@ -127,11 +127,12 @@ function readAll() {
 }
 
 async function writeAll(config) {
-  await mkdir(CONFIG_DIR, { recursive: true });
-  const temporary = `${EXTERNAL_MODELS_FILE}.tmp`;
+  const file = userSettingsFile("external-models.json");
+  await mkdir(path.dirname(file), { recursive: true });
+  const temporary = `${file}.tmp`;
   await writeFile(temporary, `${JSON.stringify(config, null, 2)}\n`, "utf8");
   try {
-    await rename(temporary, EXTERNAL_MODELS_FILE);
+    await rename(temporary, file);
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => {});
     throw error;

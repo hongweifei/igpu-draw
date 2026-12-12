@@ -1,5 +1,7 @@
 // 应用状态与本地持久化。
 
+import { scopeStorageKey } from "./scope.js";
+
 export const STORAGE_KEY = "igpu-draw-settings";
 export const ASSISTANT_KEY = "igpu-draw-assistant";
 export const THEME_KEY = "igpu-draw-theme";
@@ -53,18 +55,22 @@ export function availablePresets() {
 }
 
 export function readStored(key) {
-  const raw = localStorage.getItem(key);
+  const raw = localStorage.getItem(scopeStorageKey(key));
   if (raw === null) {
     return null;
   }
   try {
     return JSON.parse(raw);
   } catch {
-    localStorage.removeItem(key);
+    localStorage.removeItem(scopeStorageKey(key));
     return null;
   }
 }
 
 export function writeStored(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+  localStorage.setItem(scopeStorageKey(key), JSON.stringify(value));
+}
+
+export function removeStored(key) {
+  localStorage.removeItem(scopeStorageKey(key));
 }
