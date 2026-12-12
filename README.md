@@ -292,7 +292,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 
 运行时目录 `engines/`、`results/`、`config/`、`.tmp/`、`engines.json` 和 `tunableop_results*.csv` 不进入版本库。
 
-用户列表保存在 `config/users.json`。所有环境统一使用 `config/users/<用户>/environments/<环境>/` 与 `results/users/<用户>/environments/<环境>/`；用户级外部模型配置保存在 `config/users/<用户>/external-models.json`。旧版默认目录会在启动时自动迁移到 `local/default`。用户切换只提供本机内容范围隔离，不包含密码认证，服务仍只监听本机回环地址。
+用户列表保存在 `config/users.json`。所有环境统一使用 `config/users/<用户>/environments/<环境>/` 与 `results/users/<用户>/environments/<环境>/`；用户级外部模型配置保存在 `config/users/<用户>/external-models.json`。用户切换只提供本机内容范围隔离，不包含密码认证，服务仍只监听本机回环地址。
 
 ### 主要接口
 
@@ -590,7 +590,7 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 
 `engines/`, `results/`, `config/`, `.tmp/`, `engines.json`, and `tunableop_results*.csv` are local runtime data and are excluded from version control.
 
-The user list lives in `config/users.json`. Every environment uses `config/users/<user>/environments/<environment>/` and `results/users/<user>/environments/<environment>/`; user-level external model configuration lives in `config/users/<user>/external-models.json`. Legacy default directories are migrated to `local/default` at startup. Profile switching is local content isolation, not password authentication; the server continues to listen only on the loopback address.
+The user list lives in `config/users.json`. Every environment uses `config/users/<user>/environments/<environment>/` and `results/users/<user>/environments/<environment>/`; user-level external model configuration lives in `config/users/<user>/external-models.json`. Profile switching is local content isolation, not password authentication; the server continues to listen only on the loopback address.
 
 ### Core API
 
