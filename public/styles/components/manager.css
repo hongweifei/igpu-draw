@@ -175,8 +175,10 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-.resource-requirement .resource-preset-actions {
+.resource-requirement .resource-preset-actions,
+.resource-preset-head .resource-preset-actions {
   margin-left: auto;
+  margin-top: 0;
   padding-top: 0;
   border-top: 0;
 }

@@ -86,22 +86,15 @@ function buildPresetActions(preset) {
         unloadPresetFromManager(preset, event.currentTarget);
       }),
     );
-  } else {
-    const missing = preset.requirements.filter((item) => !item.present).length;
-    const unavailable = preset.npu !== true && preset.rootAvailable !== true;
-    const ready = preset.ready === true;
-    const load = makeButton("装载", "ghost tiny", () => {
+  } else if (preset.npu === true && preset.weightsReady !== true) {
+    row.append(makeButton("准备权重", "ghost tiny", () => {
+      hideModelManager();
+      void openEnginePanel();
+    }));
+  } else if (preset.ready === true) {
+    row.append(makeButton("装载", "ghost tiny", () => {
       loadPresetFromManager(preset);
-    });
-    if (!ready) {
-      load.disabled = true;
-      load.title = preset.npu
-        ? "先在引擎面板准备 VigenFlow 权重"
-        : unavailable
-          ? "模型目录不可用"
-          : `缺少 ${missing} 个权重文件`;
-    }
-    row.append(load);
+    }));
   }
   if (preset.custom === true) {
     row.append(makeButton("编辑", "ghost tiny", () => {
@@ -146,23 +139,17 @@ function buildPreset(preset, sources, modelLabel, options = {}) {
         : unavailable ? "missing" : missing === 0 ? "ready" : "missing",
     ),
   );
+  if (preset.npu) {
+    const actions = buildPresetActions(preset);
+    actions.classList.add("inline");
+    head.append(actions);
+  }
   card.append(head);
   if (preset.note !== "") {
     card.append(create("p", "hint", preset.note));
   }
 
   if (preset.npu) {
-    const row = create("div", "resource-requirement");
-    const copy = create("div", "resource-requirement-copy");
-    copy.append(create("span", "resource-role", "VigenFlow 权重"));
-    copy.append(create("span", "resource-path", "由 prepare_base 工具准备"));
-    row.append(copy);
-    const open = makeButton("引擎面板", "ghost tiny", () => {
-      hideModelManager();
-      void openEnginePanel();
-    });
-    row.append(open, buildPresetActions(preset));
-    card.append(row);
     return card;
   }
 

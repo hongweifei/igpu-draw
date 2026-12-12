@@ -62,6 +62,18 @@
   color: var(--text);
 }
 
+.ghost.accent {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.ghost.accent:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .ghost:disabled {
   opacity: 0.5;
 }

@@ -125,7 +125,7 @@ function renderCard(card, item) {
     } else {
       const download = makeButton(
         item.partial ? "继续下载" : "下载",
-        "primary tiny",
+        "ghost tiny accent",
         (event) => install(item, event.currentTarget),
       );
       download.disabled = busy;
@@ -140,7 +140,8 @@ function renderCard(card, item) {
       actions.append(removeButton);
     }
   }
-  card.append(actions);
+  actions.classList.add("inline");
+  head.append(actions);
 }
 
 function renderAll() {
