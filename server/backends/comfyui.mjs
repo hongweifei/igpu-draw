@@ -1,7 +1,8 @@
 // ComfyUI：进程管理、HTTP 客户端与工作流执行。
 //
-// ComfyUI 由 Comfy Desktop 独立版自带：源码与虚拟环境在同一棵目录下，
-// 虚拟环境里装的是 AMD 官方 ROCm 轮子，靠 DynamicVRAM 从共享内存里动态划显存。
+// ComfyUI 由独立安装或 Comfy Desktop 提供：源码与虚拟环境在同一棵目录下。
+// 虚拟环境里的 PyTorch wheel 决定后端是 CUDA、ROCm、XPU、Metal 还是 CPU；
+// 启动参数与环境变量按实际后端生成，不再假定 AMD ROCm。
 //
 // 客户端用 ComfyUI 的标准接口：
 //   POST /prompt              提交 API 格式的工作流，返回 prompt_id
@@ -10,10 +11,11 @@
 //   POST /upload/image        上传参考图
 //   WS   /ws?clientId=…       采样进度与预览帧
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { hardwareProfile } from "../core/hardware.mjs";
 import { CONFIG_DIR, ROOT } from "../core/paths.mjs";
 import { loadWorkflow } from "../workflows/index.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
@@ -40,14 +42,14 @@ function readLaunchConfig() {
   } catch {
     saved = {};
   }
-  const attention = String(process.env.COMFYUI_ATTENTION ?? saved.attention ?? "pytorch").toLowerCase();
+  const attention = String(process.env.COMFYUI_ATTENTION ?? saved.attention ?? "auto").toLowerCase();
   const savedCache = saved.easyCache !== null && typeof saved.easyCache === "object" ? saved.easyCache : {};
   const clamp = (value, fallback, minimum, maximum) => {
     const number = Number(value);
     return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback;
   };
   return {
-    attention: ATTENTION_MODES.has(attention) ? attention : "pytorch",
+    attention: ATTENTION_MODES.has(attention) ? attention : "auto",
     fast: process.env.COMFYUI_FAST === "1" || saved.fast === true,
     triton: process.env.COMFYUI_TRITON === "1" || saved.triton === true,
     asyncOffload: Number.isInteger(saved.asyncOffload) && saved.asyncOffload >= 0 ? saved.asyncOffload : null,
@@ -63,50 +65,62 @@ function readLaunchConfig() {
 
 const launchConfig = readLaunchConfig();
 
-function launchArgs() {
+function launchArgs(backend) {
   const args = ["main.py", "--port", String(PORT), "--enable-manager", "--preview-method", "auto"];
-  if (launchConfig.attention === "pytorch") {
-    args.push("--use-pytorch-cross-attention");
-  } else if (launchConfig.attention === "ck") {
+  const attention = resolvedAttention(backend);
+  if (attention === "ck") {
     args.push("--use-ck-attention");
+  } else if (attention === "pytorch") {
+    args.push("--use-pytorch-cross-attention");
   }
-  if (launchConfig.fast) {
+  if (resolvedFast(backend)) {
     args.push("--fast", "fp16_accumulation");
   }
-  if (launchConfig.triton) {
+  if (resolvedTriton(backend)) {
     args.push("--enable-triton-backend");
   }
-  if (launchConfig.asyncOffload !== null) {
-    args.push("--async-offload", String(launchConfig.asyncOffload));
+  const asyncOffload = resolvedAsyncOffload(backend);
+  if (asyncOffload !== null) {
+    args.push("--async-offload", String(asyncOffload));
   }
   return args;
 }
 
-function launchEnv() {
-  for (const directory of [
-    CACHE_DIR,
-    path.join(CACHE_DIR, "miopen"),
-    path.join(CACHE_DIR, "triton"),
-    path.join(CACHE_DIR, "comgr"),
-  ]) {
+function launchEnv(backend) {
+  const directories = [CACHE_DIR, path.join(CACHE_DIR, "triton")];
+  if (backend === "rocm") {
+    directories.push(path.join(CACHE_DIR, "miopen"), path.join(CACHE_DIR, "comgr"));
+  }
+  for (const directory of directories) {
     mkdirSync(directory, { recursive: true });
   }
-  return {
+  const env = {
     ...process.env,
-    TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL: "1",
-    MIOPEN_USER_DB_PATH: path.join(CACHE_DIR, "miopen"),
-    MIOPEN_CUSTOM_CACHE_DIR: path.join(CACHE_DIR, "miopen"),
     TRITON_CACHE_DIR: path.join(CACHE_DIR, "triton"),
-    AMD_COMGR_CACHE_DIR: path.join(CACHE_DIR, "comgr"),
   };
+  if (backend === "rocm") {
+    env.TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL = "1";
+    env.MIOPEN_USER_DB_PATH = path.join(CACHE_DIR, "miopen");
+    env.MIOPEN_CUSTOM_CACHE_DIR = path.join(CACHE_DIR, "miopen");
+    env.AMD_COMGR_CACHE_DIR = path.join(CACHE_DIR, "comgr");
+  } else if (backend === "mps") {
+    env.PYTORCH_ENABLE_MPS_FALLBACK = "1";
+  }
+  return env;
 }
 
 export function accelerationProfile() {
+  const home = engineHome(engineId);
+  const backend = displayBackend(home);
   return {
-    attention: launchConfig.attention,
-    fast: launchConfig.fast,
-    triton: launchConfig.triton,
-    asyncOffload: launchConfig.asyncOffload,
+    backend,
+    backendSource: backendOverride() !== null ? "override" : backendCache.has(home) ? "detected" : "hardware",
+    backendLabel: BACKEND_LABELS[backend] ?? BACKEND_LABELS.unknown,
+    vendor: BACKEND_VENDORS[backend] ?? "unknown",
+    attention: resolvedAttention(backend),
+    fast: resolvedFast(backend),
+    triton: resolvedTriton(backend),
+    asyncOffload: resolvedAsyncOffload(backend),
     easyCache: launchConfig.easyCache,
     log: LOG_FILE,
     cache: CACHE_DIR,
@@ -139,6 +153,134 @@ function pythonExecutable(home) {
   return process.platform === "win32" ? "python" : "python3";
 }
 
+const BACKEND_LABELS = {
+  cuda: "NVIDIA CUDA",
+  rocm: "AMD ROCm",
+  xpu: "Intel XPU",
+  mps: "Apple Metal",
+  cpu: "CPU",
+  unknown: "未检测",
+};
+const BACKEND_VENDORS = {
+  cuda: "nvidia",
+  rocm: "amd",
+  xpu: "intel",
+  mps: "apple",
+  cpu: "unknown",
+  unknown: "unknown",
+};
+const backendCache = new Map();
+
+function hardwareBackend() {
+  const hardware = hardwareProfile();
+  if (hardware.vendor === "nvidia") {
+    return "cuda";
+  }
+  if (hardware.vendor === "amd") {
+    return "rocm";
+  }
+  if (hardware.vendor === "intel") {
+    return "xpu";
+  }
+  if (hardware.vendor === "apple") {
+    return "mps";
+  }
+  return "unknown";
+}
+
+function displayBackend(home) {
+  const override = backendOverride();
+  if (override !== null) {
+    return override;
+  }
+  return backendCache.get(home) ?? hardwareBackend();
+}
+
+function backendOverride() {
+  const value = String(process.env.IGPU_DRAW_COMFYUI_BACKEND ?? "").trim().toLowerCase();
+  return Object.hasOwn(BACKEND_LABELS, value) && value !== "unknown" ? value : null;
+}
+
+// ComfyUI 实际安装的 PyTorch 决定加速后端；系统里同时有核显与独显时，
+// 这个结果比按显卡名称猜测更可靠。探测失败时按未知处理，不阻断启动。
+function torchBackend(home) {
+  const override = backendOverride();
+  if (override !== null) {
+    return override;
+  }
+  if (backendCache.has(home)) {
+    return backendCache.get(home);
+  }
+  if (!existsSync(home)) {
+    backendCache.set(home, "unknown");
+    return "unknown";
+  }
+  const script = [
+    "import json",
+    "try:",
+    "    import torch",
+    "    print(json.dumps({",
+    "        'cuda': torch.version.cuda or '',",
+    "        'rocm': getattr(torch.version, 'hip', None) or '',",
+    "        'xpu': bool(getattr(torch, 'xpu', None) and torch.xpu.is_available()),",
+    "        'mps': bool(getattr(getattr(torch, 'backends', None), 'mps', None) and torch.backends.mps.is_available()),",
+    "    }))",
+    "except Exception:",
+    "    print(json.dumps({}))",
+  ].join("\n");
+  const result = spawnSync(pythonExecutable(home), ["-c", script], {
+    cwd: home,
+    encoding: "utf8",
+    timeout: 15000,
+    windowsHide: true,
+    env: { ...process.env, PYTHONIOENCODING: "utf-8" },
+  });
+  let payload = {};
+  if (result.status === 0 && typeof result.stdout === "string") {
+    const line = result.stdout.trim().split(/\r?\n/).filter((item) => item !== "").pop();
+    if (line !== undefined) {
+      try {
+        payload = JSON.parse(line);
+      } catch {
+        payload = {};
+      }
+    }
+  }
+  const imported = Object.keys(payload).length > 0;
+  const backend = payload.rocm !== "" && payload.rocm !== undefined
+    ? "rocm"
+    : payload.cuda !== "" && payload.cuda !== undefined
+      ? "cuda"
+      : payload.xpu === true
+        ? "xpu"
+        : payload.mps === true
+          ? "mps"
+          : imported && result.status === 0
+            ? "cpu"
+            : "unknown";
+  backendCache.set(home, backend);
+  return backend;
+}
+
+function resolvedAttention(backend) {
+  if (launchConfig.attention === "ck") {
+    return backend === "rocm" ? "ck" : "auto";
+  }
+  return launchConfig.attention === "pytorch" ? "pytorch" : "auto";
+}
+
+function resolvedFast(backend) {
+  return launchConfig.fast && (backend === "cuda" || backend === "rocm");
+}
+
+function resolvedTriton(backend) {
+  return launchConfig.triton && (backend === "cuda" || backend === "rocm");
+}
+
+function resolvedAsyncOffload(backend) {
+  return backend === "rocm" ? launchConfig.asyncOffload : null;
+}
+
 export async function ensure(context = null) {
   requireEngine(engineId);
   const existing = await probe();
@@ -146,14 +288,15 @@ export async function ensure(context = null) {
     return existing;
   }
   const home = engineHome(engineId);
+  const backend = torchBackend(home);
   mkdirSync(path.dirname(LOG_FILE), { recursive: true });
   const log = openSync(LOG_FILE, "w");
   serverProcess = spawn(
     pythonExecutable(home),
-    launchArgs(),
+    launchArgs(backend),
     {
       cwd: home,
-      env: launchEnv(),
+      env: launchEnv(backend),
       windowsHide: true,
       stdio: ["ignore", log, log],
     },

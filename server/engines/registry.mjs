@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ENGINES_DIR, ROOT } from "../core/paths.mjs";
+import { engineCompatible as hardwareEngineCompatible, hardwareProfile } from "../core/hardware.mjs";
 import { resolveSdCppInstall, resolveVigenflowInstall } from "./releases.mjs";
 import { resolveThennoiseInstall } from "./thenoise-release.mjs";
 import { ryzenAiInstallDirs } from "./ryzenai.mjs";
@@ -45,13 +46,14 @@ export const ENGINES = [
     health: "/health",
     marker: "python.exe",
     versionFile: "version.txt",
-    note: "ROCm / CUDA 指令式编辑，Anima Turbo 走这条通道",
+    note: "AMD ROCm / NVIDIA CUDA 指令式编辑，Anima Turbo 走这条通道",
     platforms: ["win32"],
+    vendors: ["amd", "nvidia"],
     install: {
       label: "TheNoise 官方 Windows 发行包",
       resolve: resolveThennoiseInstall,
     },
-    installHint: "按显卡架构从 GitHub Releases 安装 TheNoise 官方 Windows 便携包；也可以在 engines.json 指定已有运行时",
+    installHint: "按显卡选择 TheNoise 官方 Windows 包：NVIDIA 用 CUDA，AMD 用 gfx；也可以在 engines.json 指定已有运行时",
   },
   {
     id: "sd-cpp",
@@ -61,7 +63,7 @@ export const ENGINES = [
     marker: "sd-server.exe",
     versionCommand: ["--version"],
     versionCommandPattern: /commit\s+([0-9a-f]+)/i,
-    note: "按需启动的本地权重通道，可配合自定义模型使用",
+    note: "按需启动的 Vulkan 权重通道，AMD、NVIDIA 与 Intel 通用",
     platforms: ["win32"],
     install: {
       label: "stable-diffusion.cpp 官方 Windows Vulkan 构建",
@@ -76,12 +78,10 @@ export const ENGINES = [
     marker: "main.py",
     versionFile: "comfyui_version.py",
     versionPattern: /__version__\s*=\s*["']([^"']+)/,
-    note: "节点化工作流，1024 大图与控制图",
+    note: "节点化工作流，按本机 PyTorch 后端使用 CUDA、ROCm、XPU 或 Metal",
     install: null,
-    installHint: "ComfyUI 用 Comfy Desktop 的安装即可，无需在工作台内安装",
-    external: [
-      path.join(LOCAL_APP_DATA, "Comfy-Desktop", "ComfyUI-Installs", "ComfyUI", "ComfyUI"),
-    ],
+    installHint: "安装 ComfyUI 并准备对应厂商的 PyTorch：NVIDIA 用 CUDA，AMD 用 ROCm，Intel 用 XPU，macOS 用 Metal",
+    external: comfyuiExternalDirs(),
   },
   {
     id: "vigenflow",
@@ -90,8 +90,9 @@ export const ENGINES = [
     health: "/health",
     marker: "start_windows.bat",
     versionFile: "VERSION",
-    note: "NPU 加速，FLUX.2 Klein 4B 走这条通道",
+    note: "AMD NPU 加速，FLUX.2 Klein 4B 走这条通道",
     platforms: ["win32"],
+    cpuVendors: ["amd"],
     // 程序包放在引擎目录的 runtime 子目录，权重根在程序包目录的上一级：
     // 服务端与权重准备工具都按这个相对位置解析权重，两边必须落在同一个目录。
     packageSubdir: "runtime",
@@ -109,6 +110,7 @@ export const ENGINES = [
     marker: "GenAI-SD/test/run.py",
     note: "AMD NPU 官方 GenAI-SD，按需载入参数量化模型",
     platforms: ["win32"],
+    cpuVendors: ["amd"],
     versionFromDirectory: true,
     managedLabel: "AMD Ryzen AI Software",
     onDemand: true,
@@ -187,6 +189,10 @@ export function locateEngine(engine) {
   return null;
 }
 
+export function engineCompatible(engine) {
+  return hardwareEngineCompatible(engine, hardwareProfile());
+}
+
 export function findEngine(id) {
   return ENGINES.find((engine) => engine.id === id) ?? null;
 }
@@ -196,6 +202,9 @@ export function requireEngine(id) {
   const engine = findEngine(id);
   if (engine === null) {
     throw new Error(`未登记的引擎：${id}`);
+  }
+  if (!engineCompatible(engine)) {
+    throw new Error(`${engine.label} 与当前硬件不匹配`);
   }
   const location = locateEngine(engine);
   if (location === null) {
@@ -242,6 +251,8 @@ export async function engineStates() {
       port: engine.port,
       marker: engine.marker,
       supported: engineSupported(engine),
+      compatible: engineCompatible(engine),
+      vendors: engine.vendors ?? null,
       installed: location !== null,
       directory: location?.directory ?? null,
       source: location?.source ?? null,

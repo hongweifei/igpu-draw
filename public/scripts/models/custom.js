@@ -49,16 +49,26 @@ function buildCustomForm() {
   const draft = modelState.customDraft;
   const source = editing ?? draft;
   const config = source?.config ?? {};
+  const hardware = state.catalog.hardware;
+  const supports = hardware?.supports;
+  const noiseSupported = source?.channel === "thenoise"
+    || supports === undefined
+    || supports.cuda === true
+    || supports.rocm === true;
+  const npuSupported = source?.channel === "npu"
+    || supports === undefined
+    || supports.npu === true;
+  const channelOptions = [
+    ["comfyui", "ComfyUI"],
+    ["sd-cpp", "stable-diffusion.cpp"],
+    ...(noiseSupported ? [["thenoise", "TheNoise"]] : []),
+    ...(npuSupported ? [["npu", "VigenFlow（NPU）"]] : []),
+  ];
   const form = create("form", "custom-model-form");
   const grid = create("div", "custom-model-grid");
   grid.append(
     textField("模型名称", "label", source?.label ?? "", "例如：SDXL Illustrious 角色模型"),
-    customSelect("通道", "channel", source?.channel ?? "comfyui", [
-      ["comfyui", "ComfyUI"],
-      ["sd-cpp", "stable-diffusion.cpp"],
-      ["thenoise", "TheNoise"],
-      ["npu", "VigenFlow（NPU）"],
-    ]),
+    customSelect("通道", "channel", source?.channel ?? "comfyui", channelOptions),
     customSelect("提示词格式", "promptStyle", source?.promptStyle ?? "natural", [
       ["tags", "标签式"],
       ["natural", "自然语言"],

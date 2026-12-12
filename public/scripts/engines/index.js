@@ -14,6 +14,9 @@ function stateBadge(engine) {
   if (engine.supported === false) {
     return { text: "当前平台不支持", kind: "missing" };
   }
+  if (engine.compatible === false) {
+    return { text: "硬件不匹配", kind: "missing" };
+  }
   if (engine.running) {
     return { text: "运行中", kind: "running" };
   }
@@ -63,24 +66,29 @@ function buildEngineItem(engine) {
     item.append(line);
   }
 
-  if (engine.acceleration !== undefined) {
+  if (engine.acceleration !== undefined && engine.compatible !== false && engine.installed) {
     const profile = engine.acceleration;
     const attention = {
-      pytorch: "PyTorch SDPA + AOTriton Flash",
+      pytorch: "PyTorch SDPA",
       ck: "Comfy Kitchen INT8",
       auto: "自动选择",
     }[profile.attention] ?? profile.attention;
     const extras = [
+      profile.backendLabel ?? "",
       attention,
       profile.fast ? "FP16 累加" : "",
       profile.triton ? "Triton 后端" : "",
       profile.easyCache?.enabled
         ? `${profile.easyCache.kind === "lazy" ? "LazyCache" : "EasyCache"} ${profile.easyCache.threshold}`
         : "",
-      profile.asyncOffload !== null ? `异步显存 ${profile.asyncOffload} 流` : "异步显存默认",
-    ].filter((value) => value !== "");
+      profile.asyncOffload !== null && profile.asyncOffload !== undefined
+        ? `异步显存 ${profile.asyncOffload} 流`
+        : profile.easyCache !== undefined ? "异步显存默认" : "",
+    ].filter((value) => typeof value === "string" && value !== "");
     const line = create("p", "engine-acceleration", `加速：${extras.join(" · ")}`);
-    line.title = `缓存：${profile.cache}\n日志：${profile.log}`;
+    if (profile.cache !== undefined) {
+      line.title = `缓存：${profile.cache}\n日志：${profile.log}`;
+    }
     item.append(line);
   }
 
@@ -90,9 +98,17 @@ function buildEngineItem(engine) {
     engine.installed ? `${engine.source}：${engine.directory}` : `未找到 ${engine.marker}`,
   );
   item.append(where);
+  const targetMismatch = engine.supported !== false && engine.compatible !== false && engine.acceleration?.compatible === false;
+  if (targetMismatch) {
+    item.append(create("p", "hint", "已安装的运行时与当前显卡不匹配，请重新安装对应版本。"));
+  }
 
   if (engine.supported === false) {
     item.append(create("p", "hint", "该引擎只提供 Windows 运行时，当前平台不可用。"));
+    return item;
+  }
+  if (engine.compatible === false) {
+    item.append(create("p", "hint", "当前硬件不满足该引擎的厂商要求，已跳过安装与启动。"));
     return item;
   }
 
@@ -125,7 +141,7 @@ function buildEngineItem(engine) {
           refreshEngines();
         });
     });
-    start.disabled = !engine.installed;
+    start.disabled = !engine.installed || targetMismatch;
     actions.append(start);
   }
   if (engine.installable) {
@@ -305,6 +321,13 @@ export async function refreshEngines() {
     return;
   }
   el.engineList.innerHTML = "";
+  if (payload.hardware !== undefined) {
+    const hardware = payload.hardware;
+    const details = [hardware.vendorLabel, hardware.name, hardware.supports?.npu ? "NPU" : ""]
+      .filter((value) => typeof value === "string" && value !== "")
+      .join(" · ");
+    el.engineList.append(create("p", "hint", `检测到：${details}`));
+  }
   for (const engine of payload.engines ?? []) {
     const item = buildEngineItem(engine);
     el.engineList.append(item);
@@ -313,7 +336,7 @@ export async function refreshEngines() {
       const percent = install.total > 0 ? Math.round((install.received / install.total) * 100) : 0;
       item.append(create("p", "engine-progress", `${install.phase}${install.total > 0 ? ` · ${percent}%` : ""}`));
     }
-    if (engine.id === "vigenflow") {
+    if (engine.id === "vigenflow" && engine.compatible !== false) {
       item.append(buildWeightsBlock(payload.weights ?? [], payload.prepares ?? {}));
     }
   }

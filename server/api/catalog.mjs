@@ -1,6 +1,7 @@
 import { paths as sdPaths } from "../backends/sd-cpp.mjs";
 import { runtimeStatus } from "../backends/status.mjs";
-import { findEngine, locateEngine } from "../engines/registry.mjs";
+import { runtimeCompatible as thenoiseCompatible } from "../backends/thenoise.mjs";
+import { engineCompatible, findEngine, locateEngine } from "../engines/registry.mjs";
 import { catalogView } from "../models/catalog.mjs";
 import { modelView } from "../models/inventory.mjs";
 import { ryzenAiModelView } from "../models/ryzenai.mjs";
@@ -11,6 +12,7 @@ const ENGINE_BY_CHANNEL = {
   comfyui: "comfyui",
   "sd-cpp": "sd-cpp",
   npu: "vigenflow",
+  ryzenai: "ryzenai",
 };
 
 // 选择器只展示当前机器能直接运行的运行方式；模型管理仍展示全部依赖状态。
@@ -27,7 +29,8 @@ function withReadiness(view) {
     }
     if (!installed.has(engineId)) {
       const engine = findEngine(engineId);
-      installed.set(engineId, engine !== null && locateEngine(engine) !== null);
+      installed.set(engineId, engine !== null && engineCompatible(engine) && locateEngine(engine) !== null
+        && (engineId !== "thenoise" || thenoiseCompatible()));
     }
     return installed.get(engineId);
   };
@@ -38,7 +41,7 @@ function withReadiness(view) {
     }
     if (preset.onDemand === true) {
       const ready = ryzenById.get(preset.id)?.installed === true;
-      preset.usable = ready;
+      preset.usable = engineInstalled(preset.channel) && ready;
       preset.weightsReady = ready;
       continue;
     }

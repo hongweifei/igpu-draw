@@ -8,9 +8,18 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { CUSTOM_MODELS_FILE, CONFIG_DIR } from "../core/paths.mjs";
+import { engineCompatible, findEngine } from "../engines/registry.mjs";
 import { workflowExists } from "../workflows/index.mjs";
 
 const CHANNELS = new Set(["comfyui", "thenoise", "sd-cpp", "npu"]);
+const CHANNEL_ENGINES = { comfyui: "comfyui", thenoise: "thenoise", "sd-cpp": "sd-cpp", npu: "vigenflow" };
+
+function assertChannelHardware(channel) {
+  const engine = findEngine(CHANNEL_ENGINES[channel]);
+  if (engine !== null && !engineCompatible(engine)) {
+    throw new Error(`${engine.label} 与当前硬件不匹配，不能接入 ${channel} 通道`);
+  }
+}
 const CHAT_STYLES = new Set(["tags", "natural"]);
 let cache = null;
 
@@ -237,6 +246,10 @@ export function customPresets() {
 }
 
 export function saveCustomPreset(input) {
+  const channel = cleanText(input.channel, 30);
+  if (CHANNELS.has(channel)) {
+    assertChannelHardware(channel);
+  }
   const list = readAll().slice();
   const id = cleanText(input.id, 80);
   const index = id === "" ? -1 : list.findIndex((item) => item.id === id);

@@ -2,7 +2,7 @@
   "name": "igpu-draw",
   "version": "0.1.0",
   "private": true,
-  "description": "Local image generation workbench for AMD NPUs and local inference engines.",
+  "description": "Local image generation workbench for AMD, NVIDIA, Intel, and Apple GPU backends.",
   "engines": {
     "node": ">=20"
   },

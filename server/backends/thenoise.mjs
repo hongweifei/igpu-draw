@@ -6,9 +6,11 @@
 // 模型组合变化时重启进程。
 
 import { spawn } from "node:child_process";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { LORA_DIR, MODEL_DIR } from "../core/paths.mjs";
-import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
+import { hardwareProfile } from "../core/hardware.mjs";
+import { ENGINE_MANIFEST, engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
 import { sleep } from "../core/util.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
@@ -71,25 +73,97 @@ async function call(route, body, timeoutMs = REQUEST_TIMEOUT_MS) {
 }
 
 
-// 官方便携包在启动器里把 ROCm 运行库加入 PATH；直接调用 python.exe 时同样需要。
+// 官方便携包在启动器里把厂商运行库加入 PATH；直接调用 python.exe 时要还原同样的路径。
+// 安装清单记录 TheNoise 选择的是 CUDA 还是 ROCm；旧安装没有清单时按文件布局判断。
+function installedTarget(directory) {
+  try {
+    const manifest = JSON.parse(readFileSync(path.join(directory, ENGINE_MANIFEST), "utf8"));
+    if (manifest.target === "cuda") {
+      return "cuda";
+    }
+    if (typeof manifest.target === "string" && /^gfx[0-9]{3}/i.test(manifest.target)) {
+      return "rocm";
+    }
+  } catch {
+    // 旧安装没有清单，继续按目录判断。
+  }
+  const sitePackages = path.join(directory, "Lib", "site-packages");
+  if (existsSync(path.join(sitePackages, "_rocm_sdk_core"))) {
+    return "rocm";
+  }
+  if (existsSync(path.join(sitePackages, "nvidia")) || existsSync(path.join(sitePackages, "torch", "lib", "torch_cuda.dll"))) {
+    return "cuda";
+  }
+  const vendor = hardwareProfile().vendor;
+  return vendor === "nvidia" ? "cuda" : vendor === "amd" ? "rocm" : "unknown";
+}
+
+function targetCompatible(target) {
+  if (target === "unknown") {
+    return true;
+  }
+  const vendor = hardwareProfile().vendor;
+  if (vendor === "nvidia") {
+    return target === "cuda";
+  }
+  if (vendor === "amd") {
+    return target === "rocm";
+  }
+  return vendor === "unknown";
+}
+
+function nvidiaPaths(sitePackages) {
+  const base = path.join(sitePackages, "nvidia");
+  if (!existsSync(base)) {
+    return [];
+  }
+  return readdirSync(base, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join(base, entry.name, "bin"))
+    .filter((entry) => existsSync(entry));
+}
+
 function launchEnvironment(directory) {
+  const target = installedTarget(directory);
   const sitePackages = path.join(directory, "Lib", "site-packages");
   const entries = [
-    path.join(sitePackages, "_rocm_sdk_core", "bin"),
-    path.join(sitePackages, "_rocm_sdk_core", "lib"),
-    path.join(sitePackages, "_rocm_sdk_core", "lib", "llvm", "lib"),
-    path.join(sitePackages, "_rocm_sdk_libraries", "bin"),
     path.join(sitePackages, "torch", "lib"),
     sitePackages,
     directory,
   ];
-  return {
+  if (target === "rocm") {
+    entries.push(
+      path.join(sitePackages, "_rocm_sdk_core", "bin"),
+      path.join(sitePackages, "_rocm_sdk_core", "lib"),
+      path.join(sitePackages, "_rocm_sdk_core", "lib", "llvm", "lib"),
+      path.join(sitePackages, "_rocm_sdk_libraries", "bin"),
+    );
+  } else if (target === "cuda") {
+    entries.push(...nvidiaPaths(sitePackages));
+  }
+  const env = {
     ...process.env,
     PATH: [...entries, process.env.PATH ?? ""].join(path.delimiter),
-    TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL: "1",
-    MIOPEN_FIND_MODE: "FAST",
     TRITON_DEFAULT_FP_FUSION: "1",
   };
+  if (target === "rocm") {
+    env.TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL = "1";
+    env.MIOPEN_FIND_MODE = "FAST";
+  }
+  return env;
+}
+
+export function accelerationProfile() {
+  const target = installedTarget(engineHome(engineId));
+  return {
+    backend: target,
+    compatible: targetCompatible(target),
+    backendLabel: target === "cuda" ? "NVIDIA CUDA" : target === "rocm" ? "AMD ROCm" : "未检测",
+  };
+}
+
+export function runtimeCompatible() {
+  return targetCompatible(installedTarget(engineHome(engineId)));
 }
 
 export async function start(preset) {
@@ -135,6 +209,9 @@ export async function load(preset, context = null, report = true) {
     context?.progress?.({ stage: "loading", completed: 0, total: 1, detail: "启动 TheNoise 进程" });
   }
   const directory = engineHome(engineId);
+  if (!targetCompatible(installedTarget(directory))) {
+    throw new Error("TheNoise 安装包与当前显卡不匹配，请在引擎面板重新安装对应版本");
+  }
   serverProcess = spawn(
     path.join(directory, "python.exe"),
     [

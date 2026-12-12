@@ -4,7 +4,7 @@ export const CHANNELS = [
   {
     id: "npu",
     label: "VigenFlow（NPU）",
-    note: "NPU 加速，LoRA 资源最丰富，原生参考图编辑",
+    note: "AMD NPU 加速，LoRA 资源最丰富，原生参考图编辑",
     references: 10,
     mask: false,
     loras: 8,
@@ -22,7 +22,7 @@ export const CHANNELS = [
   {
     id: "thenoise",
     label: "TheNoise",
-    note: "ROCm / CUDA 指令式编辑，参考图一次送入",
+    note: "AMD ROCm / NVIDIA CUDA 指令式编辑，参考图一次送入",
     references: 4,
     mask: false,
     loras: 8,
@@ -31,7 +31,7 @@ export const CHANNELS = [
   {
     id: "comfyui",
     label: "ComfyUI",
-    note: "节点化工作流，动态显存，可扩展控制与放大",
+    note: "节点化工作流，按 PyTorch 后端使用 CUDA、ROCm、XPU 或 Metal",
     references: 1,
     mask: false,
     loras: 8,
@@ -40,7 +40,7 @@ export const CHANNELS = [
   {
     id: "sd-cpp",
     label: "stable-diffusion.cpp",
-    note: "本地权重推理，参考图、蒙版与 LoRA 齐全",
+    note: "Vulkan 本地权重推理，AMD、NVIDIA 与 Intel 通用",
     references: 4,
     mask: true,
     loras: 8,

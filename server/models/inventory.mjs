@@ -4,6 +4,7 @@
 // ComfyUI 模型。清单只扫描文件系统，safetensors 元数据按文件大小与修改时间
 // 缓存，面板刷新不会反复读取几 GB 权重的文件头。
 
+import { compareByChannel, hardwareProfile } from "../core/hardware.mjs";
 import { readdirSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
@@ -264,8 +265,10 @@ export function modelView() {
   const roots = modelRoots();
   const scans = roots.map(scanRoot);
   const scanById = new Map(scans.map((scan) => [scan.id, scan]));
+  const hardware = hardwareProfile();
   const presets = allPresets()
     .filter((preset) => preset.channel !== "external" && preset.onDemand !== true)
+    .sort((left, right) => compareByChannel(left, right, hardware))
     .map((preset) => presetView(preset, new Map(roots.map((root) => [root.id, root]))));
 
   const usage = new Map();

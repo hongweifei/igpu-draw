@@ -8,6 +8,7 @@
 // 每个 part 的 SHA-256 与大小由下载管理器分别校验。
 
 import { spawnSync } from "node:child_process";
+import { hardwareProfile } from "../core/hardware.mjs";
 import { latestGithubRelease } from "./releases.mjs";
 
 // PCI 设备标识到 gfx 架构。覆盖 TheNoise 当前发布 Windows ROCm 包的显卡。
@@ -110,6 +111,20 @@ export function detectTarget() {
   if (override !== null) {
     return override;
   }
+  const hardware = hardwareProfile();
+  if (hardware.vendor === "nvidia") {
+    return "cuda";
+  }
+  if (hardware.vendor === "intel" || hardware.vendor === "apple") {
+    return null;
+  }
+  const primary = hardware.devices.find((item) => item.vendor === hardware.vendor && typeof item.pnp === "string");
+  if (primary !== undefined) {
+    const match = /DEV_([0-9A-F]{4})/i.exec(primary.pnp);
+    if (match !== null && PCI_TARGETS.has(match[1].toLowerCase())) {
+      return PCI_TARGETS.get(match[1].toLowerCase());
+    }
+  }
   const gpus = adapters();
   for (const gpu of gpus) {
     const pnp = String(gpu.PNPDeviceID ?? "");
@@ -210,6 +225,7 @@ export async function resolveThennoiseInstall() {
   }
   const sha256 = parts.length === 1 ? digestOf(parts[0]) : null;
   return {
+    target,
     label: `TheNoise ${release.name}（${target}）`,
     version: String(release.tag_name ?? release.name ?? ""),
     url: parts[0].browser_download_url,

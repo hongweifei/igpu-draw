@@ -226,6 +226,7 @@ export async function installEngine(id) {
         `${JSON.stringify({
           id,
           version: install.version ?? null,
+          target: install.target ?? null,
           label: install.label,
           url: install.url,
           installedAt: new Date().toISOString(),

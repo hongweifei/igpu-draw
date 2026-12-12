@@ -6,11 +6,13 @@
 import { findPreset } from "../models/catalog.mjs";
 import { byEngine } from "../backends/index.mjs";
 import { installEngine, installState } from "./installer.mjs";
-import { ENGINES, engineStates, engineSupported, findEngine } from "./registry.mjs";
+import { enginePriority, hardwareProfile } from "../core/hardware.mjs";
+import { ENGINES, engineCompatible, engineStates, engineSupported, findEngine } from "./registry.mjs";
 import { installedVersion } from "./version.mjs";
 import { prepareStates, prepareWeights, weightModels } from "./weights.mjs";
 
 export async function enginesView() {
+  const hardware = hardwareProfile();
   const states = await engineStates();
   const engines = states.map((engine) => {
     const version = installedVersion(findEngine(engine.id), engine.directory);
@@ -19,12 +21,14 @@ export async function enginesView() {
       version: version.version,
       versionSource: version.source,
     };
-    return engine.id === "comfyui"
-      ? { ...view, acceleration: byEngine("comfyui").accelerationProfile() }
-      : view;
+    if (engine.id === "comfyui" || engine.id === "thenoise") {
+      return { ...view, acceleration: byEngine(engine.id).accelerationProfile() };
+    }
+    return view;
   });
   return {
-    engines,
+    hardware,
+    engines: engines.sort((left, right) => enginePriority(left.id, hardware) - enginePriority(right.id, hardware)),
     installs: Object.fromEntries(ENGINES.map((engine) => [engine.id, installState(engine.id)])),
     weights: weightModels(),
     prepares: prepareStates(),
@@ -38,6 +42,9 @@ export async function engineAction(id, action, body) {
   }
   if (!engineSupported(engine)) {
     throw new Error(`${engine.label} 不支持当前平台：${process.platform}`);
+  }
+  if (action !== "stop" && !engineCompatible(engine)) {
+    throw new Error(`${engine.label} 与当前硬件不匹配`);
   }
   const backend = byEngine(id);
 

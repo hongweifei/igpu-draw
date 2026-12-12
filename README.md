@@ -2,9 +2,9 @@
 
 [中文](#中文) | [English](#english)
 
-本地优先的图像生成工作台。它把模型、LoRA、推理引擎、下载任务与生成结果放在同一个界面里，直接面向本机的 ComfyUI、stable-diffusion.cpp、TheNoise、VigenFlow 与 Ryzen AI。
+本地优先的图像生成工作台。它把模型、LoRA、推理引擎、下载任务与生成结果放在同一个界面里，自动适配 AMD、NVIDIA、Intel 与 Apple 平台，直接使用本机的 ComfyUI、stable-diffusion.cpp、TheNoise、VigenFlow 与 Ryzen AI。
 
-A local-first image generation workbench. It brings models, LoRAs, inference engines, downloads, and generated results into one interface for ComfyUI, stable-diffusion.cpp, TheNoise, VigenFlow, and Ryzen AI running on the local machine.
+A local-first image generation workbench. It brings models, LoRAs, inference engines, downloads, and generated results into one interface, adapts to AMD, NVIDIA, Intel, and Apple hardware, and drives ComfyUI, stable-diffusion.cpp, TheNoise, VigenFlow, and Ryzen AI on the local machine.
 
 ## 界面 / Screenshots
 
@@ -26,10 +26,11 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 
 ### 功能
 
-- **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise、VigenFlow 与 Ryzen AI 使用同一套请求、作业与结果模型。
+- **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise、VigenFlow 与 Ryzen AI 使用同一套请求、作业与结果模型；默认通道按硬件厂商与已安装引擎排序。
+- **硬件适配**：ComfyUI 按实际 PyTorch 后端使用 NVIDIA CUDA、AMD ROCm、Intel XPU 或 Apple Metal；TheNoise 区分 NVIDIA CUDA 与 AMD ROCm；stable-diffusion.cpp 走 Vulkan；VigenFlow 与 Ryzen AI 仅在 AMD NPU 上提供。
 - **模型与运行方式**：创作画布顶部只列出依赖就绪、当前可直接运行的方式；缺少权重或引擎的模型留在模型管理中处理。同一模型可以挂 TheNoise、ComfyUI、VigenFlow、Ryzen AI 等不同运行方式，并分别保存默认参数。
 - **工作区导航**：创作、内容库与工作流集中在顶栏，模型选择放在创作页内。
-- **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo 与 MOSS Image SFT。安装了 Ryzen AI 后，模型选择器还会列出 SD 1.5、SD Turbo、SDXL、Playground 2.5、SSD-1B、DreamShaper XL、Segmind Vega、SD3.5 与 FLUX 系列官方 NPU 权重。
+- **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo 与 MOSS Image SFT。其中 VigenFlow 与 Ryzen AI 条目是 AMD NPU 专用；其他平台通过 ComfyUI 检查点、自定义模型、TheNoise（NVIDIA / AMD）或 stable-diffusion.cpp（Vulkan）接入。安装了 Ryzen AI 后，模型选择器还会列出 SD 1.5、SD Turbo、SDXL、Playground 2.5、SSD-1B、DreamShaper XL、Segmind Vega、SD3.5 与 FLUX 系列官方 NPU 权重。
 - **U-Net 检查点**：ComfyUI `checkpoints` 目录中的 SDXL、Pony、Illustrious、NoobAI 等检查点会自动发现并接入，使用通用文生图、图生图与局部重绘工作流。
 - **ComfyUI 工作流库**：在「工作流」页面导入、查看、搜索、下载、复制、替换与删除 ComfyUI 的 API 格式工作流；常见 KSampler、提示词、尺寸、模型加载、参考图与蒙版节点会自动绑定，供自定义模型选择。
 - **VigenFlow 权重**：在引擎面板按模型准备权重；模型选择器、模型管理与生成按钮会显示权重是否就绪。
@@ -161,17 +162,30 @@ models/
 
 ComfyUI 使用自己的 `models` 目录；工作台会按平台发现 ComfyUI 安装，也会读取 `extra_model_paths.yaml` 中的额外路径。模型站点下载时可以选择工作台目录或 ComfyUI 目录。
 
+ComfyUI 的 Python 环境需要安装对应厂商的 PyTorch：NVIDIA 使用 CUDA 轮子，AMD 使用 ROCm 轮子，Intel 使用 XPU 轮子，macOS 使用 Metal。工作台启动 ComfyUI 时读取 `torch.version.cuda`、`torch.version.hip`、`torch.xpu` 与 `torch.backends.mps`，按实际后端生成参数；探测不适配时可用 `IGPU_DRAW_COMFYUI_BACKEND` 覆盖。
+
 `tools/setup_models.py` 可以根据上述目录约定，从 Hugging Face 缓存建立硬链接。默认缓存位于用户目录下的 `.cache/huggingface/hub`，可用 `MODEL_CACHE` 覆盖。
 
 ### 推理引擎
 
 | 引擎 | 默认端口 | 说明 |
 |---|---:|---|
-| stable-diffusion.cpp | 1235 | 按需启动；本地权重推理，支持参考图、蒙版与 LoRA |
-| TheNoise | 8002 | ROCm / CUDA 指令式编辑；官方 Windows 发行包按 GPU 自动选择 |
-| ComfyUI | 8188 | 节点式工作流，Anima Turbo 与 FLUX.2 Klein 4B 使用此通道 |
-| VigenFlow | 11283 | NPU 加速，FLUX.2 Klein 4B 使用此通道 |
+| stable-diffusion.cpp | 1235 | 按需启动；Vulkan 本地权重推理，AMD、NVIDIA 与 Intel 通用 |
+| TheNoise | 8002 | AMD ROCm / NVIDIA CUDA 指令式编辑；官方 Windows 发行包按 GPU 自动选择 |
+| ComfyUI | 8188 | 节点式工作流；按实际 PyTorch 后端使用 CUDA、ROCm、XPU 或 Metal |
+| VigenFlow | 11283 | AMD NPU 加速，FLUX.2 Klein 4B 使用此通道 |
 | Ryzen AI | 按需 | AMD 官方 GenAI-SD，不常驻端口；生成时启动并释放 NPU |
+
+### 硬件支持
+
+| 平台 | 推荐通道 | 其他可用通道 |
+|---|---|---|
+| NVIDIA | ComfyUI（CUDA）、TheNoise（CUDA） | stable-diffusion.cpp（Vulkan） |
+| AMD | VigenFlow / Ryzen AI（NPU）、TheNoise（ROCm） | ComfyUI（ROCm）、stable-diffusion.cpp（Vulkan） |
+| Intel | ComfyUI（XPU） | stable-diffusion.cpp（Vulkan） |
+| Apple | ComfyUI（Metal） | 浏览器界面、模型与 LoRA 管理 |
+
+未检测到厂商或用户手动覆盖时，工作台按 `IGPU_DRAW_GPU_VENDOR`、`IGPU_DRAW_CPU_VENDOR` 与 ComfyUI 实际 PyTorch 后端选择默认通道；不匹配的引擎会标记为「硬件不匹配」，不显示安装与启动操作。TheNoise、stable-diffusion.cpp、VigenFlow 与 Ryzen AI 的官方运行时目前只提供 Windows 版本；ComfyUI 在 Windows、Linux 与 macOS 上可用。
 
 引擎默认安装在 `engines/<id>`。可以设置 `IGPU_DRAW_ENGINES` 改变引擎根目录，或在仓库根目录创建 `engines.json`：
 
@@ -197,10 +211,14 @@ ComfyUI 使用自己的 `models` 目录；工作台会按平台发现 ComfyUI �
 | `DOWNLOAD_NETWORK_CONCURRENCY` | `2` | 同时进行的网络下载数 |
 | `HF_ENDPOINT` | `https://huggingface.co` | Hugging Face 镜像或代理地址 |
 | `MODEL_CACHE` | 用户缓存目录 | 模型缓存位置 |
+| `IGPU_DRAW_GPU_VENDOR` | 自动检测 | 覆盖 GPU 厂商：`amd`、`nvidia`、`intel` 或 `apple` |
+| `IGPU_DRAW_CPU_VENDOR` | 自动检测 | 覆盖 CPU 厂商，用于判断 AMD NPU 引擎 |
+| `IGPU_DRAW_COMFYUI_BACKEND` | 自动检测 | 覆盖 ComfyUI 后端：`cuda`、`rocm`、`xpu`、`mps` 或 `cpu` |
+| `COMFYUI_ATTENTION` | `auto` | 注意力后端：`auto`、`pytorch` 或 AMD ROCm 下的 `ck` |
 | `THENOISE_TARGET` | 自动检测 | 强制 TheNoise 发行包目标，例如 `gfx1152` 或 `cuda` |
 | `IGPU_DRAW_RYZENAI_MODELS` | `./config/ryzenai-models` | Ryzen AI GenAI-SD 权重缓存 |
 
-TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases) 选择匹配的 Windows 便携包；无法识别时可以设置 `THENOISE_TARGET`。大于 2 GB 的发行包会按分片下载、校验后合并。
+TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases) 选择匹配的 Windows 便携包：NVIDIA 使用 CUDA 包，AMD 使用对应 gfx 包；无法识别时可以设置 `THENOISE_TARGET`。大于 2 GB 的发行包会按分片下载、校验后合并。
 
 高级运行参数包括 `SD_MAX_VRAM`、`SD_CACHE_MODE`、`COMFYUI_ATTENTION`、`COMFYUI_FAST`、`COMFYUI_TRITON`、`COMFYUI_EASY_CACHE` 等，具体含义见对应后端源码。
 
@@ -280,10 +298,11 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 
 ### Features
 
-- **Multiple backends**: ComfyUI, stable-diffusion.cpp, TheNoise, VigenFlow, and Ryzen AI share one request, job, and result model.
+- **Multiple backends**: ComfyUI, stable-diffusion.cpp, TheNoise, VigenFlow, and Ryzen AI share one request, job, and result model; the default channel is ordered by hardware vendor and installed engines.
+- **Hardware adaptation**: ComfyUI uses NVIDIA CUDA, AMD ROCm, Intel XPU, or Apple Metal according to the installed PyTorch build; TheNoise selects NVIDIA CUDA or AMD ROCm; stable-diffusion.cpp uses Vulkan; VigenFlow and Ryzen AI are available only on AMD NPUs.
 - **Model runtimes**: the creation picker lists only runtimes with a usable engine and weights; models with missing dependencies stay in model management. One model can expose TheNoise, ComfyUI, VigenFlow, Ryzen AI, and other runtimes with separate defaults.
 - **Workspace navigation**: creation, content library, and workflows share the top bar; model selection lives on the creation page.
-- **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, and MOSS Image SFT. With Ryzen AI installed, the picker also lists official NPU weights for SD 1.5, SD Turbo, SDXL, Playground 2.5, SSD-1B, DreamShaper XL, Segmind Vega, SD3.5, and the FLUX family.
+- **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, and MOSS Image SFT. VigenFlow and Ryzen AI entries are AMD NPU only; other platforms use ComfyUI checkpoints, custom models, TheNoise (NVIDIA / AMD), or stable-diffusion.cpp (Vulkan). With Ryzen AI installed, the picker also lists official NPU weights for SD 1.5, SD Turbo, SDXL, Playground 2.5, SSD-1B, DreamShaper XL, Segmind Vega, SD3.5, and the FLUX family.
 - **U-Net checkpoints**: SDXL, Pony, Illustrious, NoobAI, and similar checkpoints in the ComfyUI `checkpoints` directory are discovered automatically and use the generic text-to-image, image-to-image, and inpainting workflows.
 - **ComfyUI workflow library**: import, inspect, search, download, copy, replace, and delete ComfyUI API-format workflows in the model manager; common KSampler, prompt, size, model loader, reference image, and mask nodes are bound automatically for custom models.
 - **VigenFlow weights**: prepare per-model weights in the engine panel; the picker, model manager, and generate button reflect weight readiness.
@@ -390,17 +409,30 @@ models/
 
 ComfyUI uses its own `models` directory. The workbench discovers the ComfyUI installation per platform and also reads additional paths from `extra_model_paths.yaml`. Model downloads can target either the workbench root or the ComfyUI root.
 
+ComfyUI needs a PyTorch build for the installed GPU: CUDA for NVIDIA, ROCm for AMD, XPU for Intel, and Metal on macOS. When launching ComfyUI, the workbench reads `torch.version.cuda`, `torch.version.hip`, `torch.xpu`, and `torch.backends.mps` and builds its arguments for the detected backend; set `IGPU_DRAW_COMFYUI_BACKEND` to override.
+
 `tools/setup_models.py` creates hard links from the Hugging Face cache according to this layout. The default cache is `.cache/huggingface/hub` under the user profile and can be overridden with `MODEL_CACHE`.
 
 ### Inference engines
 
 | Engine | Default port | Notes |
 |---|---:|---|
-| stable-diffusion.cpp | 1235 | Starts on demand; local weights, references, masks, and LoRAs |
-| TheNoise | 8002 | ROCm / CUDA instruction-style editing; the official Windows bundle is selected for the GPU |
-| ComfyUI | 8188 | Node workflows; Anima Turbo and FLUX.2 Klein 4B use this channel |
-| VigenFlow | 11283 | NPU acceleration; FLUX.2 Klein 4B uses this channel |
+| stable-diffusion.cpp | 1235 | Starts on demand; Vulkan local-weight inference for AMD, NVIDIA, and Intel |
+| TheNoise | 8002 | AMD ROCm / NVIDIA CUDA instruction-style editing; the official Windows bundle is selected for the GPU |
+| ComfyUI | 8188 | Node workflows; uses CUDA, ROCm, XPU, or Metal according to the installed PyTorch build |
+| VigenFlow | 11283 | AMD NPU acceleration; FLUX.2 Klein 4B uses this channel |
 | Ryzen AI | on demand | Official AMD GenAI-SD; no persistent port; starts per generation and releases the NPU |
+
+### Hardware support
+
+| Platform | Recommended channels | Other channels |
+|---|---|---|
+| NVIDIA | ComfyUI (CUDA), TheNoise (CUDA) | stable-diffusion.cpp (Vulkan) |
+| AMD | VigenFlow / Ryzen AI (NPU), TheNoise (ROCm) | ComfyUI (ROCm), stable-diffusion.cpp (Vulkan) |
+| Intel | ComfyUI (XPU) | stable-diffusion.cpp (Vulkan) |
+| Apple | ComfyUI (Metal) | Browser UI, model and LoRA management |
+
+When no vendor is detected or overridden, the workbench selects the default channel from `IGPU_DRAW_GPU_VENDOR`, `IGPU_DRAW_CPU_VENDOR`, and the actual ComfyUI PyTorch backend. Incompatible engines show as “hardware mismatch” and expose no install or start action. The official TheNoise, stable-diffusion.cpp, VigenFlow, and Ryzen AI runtimes are currently Windows-only; ComfyUI runs on Windows, Linux, and macOS.
 
 Engines live under `engines/<id>` by default. Set `IGPU_DRAW_ENGINES` to change the root, or create `engines.json` at the repository root:
 
@@ -426,10 +458,14 @@ Individual paths may also be set with `IGPU_DRAW_ENGINE_<ID>`, such as `IGPU_DRA
 | `DOWNLOAD_NETWORK_CONCURRENCY` | `2` | Concurrent network downloads |
 | `HF_ENDPOINT` | `https://huggingface.co` | Hugging Face mirror or proxy |
 | `MODEL_CACHE` | user cache directory | Model cache location |
+| `IGPU_DRAW_GPU_VENDOR` | auto-detected | Override the GPU vendor: `amd`, `nvidia`, `intel`, or `apple` |
+| `IGPU_DRAW_CPU_VENDOR` | auto-detected | Override the CPU vendor for AMD NPU engine matching |
+| `IGPU_DRAW_COMFYUI_BACKEND` | auto-detected | Override the ComfyUI backend: `cuda`, `rocm`, `xpu`, `mps`, or `cpu` |
+| `COMFYUI_ATTENTION` | `auto` | Attention backend: `auto`, `pytorch`, or `ck` on AMD ROCm |
 | `THENOISE_TARGET` | auto-detected | Force the TheNoise bundle target, such as `gfx1152` or `cuda` |
 | `IGPU_DRAW_RYZENAI_MODELS` | `./config/ryzenai-models` | Ryzen AI GenAI-SD weight cache |
 
-TheNoise installation reads the PCI identity of the AMD GPU and selects the matching Windows portable bundle from [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases). Set `THENOISE_TARGET` when detection is not possible. Bundles larger than 2 GB are downloaded in parts, verified, and joined before extraction.
+TheNoise installation reads the PCI identity of the GPU and selects the matching Windows portable bundle from [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases): CUDA for NVIDIA and the matching gfx bundle for AMD. Set `THENOISE_TARGET` when detection is not possible. Bundles larger than 2 GB are downloaded in parts, verified, and joined before extraction.
 
 Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTENTION`, `COMFYUI_FAST`, `COMFYUI_TRITON`, and `COMFYUI_EASY_CACHE`. See the backend modules for details.
 

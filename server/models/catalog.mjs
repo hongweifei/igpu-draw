@@ -3,6 +3,7 @@
 // 预设数据按来源拆分到 presets 目录；这里负责组合内置、外部、按需与用户模型，
 // 并给出前端选择器需要的统一视图。
 
+import { channelPriority, compareByChannel, hardwareProfile } from "../core/hardware.mjs";
 import { installedCheckpointPresets } from "./installed-checkpoints.mjs";
 import { customPresets } from "./custom.mjs";
 import { CHANNELS, channelLabel, findChannel, presetModelId, presetModelLabel, promptStyleLabel } from "./channels.mjs";
@@ -119,8 +120,11 @@ export function requestRejection(preset, options) {
 
 // 目录视图：模型、通道与后端信息一次性交给前端，避免前端自行推断能力。
 export function catalogView(backend) {
+  const hardware = hardwareProfile();
+  const presets = [...allPresets()].sort((left, right) => compareByChannel(left, right, hardware));
+  const channels = [...CHANNELS].sort((left, right) => channelPriority(left.id, hardware) - channelPriority(right.id, hardware));
   return {
-    presets: allPresets().map((preset) => ({
+    presets: presets.map((preset) => ({
       id: preset.id,
       label: preset.label,
       note: preset.note,
@@ -152,7 +156,8 @@ export function catalogView(backend) {
       external: preset.external ?? null,
       fixedBatch: preset.fixedBatch === true,
     })),
-    channels: CHANNELS,
+    channels,
+    hardware,
     backend,
   };
 }
