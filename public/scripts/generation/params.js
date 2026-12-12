@@ -29,8 +29,9 @@ export function readSeed() {
 export function readSize() {
   const width = Number(el.width.value);
   const height = Number(el.height.value);
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 64 || height < 64) {
-    throw new Error("宽度与高度需要是不小于 64 的整数");
+  const minSize = currentPreset()?.minSize ?? 64;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < minSize || height < minSize) {
+    throw new Error(`宽度与高度需要是不小于 ${minSize} 的整数`);
   }
   return { width, height };
 }

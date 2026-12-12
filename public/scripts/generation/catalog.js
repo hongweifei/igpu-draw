@@ -70,7 +70,17 @@ function stepRejection(preset) {
 
 // 动态分辨率通道只接受官方编译过的尺寸；固定尺寸通道不开放宽高输入。
 function sizeRejection(preset) {
-  if (preset === null || !Array.isArray(preset.sizes)) {
+  if (preset === null) {
+    return "";
+  }
+  if (preset.minSize !== null && preset.minSize !== undefined) {
+    const width = Number(el.width.value);
+    const height = Number(el.height.value);
+    if (width < preset.minSize || height < preset.minSize) {
+      return `最小尺寸为 ${preset.minSize} × ${preset.minSize}`;
+    }
+  }
+  if (!Array.isArray(preset.sizes)) {
     return "";
   }
   const size = `${el.width.value}x${el.height.value}`;
@@ -282,6 +292,9 @@ export function syncControls() {
   el.clearReferences.hidden = state.references.length === 0;
 
   const fixedSize = preset?.fixedSize === true;
+  const minSize = preset?.minSize ?? 64;
+  el.width.min = String(minSize);
+  el.height.min = String(minSize);
   el.width.disabled = fixedSize;
   el.height.disabled = fixedSize;
   el.swapSize.disabled = fixedSize;

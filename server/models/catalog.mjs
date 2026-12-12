@@ -148,7 +148,7 @@ export const PRESETS = [
   {
     id: "flux2-klein-4b",
     label: "FLUX.2 Klein 4B（VigenFlow）",
-    note: "写实照片与文字排版，四步蒸馏",
+    note: "写实照片与文字排版，默认 512，四步蒸馏",
     recipe: "flux2-klein-4b",
     modelId: "flux2-klein-4b",
     family: "FLUX.2 Klein 4B",
@@ -158,6 +158,7 @@ export const PRESETS = [
     width: 512,
     height: 512,
     sizeMultiple: 16,
+    maxSize: 2048,
     stepsOptions: [4],
     channel: "npu",
     siteBaseModels: ["Flux.2 Klein 4B-base", "Flux.2 Klein 4B"],
@@ -303,16 +304,17 @@ export const PRESETS = [
   {
     id: "moss-image-sft",
     label: "MOSS Image SFT（VigenFlow）",
-    note: "MOSS Image SFT，多步高质量",
+    note: "默认 turbo4 四步；未启用 LoRA 时为 50 步，最小尺寸 256",
     recipe: "moss-image-sft",
     modelId: "moss-image-sft",
     family: "MOSS Image SFT",
     promptStyle: "natural",
-    steps: 50,
+    steps: 4,
     cfgScale: 1,
     width: 1024,
     height: 1024,
     sizeMultiple: 16,
+    minSize: 256,
     maxSize: 2048,
     stepsOptions: [4, 6, 8, 25, 50],
     channel: "npu",
@@ -664,6 +666,12 @@ export function requestRejection(preset, options) {
   if (mask && references === 0) {
     return "局部重绘需要一张参考图";
   }
+  const width = Number(options.width);
+  const height = Number(options.height);
+  if (preset.minSize !== undefined && Number.isFinite(width) && Number.isFinite(height)
+    && (width < preset.minSize || height < preset.minSize)) {
+    return `最小尺寸为 ${preset.minSize} × ${preset.minSize}`;
+  }
   if (preset.channel === "ryzenai" && Array.isArray(preset.sizes)) {
     const size = `${options.width}x${options.height}`;
     if (!preset.sizes.includes(size)) {
@@ -698,6 +706,7 @@ export function catalogView(backend) {
       width: preset.width,
       height: preset.height,
       sizeMultiple: preset.sizeMultiple,
+      minSize: preset.minSize ?? null,
       maxSize: preset.maxSize ?? null,
       stepsOptions: preset.stepsOptions ?? null,
       sizes: preset.sizes ?? null,

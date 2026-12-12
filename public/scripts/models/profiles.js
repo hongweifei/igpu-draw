@@ -20,9 +20,9 @@ function clamp(value, minimum, maximum) {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
-function sizeValue(value, multiple, fallback) {
+function sizeValue(value, multiple, fallback, minimum) {
   const step = Math.max(1, multiple);
-  return clamp(Math.round(integer(value, fallback) / step) * step, 64, 4096);
+  return clamp(Math.round(integer(value, fallback) / step) * step, minimum, 4096);
 }
 
 function selectorValue(value) {
@@ -34,8 +34,8 @@ export function normalizeModelProfile(preset, raw) {
   if (Array.isArray(preset.stepsOptions) && !preset.stepsOptions.includes(steps)) {
     throw new Error(`${preset.label} 只接受 ${preset.stepsOptions.join(" 或 ")} 步`);
   }
-  let width = sizeValue(raw.width, preset.sizeMultiple, preset.width);
-  let height = sizeValue(raw.height, preset.sizeMultiple, preset.height);
+  let width = sizeValue(raw.width, preset.sizeMultiple, preset.width, preset.minSize ?? 64);
+  let height = sizeValue(raw.height, preset.sizeMultiple, preset.height, preset.minSize ?? 64);
   if (preset.fixedSize === true || (Array.isArray(preset.sizes) && !preset.sizes.includes(`${width}x${height}`))) {
     width = preset.width;
     height = preset.height;
@@ -102,6 +102,13 @@ export function applyModelProfile(preset) {
   }
   if (profile.height !== undefined) {
     el.height.value = String(profile.height);
+  }
+  const minSize = preset.minSize ?? 64;
+  if (Number(el.width.value) < minSize) {
+    el.width.value = String(minSize);
+  }
+  if (Number(el.height.value) < minSize) {
+    el.height.value = String(minSize);
   }
   if (preset.fixedSize === true || (Array.isArray(preset.sizes) && !preset.sizes.includes(`${el.width.value}x${el.height.value}`))) {
     el.width.value = String(preset.width);
