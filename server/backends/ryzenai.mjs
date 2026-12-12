@@ -248,7 +248,7 @@ export function cancelModelInstall(id) {
   return { ...state };
 }
 
-export function startModelInstall(preset) {
+export function startModelInstall(preset, options = {}) {
   if (activeProcess !== null) {
     throw new Error("Ryzen AI 正在生成，结束作业后再下载模型");
   }
@@ -256,7 +256,7 @@ export function startModelInstall(preset) {
     throw new Error("已有 Ryzen AI 模型正在下载");
   }
   const current = modelCacheStatus(preset);
-  if (current.installed) {
+  if (current.installed && options.repair !== true) {
     return { ...current, install: null };
   }
   const install = environment();
@@ -264,8 +264,8 @@ export function startModelInstall(preset) {
   const state = {
     id: preset.id,
     running: true,
-    phase: "下载",
-    percent: 0,
+    phase: options.repair === true ? "校验" : "下载",
+    percent: options.repair === true ? 100 : 0,
     error: null,
     done: false,
     cancelled: false,
@@ -335,6 +335,18 @@ export async function deleteModelCache(preset) {
   });
   installStates.delete(preset.id);
   return modelCacheStatus(preset);
+}
+
+export function openModelDirectory(preset) {
+  if (process.platform !== "win32") {
+    throw new Error("当前系统不支持自动打开资源管理器");
+  }
+  const directory = path.join(MODELS_ROOT, preset.config.modelId.replace("/", "_"));
+  if (!existsSync(directory)) {
+    throw new Error("模型尚未下载，没有可打开的目录");
+  }
+  spawn("explorer.exe", [directory], { detached: true, stdio: "ignore" }).unref();
+  return { directory };
 }
 
 async function writeReferences(references, directory) {

@@ -10,6 +10,7 @@ import {
   cancelRyzenAiInstall,
   deleteRyzenAiModel,
   installRyzenAiModel,
+  openRyzenAiModelDirectory,
   ryzenAiModelView,
 } from "../models/ryzenai.mjs";
 import { bearerToken } from "./auth.mjs";
@@ -38,7 +39,15 @@ export const routes = [
     pattern: /^\/api\/models\/ryzenai\/install$/,
     handle: async (match, request) => {
       const body = await readJsonBody(request);
-      return installRyzenAiModel(body.id);
+      return installRyzenAiModel(body.id, body.repair === true);
+    },
+  },
+  {
+    method: "POST",
+    pattern: /^\/api\/models\/ryzenai\/open$/,
+    handle: async (match, request) => {
+      const body = await readJsonBody(request);
+      return openRyzenAiModelDirectory(body.id);
     },
   },
   {

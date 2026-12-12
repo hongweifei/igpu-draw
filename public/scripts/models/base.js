@@ -524,6 +524,7 @@ export function renderBase() {
   const localGroups = groupModels(modelState.baseView.presets);
   const ryzenView = modelState.baseView.ryzenai ?? { items: [], installs: {} };
   const ryzenCount = ryzenView.items.length;
+  const ryzenBytes = ryzenView.items.reduce((sum, item) => sum + (item.bytes ?? 0), 0);
   const libraryGroups = mergeModelGroups(localGroups, ryzenView.items);
   const customCount = modelState.baseView.presets.filter((preset) => preset.custom === true).length;
   const rootLabels = allRoots.map((root) => root.label).join(" · ");
@@ -542,7 +543,7 @@ export function renderBase() {
       `${libraryGroups.length} 个模型 · ${presetCount + ryzenCount} 种运行方式 · ${count} 个模型文件 · ${formatBytes(totalBytes)}`,
       [
         customCount > 0 ? `其中 ${customCount} 个自定义运行方式` : "",
-        ryzenCount > 0 ? `Ryzen AI ${ryzenCount} 个官方模型` : "",
+        ryzenCount > 0 ? `Ryzen AI ${ryzenCount} 个官方模型 · 缓存 ${formatBytes(ryzenBytes)}` : "",
         rootLabels,
         loadedCount > 0 ? `已装载 ${loadedCount} 种` : "未装载模型",
       ].filter((value) => value !== "").join(" · "),

@@ -8,6 +8,7 @@ import {
   deleteModelCache,
   modelCacheStatus,
   modelInstallStates,
+  openModelDirectory,
   startModelInstall,
 } from "../backends/ryzenai.mjs";
 import {
@@ -40,12 +41,17 @@ export function ryzenAiModelView() {
       steps: preset.steps,
       width: preset.width,
       height: preset.height,
+      minSize: preset.minSize ?? null,
+      maxSize: preset.maxSize ?? null,
+      sizeMultiple: preset.sizeMultiple,
+      referenceLimit: preset.config.referenceLimit ?? 0,
+      edit: preset.config.edit === true || preset.config.imageToImage === true,
     }));
   return { items, installs: modelInstallStates() };
 }
 
-export function installRyzenAiModel(id) {
-  return startModelInstall(ryzenAiPreset(id));
+export function installRyzenAiModel(id, repair = false) {
+  return startModelInstall(ryzenAiPreset(id), { repair });
 }
 
 export function cancelRyzenAiInstall(id) {
@@ -54,4 +60,8 @@ export function cancelRyzenAiInstall(id) {
 
 export async function deleteRyzenAiModel(id) {
   return deleteModelCache(ryzenAiPreset(id));
+}
+
+export function openRyzenAiModelDirectory(id) {
+  return openModelDirectory(ryzenAiPreset(id));
 }

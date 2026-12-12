@@ -33,7 +33,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **U-Net 检查点**：ComfyUI `checkpoints` 目录中的 SDXL、Pony、Illustrious、NoobAI 等检查点会自动发现并接入，使用通用文生图、图生图与局部重绘工作流。
 - **ComfyUI 工作流库**：在「工作流」页面导入、查看、搜索、下载、复制、替换与删除 ComfyUI 的 API 格式工作流；常见 KSampler、提示词、尺寸、模型加载、参考图与蒙版节点会自动绑定，供自定义模型选择。
 - **VigenFlow 权重**：在引擎面板按模型准备权重；模型选择器、模型管理与生成按钮会显示权重是否就绪。
-- **Ryzen AI NPU**：识别 AMD Ryzen AI Software 安装，按需启动官方 GenAI-SD 进程，调用 NPU 生成；模型页签列出官方权重及缓存状态，支持下载、取消、继续与删除，下载完成后进入模型选择器。支持文生图、FLUX.2 Klein 多图参考编辑与 Segmind Vega 图生图。
+- **Ryzen AI NPU**：识别 AMD Ryzen AI Software 安装，按需启动官方 GenAI-SD 进程，调用 NPU 生成；模型页签列出官方权重、参数、缓存目录与占用空间，支持下载、取消、继续、校验、打开目录与删除，下载完成后进入模型选择器。支持文生图、FLUX.2 Klein 多图参考编辑与 Segmind Vega 图生图。
 - **自定义模型**：接入本机检查点、UNet / CLIP / VAE 组合、stable-diffusion.cpp recipe 或 VigenFlow 模型，并归入同一模型系列。
 - **生成模式**：文生图、图生图、局部重绘；通道是否支持参考图与蒙版由服务端目录明确给出。
 - **实时预览**：支持预览帧的通道会在生成过程中推送首帧与后续进度。
@@ -208,8 +208,9 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 | GET | `/api/status` | 后端运行状态与已装载模型 |
 | GET | `/api/models` | 模型清单、目录与依赖状态 |
 | GET | `/api/models/ryzenai` | Ryzen AI 官方权重缓存状态 |
-| POST | `/api/models/ryzenai/install` | 下载或续传官方权重 |
+| POST | `/api/models/ryzenai/install` | 下载、续传或校验官方权重 |
 | POST | `/api/models/ryzenai/cancel` | 取消 Ryzen AI 权重下载 |
+| POST | `/api/models/ryzenai/open` | 打开 Ryzen AI 权重目录 |
 | POST | `/api/models/ryzenai/delete` | 删除 Ryzen AI 权重缓存 |
 | GET | `/api/external-models` | 外部模型供应商、模型与能力汇总 |
 | POST | `/api/external-models/save` | 保存完整的供应商与模型配置 |
@@ -257,7 +258,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 - **U-Net checkpoints**: SDXL, Pony, Illustrious, NoobAI, and similar checkpoints in the ComfyUI `checkpoints` directory are discovered automatically and use the generic text-to-image, image-to-image, and inpainting workflows.
 - **ComfyUI workflow library**: import, inspect, search, download, copy, replace, and delete ComfyUI API-format workflows in the model manager; common KSampler, prompt, size, model loader, reference image, and mask nodes are bound automatically for custom models.
 - **VigenFlow weights**: prepare per-model weights in the engine panel; the picker, model manager, and generate button reflect weight readiness.
-- **Ryzen AI NPU**: detects AMD Ryzen AI Software, starts the official GenAI-SD process on demand, and generates on the NPU. The Models tab lists official weights with cache status and supports download, cancel, resume, and delete; downloaded weights enter the model picker. Text-to-image, FLUX.2 Klein multi-reference editing, and Segmind Vega image-to-image are supported.
+- **Ryzen AI NPU**: detects AMD Ryzen AI Software, starts the official GenAI-SD process on demand, and generates on the NPU. The Models tab lists official weights, parameters, cache path, and disk usage, and supports download, cancel, resume, verify, open-folder, and delete; downloaded weights enter the model picker. Text-to-image, FLUX.2 Klein multi-reference editing, and Segmind Vega image-to-image are supported.
 - **Custom models**: register local checkpoints, UNet / CLIP / VAE combinations, stable-diffusion.cpp recipes, or VigenFlow models.
 - **Generation modes**: text-to-image, image-to-image, and inpainting. Reference-image and mask support is declared by the server catalog for each channel.
 - **Live preview**: channels that expose preview frames stream the first frame and later progress during generation.
@@ -407,8 +408,9 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 | GET | `/api/status` | Backend state and loaded models |
 | GET | `/api/models` | Model inventory and dependency state |
 | GET | `/api/models/ryzenai` | Ryzen AI official weight cache status |
-| POST | `/api/models/ryzenai/install` | Download or resume official weights |
+| POST | `/api/models/ryzenai/install` | Download, resume, or verify official weights |
 | POST | `/api/models/ryzenai/cancel` | Cancel a Ryzen AI weight download |
+| POST | `/api/models/ryzenai/open` | Open a Ryzen AI weight directory |
 | POST | `/api/models/ryzenai/delete` | Delete a Ryzen AI weight cache |
 | GET | `/api/external-models` | External providers, models, and capability summary |
 | POST | `/api/external-models/save` | Save the complete provider and model configuration |
