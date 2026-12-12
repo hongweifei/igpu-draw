@@ -6,10 +6,10 @@
 import path from "node:path";
 import { missingLoras } from "../backends/vigenflow-loras.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
-import { enqueue, taskBySubject } from "../downloads/index.mjs";
+import { enqueue, resumeTask, taskBySubject } from "../downloads/index.mjs";
 import { downloadFile } from "../downloads/transfer.mjs";
 
-const ACTIVE = new Set(["queued", "running", "paused"]);
+const ACTIVE = new Set(["queued", "running"]);
 
 // 清单里的 source 可能是模型页面而不是文件地址。Hugging Face 与 Civitai
 // 都有稳定的文件入口，下载任务统一先把页面地址解析成文件地址。
@@ -61,9 +61,15 @@ export async function downloadLoras(model, file = "") {
     const source = resolveSource(entry.source, entry.file);
     const subject = `vigenflow-lora:${model}:${entry.file}`;
     const existing = taskBySubject(subject);
-    if (existing !== null && ACTIVE.has(existing.status)) {
-      tasks.push(existing);
-      continue;
+    if (existing !== null) {
+      if (existing.status === "paused") {
+        tasks.push(resumeTask(existing.id));
+        continue;
+      }
+      if (ACTIVE.has(existing.status)) {
+        tasks.push(existing);
+        continue;
+      }
     }
     tasks.push(enqueue({
       kind: "lora",
