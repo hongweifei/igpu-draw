@@ -164,6 +164,24 @@ function attachTarget(task) {
   return { root, file };
 }
 
+function conversionDetail(detail) {
+  if (typeof detail !== "string" || detail === "") {
+    return null;
+  }
+  const clean = detail.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").trim();
+  const percent = /(\d{1,3})%/.exec(clean);
+  const counts = /\b(\d+)\/(\d+)\b/.exec(clean);
+  if (percent === null || counts === null) {
+    return null;
+  }
+  const value = Number(counts[1]);
+  const max = Number(counts[2]);
+  return {
+    detail: /Fetching/i.test(clean) ? `已获取 ${value} / ${max} 个文件` : `转换进度 ${value} / ${max}`,
+    progress: { value, max, percent: Number(percent[1]) },
+  };
+}
+
 function buildTask(task) {
   const item = create("article", "download-item");
   const head = create("div", "download-head");
@@ -175,9 +193,14 @@ function buildTask(task) {
   head.append(status);
   item.append(head);
 
+  const parsedDetail = String(task.label ?? "").includes("OpenVINO 转换")
+    ? conversionDetail(task.detail)
+    : null;
   const detail = create("p", "download-detail");
   const parts = [task.phase];
-  if (task.detail !== "") {
+  if (parsedDetail !== null) {
+    parts.push(parsedDetail.detail);
+  } else if (task.detail !== "") {
     parts.push(task.detail);
   }
   if (task.restored) {
@@ -191,10 +214,16 @@ function buildTask(task) {
 
   const total = Number(task.total) || 0;
   const received = Number(task.received) || 0;
-  const percent = total > 0 ? Math.min(100, (received / total) * 100) : null;
+  const conversion = task.meta?.conversionProgress ?? parsedDetail?.progress ?? null;
+  const conversionPercent = conversion === null ? null : Number(conversion.percent);
+  const percent = total > 0
+    ? Math.min(100, (received / total) * 100)
+    : (Number.isFinite(conversionPercent) ? Math.max(0, Math.min(100, conversionPercent)) : null);
   const track = create("div", "download-track");
   const fill = create("span", "download-fill");
-  fill.style.width = percent === null ? (task.status === "running" ? "35%" : "0%") : `${percent}%`;
+  fill.style.width = percent === null
+    ? (task.status === "completed" ? "100%" : task.status === "running" ? "35%" : "0%")
+    : `${percent}%`;
   if (percent === null && task.status === "running") {
     fill.classList.add("indeterminate");
   }
@@ -202,12 +231,16 @@ function buildTask(task) {
   item.append(track);
 
   const metrics = create("p", "download-metrics");
-  const size = total > 0 ? `${formatBytes(received)} / ${formatBytes(total)}` : formatBytes(received);
-  const bits = [size];
+  const bits = [];
+  if (total > 0) {
+    bits.push(`${formatBytes(received)} / ${formatBytes(total)}`);
+  } else if (conversion !== null) {
+    bits.push(`${conversion.value} / ${conversion.max} 个文件`);
+  }
   if (percent !== null) {
     bits.push(`${percent.toFixed(0)}%`);
   }
-  if (task.status === "running") {
+  if (task.status === "running" && total > 0) {
     const speed = formatSpeed(task.speed);
     const eta = formatEta(task.etaSeconds);
     if (speed !== "") {

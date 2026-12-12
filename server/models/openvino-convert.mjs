@@ -55,7 +55,7 @@ function exportDependenciesReady(python) {
   return spawnSync(python, ["-c", script], { windowsHide: true, stdio: "ignore" }).status === 0;
 }
 
-function streamProcess(ctx, command, args, cwd, phase = "转换模型") {
+function streamProcess(ctx, command, args, cwd, phase = "转换模型", onLine = null) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd,
@@ -69,8 +69,13 @@ function streamProcess(ctx, command, args, cwd, phase = "转换模型") {
       const lines = buffer.split(/[\r\n]+/);
       buffer = lines.pop() ?? "";
       for (const line of lines) {
-        const detail = line.trim();
-        if (detail !== "") {
+        const detail = line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").trim();
+        if (detail === "") {
+          continue;
+        }
+        if (onLine !== null) {
+          onLine(detail);
+        } else {
           ctx.report({ phase, detail: detail.slice(0, 200) });
         }
       }
@@ -128,10 +133,41 @@ async function ensureExportDependencies(ctx) {
     ],
     path.dirname(python),
     "安装转换依赖",
+    () => {},
   );
   if (!exportDependenciesReady(python)) {
     throw new Error("OpenVINO 转换依赖安装后仍不完整，请重新安装 OpenVINO GenAI 引擎");
   }
+}
+
+function conversionProgress(ctx, line) {
+  const percent = /(\d{1,3})%/.exec(line);
+  const counts = /\b(\d+)\/(\d+)\b/.exec(line);
+  if (percent !== null && counts !== null) {
+    const value = Number(counts[1]);
+    const max = Number(counts[2]);
+    const source = /Fetching/i.test(line);
+    ctx.report({
+      phase: source ? "下载源模型" : "转换模型",
+      detail: source ? `已获取 ${value} / ${max} 个文件` : `转换进度 ${value} / ${max}`,
+      meta: {
+        conversionProgress: {
+          value,
+          max,
+          percent: Number(percent[1]),
+        },
+      },
+    });
+    return;
+  }
+  if (line.includes("|") && line.includes("%")) {
+    return;
+  }
+  ctx.report({
+    phase: "转换模型",
+    detail: line.slice(0, 200),
+    meta: { conversionProgress: null },
+  });
 }
 
 function runConversion(ctx, model, output) {
@@ -140,6 +176,8 @@ function runConversion(ctx, model, output) {
     genaiCli(),
     conversionArgs(model, output),
     engineHome("openvino"),
+    "转换模型",
+    (line) => conversionProgress(ctx, line),
   );
 }
 
