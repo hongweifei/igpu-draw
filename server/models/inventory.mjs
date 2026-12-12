@@ -9,7 +9,7 @@ import { readdirSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { weightsReady } from "../backends/vigenflow.mjs";
-import { allPresets, channelLabel, presetModelId, presetModelLabel } from "./catalog.mjs";
+import { allPresets, channelLabel, presetLoraLimit, presetModelId, presetModelLabel, presetReferenceLimit } from "./catalog.mjs";
 import { readModelMetadata } from "../core/safetensors.mjs";
 import { MODEL_EXTENSIONS, findModelInRoot, modelRoots, rootById, rootForPreset, safeModelPath } from "./roots.mjs";
 import { MODEL_SOURCES, findCachedSource, sourceForPath, sourceUrl } from "./sources.mjs";
@@ -273,6 +273,14 @@ function presetView(preset, roots) {
     rootDirectory: npu ? "" : root?.directory ?? "",
     rootAvailable: npu || installableOpenvino ? true : root?.available === true,
     custom: preset.custom === true,
+    steps: preset.steps,
+    width: preset.width,
+    height: preset.height,
+    sizeMultiple: preset.sizeMultiple,
+    minSize: preset.minSize ?? null,
+    maxSize: preset.maxSize ?? null,
+    referenceLimit: presetReferenceLimit(preset),
+    loraLimit: presetLoraLimit(preset),
     note: npu
       ? npuReady
         ? "VigenFlow 权重已准备。"

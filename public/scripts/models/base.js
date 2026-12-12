@@ -2,35 +2,27 @@
 
 import { getJson, postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
-import { openEnginePanel } from "../engines/index.js";
-import { loadModelById } from "../generation/generator.js";
-import { unloadAll as unloadModels } from "../generation/status.js";
-import { state } from "../core/store.js";
 import { showToast } from "../core/toast.js";
 import { create, makeButton } from "../core/ui.js";
 import {
   buildCustomInstall,
   buildImportInstall,
   buildRepositoryInstall,
-  buildRequirement,
   focusInstall,
-  focusImportFor,
-  installSource,
 } from "./install.js";
 import { attachModelFile } from "./attach.js";
-import { deleteCustomPreset, openCustomEditor } from "./custom.js";
+import { openCustomEditor } from "./custom.js";
+import { buildPresetCard } from "./preset-card.js";
 import { buildRyzenModelCard, setRyzenModelView, stopRyzenAiPolling } from "./ryzenai.js";
 import { openModelSettings } from "./settings.js";
 import {
   badge,
   formatBytes,
   groupModels,
-  hideModelManager,
   roots,
   sectionTitle,
   statusText,
   summary,
-  variantLabel,
 } from "./shared.js";
 import { modelState } from "./state.js";
 
@@ -39,217 +31,6 @@ document.addEventListener("model-base-stale", () => {
     void loadBase();
   }
 });
-
-function presetLoaded(preset) {
-  const entry = modelState.baseView?.loaded?.[preset.channel];
-  return entry !== undefined && entry.presetId === preset.id;
-}
-
-function loadPresetFromManager(preset) {
-  if (state.busy) {
-    statusText("当前有作业正在运行，结束或停止后再装载模型");
-    return;
-  }
-  hideModelManager();
-  setStatus("正在装载模型", preset.label);
-  loadModelById(preset.id, preset.channel).catch((error) => {
-    setStatus("装载失败", error.message);
-    showToast("装载失败", { detail: error.message, kind: "error" });
-  });
-}
-
-function unloadPresetFromManager(preset, button) {
-  if (state.busy) {
-    statusText("当前有作业正在运行，结束或停止后再卸载模型");
-    return;
-  }
-  button.disabled = true;
-  setStatus("正在卸载模型", preset.label);
-  unloadModels(preset.channel)
-    .then(() => {
-      setStatus("模型已卸载", preset.label);
-      return loadBase();
-    })
-    .catch((error) => {
-      button.disabled = false;
-      setStatus("卸载失败", error.message);
-      showToast("卸载失败", { detail: error.message, kind: "error" });
-    });
-}
-
-function installOpenvinoPreset(preset, button) {
-  button.disabled = true;
-  statusText(`正在下载 OpenVINO 模型：${preset.label}`);
-  postJson("/api/models/openvino/install", { id: preset.openvino.catalogId })
-    .then((task) => {
-      statusText(`OpenVINO 模型已加入下载管理器 · ${task.phase}`);
-      setStatus("OpenVINO 模型下载中", preset.label);
-    })
-    .catch((error) => {
-      button.disabled = false;
-      statusText(`OpenVINO 模型下载失败：${error.message}`);
-      showToast("OpenVINO 模型下载失败", { detail: error.message, kind: "error" });
-    });
-}
-
-function deleteOpenvinoPreset(preset, button) {
-  const confirmed = window.confirm(
-    `删除 OpenVINO 模型？\n\n${preset.label}\n\n只删除本地 IR 模型目录，不会删除其他模型或配置。此操作无法撤销。`,
-  );
-  if (!confirmed) {
-    return;
-  }
-  button.disabled = true;
-  postJson("/api/models/openvino/delete", { id: preset.openvino.catalogId })
-    .then(() => {
-      statusText(`已删除 OpenVINO 模型：${preset.label}`);
-      setStatus("OpenVINO 模型已删除", preset.label);
-      return loadBase();
-    })
-    .catch((error) => {
-      button.disabled = false;
-      statusText(`OpenVINO 模型删除失败：${error.message}`);
-      showToast("OpenVINO 模型删除失败", { detail: error.message, kind: "error" });
-    });
-}
-
-function buildPresetActions(preset) {
-  const row = create("div", "resource-preset-actions");
-  if (presetLoaded(preset)) {
-    row.append(badge("已装载", "ready"));
-    row.append(
-      makeButton("卸载", "ghost tiny", (event) => {
-        unloadPresetFromManager(preset, event.currentTarget);
-      }),
-    );
-  } else if (preset.npu === true && preset.weightsReady !== true) {
-    row.append(makeButton("准备权重", "ghost tiny", () => {
-      hideModelManager();
-      void openEnginePanel();
-    }));
-  } else if (preset.ready === true) {
-    row.append(makeButton("装载", "ghost tiny", () => {
-      loadPresetFromManager(preset);
-    }));
-  }
-  if (preset.custom === true) {
-    row.append(makeButton("编辑", "ghost tiny", () => {
-      void openCustomEditor(preset.id);
-    }));
-    row.append(makeButton("删除", "ghost tiny danger-text", () => {
-      void deleteCustomPreset(preset);
-    }));
-  }
-  if (preset.openvino?.installable === true) {
-    if (preset.ready === true) {
-      row.append(makeButton("删除", "ghost tiny danger-text", (event) => {
-        deleteOpenvinoPreset(preset, event.currentTarget);
-      }));
-    } else {
-      row.append(makeButton("下载模型", "ghost tiny", (event) => {
-        installOpenvinoPreset(preset, event.currentTarget);
-      }));
-    }
-  }
-  row.append(makeButton("参数", "ghost tiny", () => {
-    openModelSettings(preset.id);
-  }));
-  return row;
-}
-
-function buildPreset(preset, sources, modelLabel, options = {}) {
-  const card = create("article", "resource-preset");
-  const head = create("div", "resource-preset-head");
-  const variant = variantLabel(preset);
-  const base = preset.modelLabel ?? modelLabel;
-  const title = options.flat === true
-    ? (variant !== "" && variant !== base ? `${base} · ${variant}` : base)
-    : (variant === modelLabel ? "默认运行方式" : variant);
-  const name = create("strong", "", title);
-  name.title = preset.label;
-  head.append(name);
-  head.append(badge(preset.channelLabel, "channel"));
-  if (preset.custom === true) {
-    head.append(badge("自定义", "custom"));
-  }
-  if (!preset.npu) {
-    head.append(badge(preset.rootLabel, "used"));
-  }
-  const missing = preset.requirements.filter((item) => !item.present).length;
-  const unavailable = preset.npu !== true && preset.rootAvailable !== true;
-  const managedMissing = preset.openvino?.installable === true && missing > 0;
-  head.append(
-    badge(
-      preset.npu
-        ? preset.weightsReady === true ? "权重就绪" : "权重缺失"
-        : managedMissing ? "未下载" : unavailable ? "模型目录缺失" : missing === 0 ? "就绪" : `缺少 ${missing} 个`,
-      preset.npu
-        ? preset.weightsReady === true ? "ready" : "missing"
-        : unavailable ? "missing" : missing === 0 ? "ready" : "missing",
-    ),
-  );
-  if (preset.npu) {
-    const actions = buildPresetActions(preset);
-    actions.classList.add("inline");
-    head.append(actions);
-  }
-  card.append(head);
-  if (preset.note !== "") {
-    card.append(create("p", "hint", preset.note));
-  }
-
-  if (preset.npu) {
-    return card;
-  }
-
-  for (const requirement of preset.requirements) {
-    if (requirement.managed === true && requirement.present !== true) {
-      continue;
-    }
-    card.append(buildRequirement(requirement, sources));
-  }
-  const recipeDownload = buildRecipeDownload(preset, sources);
-  if (recipeDownload !== null) {
-    card.append(recipeDownload);
-  }
-  card.append(buildPresetActions(preset));
-  return card;
-}
-
-function buildRecipeDownload(preset, sources) {
-  const missing = preset.requirements.filter(
-    (item) => !item.present && item.sourceId !== null && sources.get(item.sourceId) !== undefined,
-  );
-  if (preset.channel !== "thenoise" || missing.length === 0) {
-    return null;
-  }
-  const row = create("div", "resource-preset-actions");
-  const button = makeButton(`下载整套配方（${missing.length} 个文件）`, "ghost tiny", async () => {
-    button.disabled = true;
-    let added = 0;
-    for (const requirement of missing) {
-      const source = sources.get(requirement.sourceId);
-      try {
-        await postJson("/api/models/install", { id: source.id, root: requirement.root });
-        added += 1;
-      } catch (error) {
-        statusText(`配方下载失败：${error.message}`);
-        showToast("配方下载失败", { detail: error.message, kind: "error" });
-        break;
-      }
-    }
-    if (added > 0) {
-      statusText(`整套配方已加入下载管理器（${added} 个文件）`);
-      setStatus("配方模型已加入下载管理器", preset.label);
-      setTimeout(() => {
-        document.dispatchEvent(new CustomEvent("model-base-stale"));
-      }, 1500);
-    }
-    button.disabled = false;
-  });
-  row.append(button);
-  return row;
-}
 
 function buildModelRow(item, root) {
   const row = create("div", "resource-file");
@@ -554,13 +335,13 @@ function buildModelSection(models, sources) {
   }
 
   if (engineView) {
-    const flat = create("div", "resource-presets");
+    const flat = create("div", "model-card-grid");
     for (const model of shown) {
       for (const preset of model.variants) {
         flat.append(
           preset.ryzen === true
             ? buildRyzenModelCard(preset, { flat: true })
-            : buildPreset(preset, sources, model.label, { flat: true }),
+            : buildPresetCard(preset, sources, model.label, { flat: true }),
         );
       }
     }
@@ -568,16 +349,16 @@ function buildModelSection(models, sources) {
     return fragment;
   }
 
-  const modelList = create("div", "resource-models");
+  const modelList = create("div", "model-groups");
   for (const model of shown) {
-    const box = create("section", "resource-model");
-    const modelHead = create("div", "resource-model-head");
+    const box = create("section", "model-group");
+    const modelHead = create("div", "model-group-head");
     modelHead.append(create("strong", "", model.label));
     modelHead.append(create("span", "resource-meta", `${model.variants.length} 种运行方式`));
     box.append(modelHead);
-    const grid = create("div", "resource-presets");
+    const grid = create("div", "model-card-grid stacked");
     for (const preset of model.variants) {
-      grid.append(preset.ryzen === true ? buildRyzenModelCard(preset) : buildPreset(preset, sources, model.label));
+      grid.append(preset.ryzen === true ? buildRyzenModelCard(preset) : buildPresetCard(preset, sources, model.label));
     }
     box.append(grid);
     modelList.append(box);

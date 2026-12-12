@@ -64,7 +64,7 @@ export function presetLoraLimit(preset) {
 }
 
 // 通道在当前预设上能接收的参考图张数。
-function presetReferenceLimit(preset) {
+export function presetReferenceLimit(preset) {
   const channel = findChannel(preset.channel);
   const config = preset.config;
   if (preset.channel === "npu") {

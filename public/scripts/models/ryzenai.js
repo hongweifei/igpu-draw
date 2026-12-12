@@ -5,8 +5,9 @@
 
 import { getJson, postJson } from "../core/api.js";
 import { setStatus } from "../core/dom.js";
-import { create, makeButton } from "../core/ui.js";
-import { badge, formatBytes, statusText, variantLabel } from "./shared.js";
+import { makeButton } from "../core/ui.js";
+import { buildModelCard, renderModelCard } from "./card.js";
+import { formatBytes, statusText, variantLabel } from "./shared.js";
 import { modelState } from "./state.js";
 
 let view = { items: [], installs: {} };
@@ -55,17 +56,6 @@ function metaText(item) {
   return parts.join(" · ");
 }
 
-function specText(item) {
-  const parts = [`${item.steps} 步`, `${item.width} × ${item.height}`];
-  if (item.referenceLimit > 0) {
-    parts.push(`参考图 ${item.referenceLimit} 张`);
-  }
-  if (item.maxSize !== null && item.maxSize !== undefined) {
-    parts.push(`最大 ${item.maxSize}`);
-  }
-  return parts.join(" · ");
-}
-
 function anyInstallRunning() {
   return view.items.some((item) => installFor(item)?.running === true);
 }
@@ -78,70 +68,70 @@ function clearTimer() {
 }
 
 function renderCard(card, item) {
-  card.innerHTML = "";
-  const head = create("div", "resource-preset-head");
-  const title = card.dataset.flat === "true"
-    ? (item.modelLabel ?? item.label)
-    : variantLabel(item);
-  head.append(create("strong", "", title));
-  head.append(badge(item.channelLabel, "channel"));
-  const status = statusOf(item);
-  head.append(badge(status.text, status.kind));
-  card.append(head);
-
-  if (item.note !== undefined && item.note !== "") {
-    card.append(create("p", "hint", item.note));
-  }
-  card.append(create("span", "resource-meta", specText(item)));
-  card.append(create("span", "resource-meta", metaText(item)));
-  const location = create("code", "resource-path", item.directory);
-  location.title = item.directory;
-  card.append(location);
-
   const job = installFor(item);
+  const status = statusOf(item);
+  const variant = variantLabel(item);
+  const base = item.modelLabel ?? item.label;
+  const flat = card.dataset.flat === "true";
+  const actions = [];
   if (job?.running === true) {
-    const progress = create(
-      "span",
-      "resource-meta",
-      `${job.phase} · ${job.percent}% · ${formatBytes(item.bytes ?? 0)}`,
-    );
-    card.append(progress);
-  } else if (job?.error !== null && job?.error !== undefined) {
-    const error = create("span", "resource-meta", job.error);
-    error.title = job.error;
-    card.append(error);
-  }
-
-  const actions = create("div", "resource-preset-actions");
-  if (job?.running === true) {
-    actions.append(makeButton("取消", "ghost tiny", (event) => cancel(item, event.currentTarget)));
+    actions.push({
+      label: "取消",
+      onClick: (event) => cancel(item, event.currentTarget),
+    });
   } else {
     const busy = anyInstallRunning();
     if (item.installed) {
-      const verifyButton = makeButton("校验", "ghost tiny", (event) => verify(item, event.currentTarget));
-      verifyButton.disabled = busy;
-      verifyButton.title = busy ? "已有模型正在下载" : "";
-      actions.append(verifyButton);
+      actions.push({
+        label: "校验",
+        disabled: busy,
+        title: busy ? "已有模型正在下载" : "",
+        onClick: (event) => verify(item, event.currentTarget),
+      });
     } else {
-      const download = makeButton(
-        item.partial ? "继续下载" : "下载",
-        "ghost tiny accent",
-        (event) => install(item, event.currentTarget),
-      );
-      download.disabled = busy;
-      download.title = busy ? "已有模型正在下载" : "";
-      actions.append(download);
+      actions.push({
+        label: item.partial ? "继续下载" : "下载模型",
+        primary: true,
+        disabled: busy,
+        title: busy ? "已有模型正在下载" : "",
+        onClick: (event) => install(item, event.currentTarget),
+      });
     }
     if (item.installed || item.partial) {
-      actions.append(makeButton("打开目录", "ghost tiny", (event) => openDirectory(item, event.currentTarget)));
-      const removeButton = makeButton("删除", "ghost tiny danger-text", (event) => remove(item, event.currentTarget));
-      removeButton.disabled = busy;
-      removeButton.title = busy ? "下载期间不能删除模型" : "";
-      actions.append(removeButton);
+      actions.push({
+        label: "打开目录",
+        onClick: (event) => openDirectory(item, event.currentTarget),
+      });
+      actions.push({
+        label: "删除",
+        className: "ghost tiny danger-text",
+        disabled: busy,
+        title: busy ? "下载期间不能删除模型" : "",
+        onClick: (event) => remove(item, event.currentTarget),
+      });
     }
   }
-  actions.classList.add("inline");
-  head.append(actions);
+
+  renderModelCard(card, {
+    flat,
+    title: flat ? base : (variant !== "" ? variant : base),
+    variant: flat && variant !== "" && variant !== base ? variant : "",
+    badges: [{ text: item.channelLabel, kind: "channel" }],
+    status: { text: status.text, kind: status.kind },
+    note: item.note,
+    facts: [
+      `${item.steps} 步`,
+      `${item.width} × ${item.height}`,
+      ...(item.referenceLimit > 0 ? [`参考图 ${item.referenceLimit} 张`] : []),
+      ...(item.maxSize !== null && item.maxSize !== undefined ? [`最大 ${item.maxSize}`] : []),
+    ],
+    meta: metaText(item),
+    path: item.directory,
+    progress: job?.running === true ? `${job.phase} · ${job.percent}%` : "",
+    error: job?.error ?? "",
+    details: [],
+    actions,
+  });
 }
 
 function renderAll() {
@@ -272,7 +262,16 @@ export function stopRyzenAiPolling() {
 }
 
 export function buildRyzenModelCard(item, options = {}) {
-  const card = create("article", "resource-preset ryzen-preset");
+  const card = buildModelCard({
+    flat: options.flat === true,
+    title: item.modelLabel ?? item.label,
+    badges: [],
+    status: null,
+    note: "",
+    facts: [],
+    details: [],
+    actions: [],
+  });
   card.dataset.ryzenId = item.id;
   card.dataset.flat = String(options.flat === true);
   cards.set(item.id, card);

@@ -31,19 +31,21 @@ function stepsField(preset, profile) {
 
 function buildModelSettingsCard(preset, refresh) {
   const profile = profileFor(preset.id);
-  const card = create("article", "resource-preset model-config");
-  const head = create("div", "resource-preset-head");
-  head.append(create("strong", "", preset.label));
-  head.append(badge(preset.channelLabel, "channel"));
+  const card = create("article", "model-card model-config");
+  const head = create("header", "model-card-head");
+  const title = create("div", "model-card-title");
+  title.append(create("strong", "", preset.label));
+  title.append(badge(preset.channelLabel, "channel"));
   if (preset.family) {
-    head.append(badge(preset.family, "used"));
+    title.append(badge(preset.family, "used"));
   }
   const custom = badge("已自定义", "custom");
   custom.hidden = profile === null;
-  head.append(custom);
+  title.append(custom);
+  head.append(title);
   card.append(head);
   if (preset.note !== "") {
-    card.append(create("p", "hint", preset.note));
+    card.append(create("p", "model-card-note", preset.note));
   }
 
   const form = create("form", "model-config-form");

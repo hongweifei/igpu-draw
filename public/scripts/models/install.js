@@ -37,26 +37,6 @@ export function focusInstall(kind) {
   target.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 
-export function focusImportFor(rootId, relative) {
-  focusInstall("import");
-  const form = el.modelBody.querySelector('details[data-install="import"] form');
-  if (form === null) {
-    return;
-  }
-  const root = form.querySelector('[name="root"]');
-  const category = form.querySelector('[name="category"]');
-  const target = form.querySelector('[name="path"]');
-  const [prefix] = relative.split("/");
-  if ([...category.options].some((option) => option.value === prefix)) {
-    category.value = prefix;
-  }
-  root.value = rootId;
-  target.value = relative;
-  target.dispatchEvent(new Event("input", { bubbles: true }));
-  target.focus();
-  statusText(`导入到 ${relative}；选择文件或填写本机路径`);
-}
-
 function scheduleBaseReload() {
   setTimeout(() => {
     document.dispatchEvent(new CustomEvent("model-base-stale"));
@@ -166,13 +146,13 @@ export function installSource(source, requirement) {
   if (otherRoot !== undefined) {
     return `从${otherRoot.label}安装`;
   }
-  return source.cacheAvailable ? "从缓存安装" : "下载安装";
+  return "下载模型";
 }
 
 export function buildRequirement(requirement, sources) {
-  const row = create("div", "resource-requirement");
-  const copy = create("div", "resource-requirement-copy");
-  copy.append(create("span", "resource-role", `${requirement.role} · ${requirement.rootLabel}`));
+  const row = create("div", "model-card-requirement");
+  const copy = create("div", "model-card-requirement-info");
+  copy.append(create("span", "model-card-requirement-role", `${requirement.role} · ${requirement.rootLabel}`));
   copy.append(create("code", "resource-path", requirement.path));
   const location =
     requirement.present && requirement.foundLabel !== ""
@@ -208,12 +188,6 @@ export function buildRequirement(requirement, sources) {
     }
     if (requirement.directory === true) {
       row.append(create("span", "hint", "OpenVINO 模型需要转换后的目录，使用 optimum-cli 生成后放入该位置"));
-    } else if (requirement.rootAvailable) {
-      row.append(
-        makeButton("导入本地文件", "ghost tiny", () => {
-          focusImportFor(requirement.root, requirement.path);
-        }),
-      );
     }
   }
   return row;
