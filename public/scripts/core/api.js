@@ -11,21 +11,10 @@ function readError(text) {
   }
 }
 
-export async function getJson(url, options = {}) {
-  const response = await fetch(url, options);
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(readError(text) ?? `接口返回 ${response.status}`);
-  }
-  return JSON.parse(text);
-}
-
-export async function postJson(url, body) {
+async function requestJson(url, options) {
   const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    ...options,
+    signal: options?.signal ?? AbortSignal.timeout(TIMEOUT_MS),
   });
   const text = await response.text();
   if (!response.ok) {
@@ -33,6 +22,19 @@ export async function postJson(url, body) {
   }
   return JSON.parse(text);
 }
+
+export function getJson(url) {
+  return requestJson(url, {});
+}
+
+export function postJson(url, body) {
+  return requestJson(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 // 事件流请求：逐条解析服务端发送的 SSE 事件。
 export async function postEventStream(url, body, onEvent) {
   const response = await fetch(url, {

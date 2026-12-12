@@ -47,7 +47,7 @@ export function closeModelManager() {
   el.modelOverlay.hidden = true;
 }
 
-export function refreshModelManager() {
+function refreshModelManager() {
   if (modelState.activeTab === "loras") {
     void loadLoras();
   } else if (modelState.activeTab === "external") {

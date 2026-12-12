@@ -15,7 +15,7 @@ function withoutCategory(relative, category) {
 }
 
 // 根据模型根目录与类别，推导自定义模型表单的初始路径与通道。
-export function draftForModelFile({ root, path, label, family }) {
+function draftForModelFile({ root, path, label, family }) {
   const category = path.split("/")[0] ?? "";
   const cleanLabel = typeof label === "string" ? label.trim() : "";
   const name = cleanLabel === "" ? fileLabel(path) : cleanLabel;

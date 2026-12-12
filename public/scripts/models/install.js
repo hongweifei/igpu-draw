@@ -217,7 +217,7 @@ export function buildRequirement(requirement, sources) {
   return row;
 }
 
-export function uploadModelFile({ root, relative, file, onProgress }) {
+function uploadModelFile({ root, relative, file, onProgress }) {
   const xhr = new XMLHttpRequest();
   const query = new URLSearchParams({ root, path: relative });
   xhr.open("POST", `/api/models/import-upload?${query.toString()}`);

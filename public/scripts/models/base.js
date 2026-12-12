@@ -495,7 +495,7 @@ function buildInstallSection(allRoots) {
   return fragment;
 }
 
-export function renderBase() {
+function renderBase() {
   stopRyzenAiPolling();
   el.modelBody.innerHTML = "";
   if (modelState.baseView === null) {

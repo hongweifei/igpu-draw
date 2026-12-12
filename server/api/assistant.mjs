@@ -1,13 +1,6 @@
 import { streamDrawAssistant } from "../assistant/draw.mjs";
-import { readJsonBody } from "../core/http.mjs";
+import { postJson } from "./define.mjs";
 
 export const routes = [
-  {
-    method: "POST",
-    pattern: /^\/api\/assistant\/draw\/stream$/,
-    handle: async (match, request, url, response) => {
-      await streamDrawAssistant(await readJsonBody(request), response);
-      return undefined;
-    },
-  },
+  postJson(/^\/api\/assistant\/draw\/stream$/, (body, { response }) => streamDrawAssistant(body, response)),
 ];

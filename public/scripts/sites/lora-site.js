@@ -6,6 +6,7 @@
 // 对应模型的清单；ComfyUI 的清单可能延迟，刷新会重试并给出提示。
 
 import { getJson, postJson } from "../core/api.js";
+import { delay } from "../core/async.js";
 import { refreshLoras } from "../generation/catalog.js";
 import { el, setStatus } from "../core/dom.js";
 import { revealTab } from "../core/layout.js";
@@ -46,10 +47,6 @@ let previewMode = "manual";
 
 const cards = [];
 const downloads = new Map();
-
-function delay(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
 
 function fileKey(value) {
   return String(value ?? "").replace(/\\/g, "/").split("/").pop();

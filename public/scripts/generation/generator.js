@@ -1,6 +1,7 @@
 // 作业的提交、轮询与刷新恢复。
 
 import { getJson, postJson } from "../core/api.js";
+import { delay } from "../core/async.js";
 import { formatBytes } from "../core/format.js";
 import { syncControls } from "./catalog.js";
 import { el, setStatus } from "../core/dom.js";
@@ -28,16 +29,10 @@ const STAGE_LABELS = {
 
 let activeJobId = null;
 
-function sleep(milliseconds) {
-  return new Promise((resolve) => {
-    setTimeout(resolve, milliseconds);
-  });
-}
-
 async function awaitJob(jobId, intervalMs, onUpdate = null, sincePreview = null) {
   let previewVersion = sincePreview;
   while (true) {
-    await sleep(intervalMs);
+    await delay(intervalMs);
     const query = previewVersion === null ? "" : `?preview=${encodeURIComponent(previewVersion)}`;
     const job = await getJson(`/api/job/${jobId}${query}`);
     if (typeof job.previewVersion === "number") {

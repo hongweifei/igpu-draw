@@ -11,7 +11,7 @@ export function randomSeedValue() {
   return Math.floor(Math.random() * (MAX_SEED + 1));
 }
 
-export function readSeed() {
+function readSeed() {
   if (el.randomSeedMode.checked) {
     return randomSeedValue();
   }
@@ -26,7 +26,7 @@ export function readSeed() {
   return value;
 }
 
-export function readSize() {
+function readSize() {
   const width = Number(el.width.value);
   const height = Number(el.height.value);
   const minSize = currentPreset()?.minSize ?? 64;

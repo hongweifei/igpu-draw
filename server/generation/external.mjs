@@ -4,6 +4,7 @@
 // 视频优先走同步 /videos/generations，再回退到 /videos 作业接口。
 // 供应商地址与密钥来自统一外部模型配置，浏览器不接触密钥。
 
+import { sleep } from "../core/util.mjs";
 import { externalModel } from "../models/external.mjs";
 
 const TEXT_TIMEOUT_MS = 180000;
@@ -353,7 +354,7 @@ async function generateVideoJob(provider, model, prompt, media, size) {
   const deadline = Date.now() + VIDEO_TIMEOUT_MS;
   let completed = false;
   while (Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, VIDEO_POLL_MS));
+    await sleep(VIDEO_POLL_MS);
     const response = await fetch(joinUrl(provider.baseUrl, `videos/${job.id}`), {
       headers: authHeaders(provider),
       signal: AbortSignal.timeout(30000),

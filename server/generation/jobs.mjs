@@ -7,6 +7,22 @@ import { randomUUID } from "node:crypto";
 import { deleteResult, queueSaveGeneration } from "../results/index.mjs";
 
 const jobs = new Map();
+const MAX_FINISHED_JOBS = 40;
+
+function pruneFinishedJobs(keepId = null) {
+  if (jobs.size <= MAX_FINISHED_JOBS) {
+    return;
+  }
+  const finished = [...jobs.values()]
+    .filter((job) => job.status !== "running" && job.id !== keepId)
+    .sort((left, right) => left.started - right.started);
+  for (const job of finished) {
+    if (jobs.size <= MAX_FINISHED_JOBS) {
+      break;
+    }
+    jobs.delete(job.id);
+  }
+}
 
 function requireJob(id) {
   const job = jobs.get(id);
@@ -90,6 +106,7 @@ export function startJob({ kind, channel, preset, options, run }) {
       }
       job.preview = null;
       job.status = "completed";
+      pruneFinishedJobs(job.id);
     })
     .catch((error) => {
       if (job.cancelled) {
@@ -98,6 +115,7 @@ export function startJob({ kind, channel, preset, options, run }) {
       job.preview = null;
       job.status = "failed";
       job.error = error.message;
+      pruneFinishedJobs(job.id);
     });
 
   return { jobId: job.id };
@@ -150,6 +168,7 @@ export async function cancelJob(id) {
       job.error = `停止请求未完成：${error.message}`;
     } finally {
       job.status = "cancelled";
+      pruneFinishedJobs(job.id);
     }
   }
   return { id, status: job.status };

@@ -1,6 +1,7 @@
 // 推理引擎面板：查看各引擎装在哪、是否在运行，并执行安装、启动与停止。
 
 import { getJson, postJson } from "../core/api.js";
+import { delay } from "../core/async.js";
 import { el, setStatus } from "../core/dom.js";
 import { refreshStatus } from "../generation/status.js";
 import { state } from "../core/store.js";
@@ -188,9 +189,7 @@ export async function checkEngineVersions() {
 // 轮询引擎视图，inspect 返回 true 时结束并刷新面板。
 async function pollEngineView(intervalMs, attempts, inspect) {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    await new Promise((resolve) => {
-      setTimeout(resolve, intervalMs);
-    });
+    await delay(intervalMs);
     const payload = await getJson("/api/engines").catch(() => null);
     if (payload === null) {
       continue;

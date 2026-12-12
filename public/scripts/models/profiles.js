@@ -4,7 +4,7 @@
 import { el } from "../core/dom.js";
 import { readStored, state, writeStored } from "../core/store.js";
 
-export const MODEL_SETTINGS_KEY = "igpu-draw-model-settings";
+const MODEL_SETTINGS_KEY = "igpu-draw-model-settings";
 
 function allProfiles() {
   const stored = readStored(MODEL_SETTINGS_KEY);
@@ -29,7 +29,7 @@ function selectorValue(value) {
   return typeof value === "string" ? value.trim().slice(0, 80) : "";
 }
 
-export function normalizeModelProfile(preset, raw) {
+function normalizeModelProfile(preset, raw) {
   const steps = clamp(integer(raw.steps, preset.steps), 1, 100);
   if (Array.isArray(preset.stepsOptions) && !preset.stepsOptions.includes(steps)) {
     throw new Error(`${preset.label} 只接受 ${preset.stepsOptions.join(" 或 ")} 步`);

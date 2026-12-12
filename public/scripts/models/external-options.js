@@ -29,10 +29,6 @@ function capabilities(values) {
   return values.map((key) => LABELS[key]).join("、");
 }
 
-export function externalOptions() {
-  return cache;
-}
-
 export function externalModelById(modelId) {
   if (cache === null || typeof modelId !== "string" || modelId === "") {
     return null;

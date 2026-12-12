@@ -4,6 +4,13 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 
+export class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
 const LOCAL_ORIGIN_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 function trustedOrigin(value, port) {
@@ -70,7 +77,7 @@ export function readJsonBody(request) {
       try {
         resolve(text === "" ? {} : JSON.parse(text));
       } catch (error) {
-        reject(new Error(`请求体不是合法的 JSON：${error.message}`));
+        reject(new HttpError(400, `请求体不是合法的 JSON：${error.message}`));
       }
     });
     request.on("error", reject);
@@ -127,4 +134,8 @@ export async function serveStatic(publicDir, pathname, response) {
     response.destroy();
   });
   stream.pipe(response);
+}
+export function bearerToken(request) {
+  const authorization = String(request.headers.authorization ?? "");
+  return authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
 }

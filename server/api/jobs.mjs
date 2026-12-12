@@ -1,19 +1,8 @@
 import { activeJobView, cancelJob, jobView } from "../generation/jobs.mjs";
+import { get, post } from "./define.mjs";
 
 export const routes = [
-  {
-    method: "GET",
-    pattern: /^\/api\/jobs\/active$/,
-    handle: () => ({ job: activeJobView() }),
-  },
-  {
-    method: "GET",
-    pattern: /^\/api\/job\/([^/]+)$/,
-    handle: (match, request, url) => jobView(match[1], url.searchParams.get("preview")),
-  },
-  {
-    method: "POST",
-    pattern: /^\/api\/cancel\/([^/]+)$/,
-    handle: (match) => cancelJob(match[1]),
-  },
+  get(/^\/api\/jobs\/active$/, () => ({ job: activeJobView() })),
+  get(/^\/api\/job\/([^/]+)$/, (match, request, url) => jobView(match[1], url.searchParams.get("preview"))),
+  post(/^\/api\/cancel\/([^/]+)$/, (match) => cancelJob(match[1])),
 ];

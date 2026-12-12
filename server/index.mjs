@@ -38,7 +38,7 @@ const server = http.createServer(async (request, response) => {
       response.destroy();
       return;
     }
-    replyJson(response, 500, { error: error.message });
+    replyJson(response, error.status ?? 500, { error: error.message });
   }
 });
 

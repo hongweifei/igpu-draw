@@ -1,21 +1,9 @@
-import { readJsonBody } from "../core/http.mjs";
-import { externalModelsView, saveExternalModels } from "../models/external.mjs";
 import { generateExternalModel } from "../generation/external.mjs";
+import { externalModelsView, saveExternalModels } from "../models/external.mjs";
+import { get, postJson } from "./define.mjs";
 
 export const routes = [
-  {
-    method: "GET",
-    pattern: /^\/api\/external-models$/,
-    handle: () => externalModelsView(),
-  },
-  {
-    method: "POST",
-    pattern: /^\/api\/external-models\/save$/,
-    handle: async (match, request) => saveExternalModels(await readJsonBody(request)),
-  },
-  {
-    method: "POST",
-    pattern: /^\/api\/external\/generate$/,
-    handle: async (match, request) => generateExternalModel(await readJsonBody(request)),
-  },
+  get(/^\/api\/external-models$/, () => externalModelsView()),
+  postJson(/^\/api\/external-models\/save$/, (body) => saveExternalModels(body)),
+  postJson(/^\/api\/external\/generate$/, (body) => generateExternalModel(body)),
 ];

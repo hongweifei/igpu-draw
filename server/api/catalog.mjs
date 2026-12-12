@@ -1,9 +1,10 @@
 import { paths as sdPaths } from "../backends/sd-cpp.mjs";
+import { runtimeStatus } from "../backends/status.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { catalogView } from "../models/catalog.mjs";
 import { modelView } from "../models/inventory.mjs";
 import { ryzenAiModelView } from "../models/ryzenai.mjs";
-import { runtimeStatus } from "../backends/status.mjs";
+import { get } from "./define.mjs";
 
 const ENGINE_BY_CHANNEL = {
   thenoise: "thenoise",
@@ -51,14 +52,6 @@ function withReadiness(view) {
 }
 
 export const routes = [
-  {
-    method: "GET",
-    pattern: /^\/api\/catalog$/,
-    handle: () => withReadiness(catalogView(sdPaths())),
-  },
-  {
-    method: "GET",
-    pattern: /^\/api\/status$/,
-    handle: () => runtimeStatus(),
-  },
+  get(/^\/api\/catalog$/, () => withReadiness(catalogView(sdPaths()))),
+  get(/^\/api\/status$/, () => runtimeStatus()),
 ];
