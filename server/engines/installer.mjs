@@ -135,13 +135,25 @@ function runProcess(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { cwd: options.cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     let stderr = "";
+    let output = "";
+    const emit = (chunk) => {
+      output += chunk;
+      const lines = output.split(/\r?\n/);
+      output = lines.pop() ?? "";
+      for (const line of lines) {
+        const text = line.trim();
+        if (text !== "") {
+          options.onOutput?.(text);
+        }
+      }
+    };
     child.stdout.on("data", (chunk) => {
-      options.onOutput?.(chunk.toString());
+      emit(chunk.toString());
     });
     child.stderr.on("data", (chunk) => {
       const text = chunk.toString();
       stderr = `${stderr}${text}`.slice(-4000);
-      options.onOutput?.(text);
+      emit(text);
     });
     const onAbort = () => {
       if (child.pid !== undefined) {
@@ -197,12 +209,13 @@ async function installPythonEngine(engine, install) {
       if (info === null || !info.isFile()) {
         throw new Error(`没有创建可用的 Python 环境：${python}`);
       }
-      ctx.report({ phase: "安装 Python 依赖" });
+      ctx.report({ phase: "安装 Python 依赖", detail: "首次安装需要下载 OpenVINO 运行时" });
       const packages = Array.isArray(install.packages) && install.packages.length > 0
         ? install.packages
         : ["openvino-genai", "pillow"];
-      await runProcess(python, ["-m", "pip", "install", "--upgrade", "pip"], { signal: ctx.signal });
-      await runProcess(python, ["-m", "pip", "install", ...packages], { signal: ctx.signal });
+      const reportLine = (line) => ctx.report({ detail: line.slice(0, 180) });
+      await runProcess(python, ["-m", "pip", "install", "--disable-pip-version-check", "--progress-bar", "off", "--upgrade", "pip"], { signal: ctx.signal, onOutput: reportLine });
+      await runProcess(python, ["-m", "pip", "install", "--disable-pip-version-check", "--progress-bar", "off", ...packages], { signal: ctx.signal, onOutput: reportLine });
       ctx.report({ phase: "完成" });
       return { id: engine.id, directory: target };
     },

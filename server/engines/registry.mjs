@@ -84,7 +84,7 @@ export const ENGINES = [
     install: {
       kind: "python",
       label: "OpenVINO GenAI Python 运行时",
-      packages: ["openvino-genai", "pillow", "optimum[openvino]"],
+      packages: ["openvino-genai", "pillow"],
     },
     installHint: "工作台会在 engines/openvino 创建虚拟环境并安装 openvino-genai；也可用 IGPU_DRAW_ENGINE_OPENVINO 指向已有环境",
   },
