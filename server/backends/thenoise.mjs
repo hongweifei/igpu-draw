@@ -189,7 +189,7 @@ export async function stop() {
 export async function load(preset, context = null, report = true) {
   requireEngine(engineId);
   const spec = preset.config;
-  const key = `${spec.dit}|${spec.vae}|${spec.textEncoder}`;
+  const key = `${spec.dit}|${spec.vae}|${spec.textEncoder}|${spec.ditLow ?? ""}|${spec.audioVae ?? ""}|${spec.spatialUpscaler ?? ""}|${spec.textProjection ?? ""}`;
   if (report) {
     context?.progress?.({ stage: "loading", completed: 0, total: 1, detail: "准备 TheNoise 运行时" });
   }
@@ -212,28 +212,39 @@ export async function load(preset, context = null, report = true) {
   if (!targetCompatible(installedTarget(directory))) {
     throw new Error("TheNoise 安装包与当前显卡不匹配，请在引擎面板重新安装对应版本");
   }
+  const args = [
+    "-s",
+    "-m",
+    "thenoise",
+    "serve",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    String(PORT),
+    "--dit",
+    path.join(MODEL_DIR, spec.dit),
+    "--vae",
+    path.join(MODEL_DIR, spec.vae),
+    "--text-encoder",
+    path.join(MODEL_DIR, spec.textEncoder),
+    "--lora-dir",
+    LORA_DIR,
+    "--device",
+    "cuda",
+  ];
+  for (const [flag, value] of [
+    ["--dit-low", spec.ditLow],
+    ["--audio-vae", spec.audioVae],
+    ["--spatial-upscaler", spec.spatialUpscaler],
+    ["--text-projection", spec.textProjection],
+  ]) {
+    if (typeof value === "string" && value !== "") {
+      args.push(flag, path.join(MODEL_DIR, value));
+    }
+  }
   serverProcess = spawn(
     path.join(directory, "python.exe"),
-    [
-      "-s",
-      "-m",
-      "thenoise",
-      "serve",
-      "--host",
-      "127.0.0.1",
-      "--port",
-      String(PORT),
-      "--dit",
-      path.join(MODEL_DIR, spec.dit),
-      "--vae",
-      path.join(MODEL_DIR, spec.vae),
-      "--text-encoder",
-      path.join(MODEL_DIR, spec.textEncoder),
-      "--lora-dir",
-      LORA_DIR,
-      "--device",
-      "cuda",
-    ],
+    args,
     { cwd: directory, env: launchEnvironment(directory), windowsHide: true, stdio: "ignore" },
   );
   serverProcess.on("error", (error) => {
@@ -298,6 +309,15 @@ export async function generate(preset, options, context) {
   };
   if (named(options.sampler) !== undefined) {
     body.sampler = options.sampler;
+  }
+  if (typeof preset.config.refMethod === "string" && preset.config.refMethod !== "") {
+    body.ref_method = preset.config.refMethod;
+  }
+  if (preset.config.kvCache === true) {
+    body.kv_cache = true;
+  }
+  if (typeof preset.config.attention === "string" && preset.config.attention !== "") {
+    body.attention = preset.config.attention;
   }
   if (options.loras !== undefined && options.loras.length > 0) {
     body.lora_specs = options.loras.map((item) =>

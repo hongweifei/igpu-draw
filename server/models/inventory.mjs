@@ -203,11 +203,22 @@ function presetRequirements(preset, roots) {
   const rootId = rootForPreset(preset);
   const root = roots.get(rootId) ?? null;
   if (preset.channel === "thenoise") {
-    return [
+    const requirements = [
       requirement("扩散模型", config.dit, root),
       requirement("文本编码器", config.textEncoder, root),
       requirement("VAE", config.vae, root),
     ];
+    for (const [role, label] of [
+      ["ditLow", "低噪扩散模型"],
+      ["audioVae", "音频 VAE"],
+      ["spatialUpscaler", "空间上采样器"],
+      ["textProjection", "文本投影"],
+    ]) {
+      if (typeof config[role] === "string" && config[role] !== "") {
+        requirements.push(requirement(label, config[role], root));
+      }
+    }
+    return requirements;
   }
   if (preset.channel === "comfyui") {
     if (config.checkpoint !== undefined) {

@@ -11,6 +11,7 @@ import { PRESETS } from "./presets/local.mjs";
 import { ryzenAiPresets } from "./presets/ryzenai.mjs";
 import { externalGenerationPresets } from "./presets/external.mjs";
 import { openvinoPresets } from "./presets/openvino.mjs";
+import { thenoisePresets } from "./presets/thenoise.mjs";
 
 export { PRESETS } from "./presets/local.mjs";
 export { channelLabel, presetModelId, presetModelLabel, promptStyleLabel } from "./channels.mjs";
@@ -26,7 +27,7 @@ export function allPresets() {
   const installed = installedCheckpointPresets().filter(
     (preset) => !attached.has(preset.config.checkpoint),
   );
-  return [...PRESETS, ...ryzenAiPresets(), ...openvinoPresets(), ...externalGenerationPresets(), ...custom, ...installed];
+  return [...PRESETS, ...thenoisePresets(), ...ryzenAiPresets(), ...openvinoPresets(), ...externalGenerationPresets(), ...custom, ...installed];
 }
 
 // 当前 VigenFlow 模型接收的基础模型；站点下载用它判定能否注册。

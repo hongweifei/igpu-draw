@@ -35,11 +35,18 @@ export function variantLabel(preset) {
   const model = preset.modelLabel ?? preset.family ?? "";
   if (model !== "" && preset.label !== model && preset.label.startsWith(model)) {
     const rest = preset.label.slice(model.length).trim();
-    const wrapped = /^[（(]([^（）()]+)[）)]$/.exec(rest);
+    const channel = preset.channelLabel ?? "";
+    const withoutChannel = channel === ""
+      ? rest
+      : rest.replace(`（${channel}）`, "").replace(`(${channel})`, "").trim();
+    if (withoutChannel === "") {
+      return model;
+    }
+    const wrapped = /^[（(]([^（）()]+)[）)]$/.exec(withoutChannel);
     if (wrapped !== null) {
       return wrapped[1].trim();
     }
-    const stripped = rest.replace(/^[·:：\-\s]+/, "").trim();
+    const stripped = withoutChannel.replace(/^[·:：\-\s]+/, "").trim();
     if (stripped !== "") {
       return stripped;
     }

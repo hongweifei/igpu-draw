@@ -18,6 +18,7 @@ import {
   ryzenAiModelView,
 } from "../models/ryzenai.mjs";
 import { modelDetail, modelSiteDownloads, searchModels, startModelDownload } from "../models/site.mjs";
+import { enqueueThenoiseRecipeSync } from "../models/thenoise-recipes.mjs";
 import { get, post, postJson } from "./define.mjs";
 
 export const routes = [
@@ -30,6 +31,7 @@ export const routes = [
       engines: runtime.engines,
     };
   }),
+  postJson(/^\/api\/models\/thenoise-recipes\/sync$/, () => enqueueThenoiseRecipeSync()),
   get(/^\/api\/models\/ryzenai$/, () => ryzenAiModelView()),
   postJson(/^\/api\/models\/ryzenai\/install$/, (body) => installRyzenAiModel(body.id, body.repair === true)),
   postJson(/^\/api\/models\/ryzenai\/open$/, (body) => openRyzenAiModelDirectory(body.id)),

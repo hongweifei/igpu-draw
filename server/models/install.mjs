@@ -14,6 +14,10 @@ import { validateSafetensors } from "../core/safetensors.mjs";
 import { findModelInRoot, modelRoots, rootById, safeModelPath } from "./roots.mjs";
 import { findCachedSource, repositoryUrl, sourceById, sourceUrl } from "./sources.mjs";
 
+function providerLabel(source) {
+  return source.provider === "huggingface" ? "Hugging Face" : "ModelScope";
+}
+
 function validateFor(target) {
   return path.extname(target).toLowerCase() === ".safetensors" ? validateSafetensors : undefined;
 }
@@ -128,7 +132,7 @@ async function runKnown(ctx, source, root) {
     expectedSha256: source.sha256,
     expectedBytes: source.bytes,
   });
-  return { root: root.id, path: relative, source: "ModelScope" };
+  return { root: root.id, path: relative, source: providerLabel(source) };
 }
 
 async function downloadModel(ctx, options) {
@@ -230,7 +234,7 @@ export function installKnownModel(id, rootId = "workbench") {
     relative,
     target,
     `${source.label} · ${root.label}`,
-    "ModelScope",
+    providerLabel(source),
     { sourceId: source.id },
     (ctx) => runKnown(ctx, source, root),
     true,
@@ -239,7 +243,7 @@ export function installKnownModel(id, rootId = "workbench") {
       url: sourceUrl(source),
       sha256: source.sha256,
       bytes: source.bytes,
-      result: { root: root.id, path: relative, source: "ModelScope" },
+      result: { root: root.id, path: relative, source: providerLabel(source) },
     },
   );
 }

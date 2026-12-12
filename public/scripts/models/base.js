@@ -156,8 +156,47 @@ function buildPreset(preset, sources, modelLabel, options = {}) {
   for (const requirement of preset.requirements) {
     card.append(buildRequirement(requirement, sources));
   }
+  const recipeDownload = buildRecipeDownload(preset, sources);
+  if (recipeDownload !== null) {
+    card.append(recipeDownload);
+  }
   card.append(buildPresetActions(preset));
   return card;
+}
+
+function buildRecipeDownload(preset, sources) {
+  const missing = preset.requirements.filter(
+    (item) => !item.present && item.sourceId !== null && sources.get(item.sourceId) !== undefined,
+  );
+  if (preset.channel !== "thenoise" || missing.length === 0) {
+    return null;
+  }
+  const row = create("div", "resource-preset-actions");
+  const button = makeButton(`下载整套配方（${missing.length} 个文件）`, "ghost tiny", async () => {
+    button.disabled = true;
+    let added = 0;
+    for (const requirement of missing) {
+      const source = sources.get(requirement.sourceId);
+      try {
+        await postJson("/api/models/install", { id: source.id, root: requirement.root });
+        added += 1;
+      } catch (error) {
+        statusText(`配方下载失败：${error.message}`);
+        showToast("配方下载失败", { detail: error.message, kind: "error" });
+        break;
+      }
+    }
+    if (added > 0) {
+      statusText(`整套配方已加入下载管理器（${added} 个文件）`);
+      setStatus("配方模型已加入下载管理器", preset.label);
+      setTimeout(() => {
+        document.dispatchEvent(new CustomEvent("model-base-stale"));
+      }, 1500);
+    }
+    button.disabled = false;
+  });
+  row.append(button);
+  return row;
 }
 
 function buildModelRow(item, root) {
@@ -338,7 +377,7 @@ function matchesLibraryFilter(preset, filter) {
     return true;
   }
   if (filter === "local") {
-    return preset.ryzen !== true && preset.custom !== true;
+    return preset.ryzen !== true && preset.custom !== true && preset.ready === true;
   }
   if (filter === "custom") {
     return preset.custom === true;
@@ -385,7 +424,7 @@ function libraryFilters(models) {
     }));
   const filters = [
     { id: "all", label: "全部", match: () => true },
-    { id: "local", label: "本地", match: (preset) => preset.ryzen !== true && preset.custom !== true },
+    { id: "local", label: "本地", match: (preset) => matchesLibraryFilter(preset, "local") },
     ...channelFilters,
     { id: "custom", label: "自定义", match: (preset) => preset.custom === true },
   ];
@@ -408,6 +447,24 @@ function buildModelSection(models, sources) {
   const add = makeButton("添加模型", "ghost small", () => focusInstall("import"));
   add.title = "本地导入、直链下载或从仓库安装";
   toolbar.append(add);
+  const syncRecipes = makeButton("更新 TheNoise 配方", "ghost small", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    statusText("正在把 TheNoise 官方配方加入下载管理器…");
+    try {
+      const task = await postJson("/api/models/thenoise-recipes/sync");
+      statusText(`TheNoise 配方已加入下载管理器 · ${task.phase}`);
+      setStatus("TheNoise 配方正在同步", "下载完成后模型清单会自动刷新");
+    } catch (error) {
+      statusText(`配方同步失败：${error.message}`);
+      setStatus("TheNoise 配方同步失败", error.message);
+      showToast("配方同步失败", { detail: error.message, kind: "error" });
+    } finally {
+      button.disabled = false;
+    }
+  });
+  syncRecipes.title = "从 TheNoise 官方仓库下载最新图像配方";
+  toolbar.append(syncRecipes);
   fragment.append(toolbar);
   fragment.append(sectionTitle(
     "模型库",

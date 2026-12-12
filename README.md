@@ -30,6 +30,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **硬件适配**：ComfyUI 按实际 PyTorch 后端使用 NVIDIA CUDA、AMD ROCm、Intel XPU 或 Apple Metal；TheNoise 区分 NVIDIA CUDA 与 AMD ROCm；stable-diffusion.cpp 走 Vulkan；VigenFlow 与 Ryzen AI 仅在 AMD NPU 上提供。
 - **Intel OpenVINO**：OpenVINO GenAI 专用通道加载 OpenVINO IR 模型目录，使用 Intel GPU、NPU 或 CPU 推理；模型放在 `models/openvino/` 下即可自动进入模型选择器。
 - **模型与运行方式**：创作画布顶部只列出依赖就绪、当前可直接运行的方式；缺少权重或引擎的模型留在模型管理中处理。同一模型可以挂 TheNoise、ComfyUI、VigenFlow、Ryzen AI 等不同运行方式，并分别保存默认参数。
+- **TheNoise 官方配方**：配方不随代码分发；模型管理里的「更新 TheNoise 配方」通过统一下载管理器从官方仓库同步最新清单到配置目录，并复用已安装的文本编码器、VAE 与同名主模型。首次使用 TheNoise 模型前同步一次。
 - **工作区导航**：创作、内容库与工作流集中在顶栏，模型选择放在创作页内。
 - **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo 与 MOSS Image SFT。其中 VigenFlow 与 Ryzen AI 条目是 AMD NPU 专用；其他平台通过 ComfyUI 检查点、自定义模型、TheNoise（NVIDIA / AMD）或 stable-diffusion.cpp（Vulkan）接入。安装了 Ryzen AI 后，模型选择器还会列出 SD 1.5、SD Turbo、SDXL、Playground 2.5、SSD-1B、DreamShaper XL、Segmind Vega、SD3.5 与 FLUX 系列官方 NPU 权重。
 - **U-Net 检查点**：ComfyUI `checkpoints` 目录中的 SDXL、Pony、Illustrious、NoobAI 等检查点会自动发现并接入，使用通用文生图、图生图与局部重绘工作流。
@@ -317,6 +318,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 - **Hardware adaptation**: ComfyUI uses NVIDIA CUDA, AMD ROCm, Intel XPU, or Apple Metal according to the installed PyTorch build; TheNoise selects NVIDIA CUDA or AMD ROCm; stable-diffusion.cpp uses Vulkan; VigenFlow and Ryzen AI are available only on AMD NPUs.
 - **Intel OpenVINO**: a dedicated OpenVINO GenAI channel loads OpenVINO IR model directories and runs on Intel GPU, NPU, or CPU; models under `models/openvino/` enter the picker automatically.
 - **Model runtimes**: the creation picker lists only runtimes with a usable engine and weights; models with missing dependencies stay in model management. One model can expose TheNoise, ComfyUI, VigenFlow, Ryzen AI, and other runtimes with separate defaults.
+- **TheNoise recipes**: recipes are not shipped with the code. “Update TheNoise recipes” in model management syncs the latest catalog through the unified download manager into the config directory and reuses installed text encoders, VAEs, and matching main weights. Sync once before the first TheNoise model run.
 - **Workspace navigation**: creation, content library, and workflows share the top bar; model selection lives on the creation page.
 - **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, and MOSS Image SFT. VigenFlow and Ryzen AI entries are AMD NPU only; other platforms use ComfyUI checkpoints, custom models, TheNoise (NVIDIA / AMD), or stable-diffusion.cpp (Vulkan). With Ryzen AI installed, the picker also lists official NPU weights for SD 1.5, SD Turbo, SDXL, Playground 2.5, SSD-1B, DreamShaper XL, Segmind Vega, SD3.5, and the FLUX family.
 - **U-Net checkpoints**: SDXL, Pony, Illustrious, NoobAI, and similar checkpoints in the ComfyUI `checkpoints` directory are discovered automatically and use the generic text-to-image, image-to-image, and inpainting workflows.
