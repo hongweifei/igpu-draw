@@ -216,7 +216,7 @@ export function syncControls() {
 
   el.creationMeta.textContent = preset === null
     ? ""
-    : `${preset.label} · ${el.width.value}×${el.height.value} · ${el.steps.value} 步`;
+    : `${el.width.value}×${el.height.value} · ${el.steps.value} 步`;
 
   el.referenceSection.hidden = state.mode === "generations";
   const randomSeed = el.randomSeedMode.checked;

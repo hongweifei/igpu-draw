@@ -27,7 +27,8 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 ### 功能
 
 - **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise 与 VigenFlow 使用同一套请求、作业与结果模型。
-- **模型与运行方式**：顶栏按模型选择；同一模型可以挂 TheNoise、ComfyUI、VigenFlow 等不同运行方式，并分别保存默认参数。
+- **模型与运行方式**：创作画布顶部按模型选择；同一模型可以挂 TheNoise、ComfyUI、VigenFlow 等不同运行方式，并分别保存默认参数。
+- **工作区导航**：创作、内容库与工作流集中在顶栏，模型选择放在创作页内。
 - **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo 与 MOSS Image SFT。每类模型按可用后端提供运行方式。
 - **U-Net 检查点**：ComfyUI `checkpoints` 目录中的 SDXL、Pony、Illustrious、NoobAI 等检查点会自动发现并接入，使用通用文生图、图生图与局部重绘工作流。
 - **ComfyUI 工作流库**：在「工作流」页面导入、查看、搜索、下载、复制、替换与删除 ComfyUI 的 API 格式工作流；常见 KSampler、提示词、尺寸、模型加载、参考图与蒙版节点会自动绑定，供自定义模型选择。
@@ -240,6 +241,7 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 ### Features
 
 - **Multiple backends**: ComfyUI, stable-diffusion.cpp, TheNoise, and VigenFlow share one request, job, and result model.
+- **Workspace navigation**: creation, content library, and workflows share the top bar; model selection lives on the creation page.
 - **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, and MOSS Image SFT. Each model exposes the runtimes available on this machine.
 - **U-Net checkpoints**: SDXL, Pony, Illustrious, NoobAI, and similar checkpoints in the ComfyUI `checkpoints` directory are discovered automatically and use the generic text-to-image, image-to-image, and inpainting workflows.
 - **ComfyUI workflow library**: import, inspect, search, download, copy, replace, and delete ComfyUI API-format workflows in the model manager; common KSampler, prompt, size, model loader, reference image, and mask nodes are bound automatically for custom models.

@@ -276,5 +276,10 @@ export function startModelPicker() {
   for (const name of ["catalog-updated", "model-selected", "loaded-models-changed", "job-state-change"]) {
     document.addEventListener(name, refresh);
   }
+  document.addEventListener("view-change", (event) => {
+    if (event.detail !== "create") {
+      closePicker();
+    }
+  });
   refresh();
 }

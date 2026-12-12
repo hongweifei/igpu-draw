@@ -902,11 +902,6 @@ export function startGallery() {
       setView("create");
     }
   });
-  document.addEventListener("view-change", (event) => {
-    if (event.detail === "library") {
-      void loadResults(true);
-    }
-  });
   el.resultFavoriteOnly.addEventListener("click", () => {
     if (loading) {
       return;

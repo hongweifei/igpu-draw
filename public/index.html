@@ -31,31 +31,11 @@
     </span>
   </div>
 
-  <div class="model-bar">
-    <div class="model-picker" id="modelPicker">
-      <button class="model-picker-trigger" id="modelPickerToggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPickerPanel">
-        <span class="field-label">模型</span>
-        <span class="model-picker-heading">
-          <span class="model-picker-name" id="modelPickerName">读取中…</span>
-          <span class="model-picker-variant" id="modelPickerVariant" hidden></span>
-        </span>
-        <span class="channel-badge" id="channelBadge">—</span>
-        <span class="model-picker-caret" aria-hidden="true">⌄</span>
-      </button>
-      <div class="model-picker-panel" id="modelPickerPanel" hidden>
-        <div class="model-picker-search">
-          <input class="search" id="modelPickerSearch" type="search" placeholder="搜索模型、运行方式或通道" aria-label="搜索模型">
-        </div>
-        <div class="model-picker-list" id="modelPickerList" role="listbox" aria-label="可用模型"></div>
-        <div class="model-picker-foot">
-          <button class="ghost small" id="modelPickerManage" type="button">管理模型</button>
-          <button class="ghost small" id="modelPickerSite" type="button">模型站点</button>
-        </div>
-      </div>
-    </div>
-    <select id="modelSelect" hidden aria-hidden="true" tabindex="-1"></select>
-  </div>
-
+<nav class="primary-nav" id="primaryNav" aria-label="工作区">
+  <button class="primary-nav-item active" data-view="create" type="button" aria-current="page" title="创作 · Alt + Shift + 1">创作</button>
+  <button class="primary-nav-item" data-view="library" type="button" title="内容库 · Alt + Shift + 2">内容库<span class="nav-count" id="libraryNavCount" hidden>0</span></button>
+  <button class="primary-nav-item" data-view="workflows" type="button" title="工作流 · Alt + Shift + 3">工作流</button>
+</nav>
   <div class="topbar-actions">
       <button class="icon-button download-button" id="downloadToggle" type="button" title="下载管理器" aria-label="下载管理器">
         下载<span class="download-badge" id="downloadBadge" hidden>0</span>
@@ -71,11 +51,6 @@
   </div>
 </header>
 
-<nav class="primary-nav" id="primaryNav" aria-label="工作区">
-  <button class="primary-nav-item active" data-view="create" type="button" aria-current="page" title="创作 · Alt + Shift + 1">创作</button>
-  <button class="primary-nav-item" data-view="library" type="button" title="内容库 · Alt + Shift + 2">内容库<span class="nav-count" id="libraryNavCount" hidden>0</span></button>
-  <button class="primary-nav-item" data-view="workflows" type="button" title="工作流 · Alt + Shift + 3">工作流</button>
-</nav>
 
 <main class="workspace" id="workspace" data-view="create">
 
@@ -137,8 +112,34 @@
           <h2>创作画布</h2>
           <span class="creation-meta" id="creationMeta"></span>
         </div>
-        <button class="ghost small" id="creationDetails" type="button" aria-pressed="false">详情</button>
-        <button class="ghost small" id="creationLibrary" type="button">打开内容库</button>
+        <div class="model-bar" id="creationModelBar">
+    <div class="model-picker" id="modelPicker">
+      <button class="model-picker-trigger" id="modelPickerToggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPickerPanel">
+        <span class="field-label">模型</span>
+        <span class="model-picker-heading">
+          <span class="model-picker-name" id="modelPickerName">读取中…</span>
+          <span class="model-picker-variant" id="modelPickerVariant" hidden></span>
+        </span>
+        <span class="channel-badge" id="channelBadge">—</span>
+        <span class="model-picker-caret" aria-hidden="true">⌄</span>
+      </button>
+      <div class="model-picker-panel" id="modelPickerPanel" hidden>
+        <div class="model-picker-search">
+          <input class="search" id="modelPickerSearch" type="search" placeholder="搜索模型、运行方式或通道" aria-label="搜索模型">
+        </div>
+        <div class="model-picker-list" id="modelPickerList" role="listbox" aria-label="可用模型"></div>
+        <div class="model-picker-foot">
+          <button class="ghost small" id="modelPickerManage" type="button">管理模型</button>
+          <button class="ghost small" id="modelPickerSite" type="button">模型站点</button>
+        </div>
+      </div>
+    </div>
+    <select id="modelSelect" hidden aria-hidden="true" tabindex="-1"></select>
+  </div>
+        <div class="creation-canvas-actions">
+          <button class="ghost small" id="creationDetails" type="button" aria-pressed="false">详情</button>
+          <button class="ghost small" id="creationLibrary" type="button">打开内容库</button>
+        </div>
       </header>
       <div class="creation-viewport">
         <div class="creation-output" id="creationOutput"></div>

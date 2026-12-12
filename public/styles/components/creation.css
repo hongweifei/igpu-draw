@@ -21,8 +21,22 @@
 
 .creation-canvas-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+  flex: 0 0 auto;
+}
+
+.creation-canvas-head .model-bar {
+  flex: 1 1 280px;
+  max-width: 520px;
+  margin-left: auto;
+}
+
+.creation-canvas-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex: 0 0 auto;
 }
 
@@ -296,5 +310,19 @@
 
   .creation-result.details-open .creation-result-info {
     grid-row: 3;
+  }
+}
+
+@media (max-width: 900px) {
+  .creation-canvas-head .model-bar {
+    flex: 1 1 100%;
+    order: 3;
+    max-width: none;
+    margin-left: 0;
+  }
+
+  .creation-canvas-actions {
+    order: 2;
+    margin-left: auto;
   }
 }
