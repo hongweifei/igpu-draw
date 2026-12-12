@@ -8,6 +8,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { MODEL_DIR } from "../core/paths.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
+import { openvinoModelRoot } from "./presets/openvino.mjs";
 
 export const MODEL_EXTENSIONS = new Set([".safetensors", ".ckpt", ".pt", ".pth", ".gguf", ".bin"]);
 
@@ -95,6 +96,15 @@ export function modelRoots() {
       extraPaths: [],
     },
   ];
+  roots.push({
+    id: "openvino",
+    label: "OpenVINO 模型",
+    directory: openvinoModelRoot(),
+    owner: "OpenVINO GenAI",
+    available: existsSync(openvinoModelRoot()),
+    primaryExists: existsSync(openvinoModelRoot()),
+    extraPaths: [],
+  });
   const engine = findEngine("comfyui");
   const location = engine === null ? null : locateEngine(engine);
   if (location !== null) {
@@ -121,7 +131,10 @@ export function rootById(id) {
 }
 
 export function rootForPreset(preset) {
-  return preset.channel === "comfyui" ? "comfyui" : "workbench";
+  if (preset.channel === "comfyui") {
+    return "comfyui";
+  }
+  return preset.channel === "openvino" ? "openvino" : "workbench";
 }
 
 function categoriesFor(category) {

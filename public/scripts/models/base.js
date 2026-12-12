@@ -361,7 +361,7 @@ function filterModelGroups(groups, filter) {
     .filter((group) => group !== null);
 }
 
-const CHANNEL_ORDER = ["thenoise", "comfyui", "npu", "ryzenai", "sd-cpp"];
+const CHANNEL_ORDER = ["openvino", "thenoise", "comfyui", "npu", "ryzenai", "sd-cpp"];
 
 function libraryFilters(models) {
   const channels = new Map();

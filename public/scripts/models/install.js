@@ -185,7 +185,7 @@ export function buildRequirement(requirement, sources) {
 
   row.append(
     requirement.present
-      ? badge(`已安装 · ${formatBytes(requirement.bytes)}`, "ready")
+      ? badge(requirement.directory === true ? "已安装 · 目录" : `已安装 · ${formatBytes(requirement.bytes)}`, "ready")
       : badge("缺失", "missing"),
   );
 
@@ -206,7 +206,9 @@ export function buildRequirement(requirement, sources) {
       install.title = source.url;
       row.append(install);
     }
-    if (requirement.rootAvailable) {
+    if (requirement.directory === true) {
+      row.append(create("span", "hint", "OpenVINO 模型需要转换后的目录，使用 optimum-cli 生成后放入该位置"));
+    } else if (requirement.rootAvailable) {
       row.append(
         makeButton("导入本地文件", "ghost tiny", () => {
           focusImportFor(requirement.root, requirement.path);

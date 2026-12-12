@@ -21,7 +21,7 @@ export async function enginesView() {
       version: version.version,
       versionSource: version.source,
     };
-    if (engine.id === "comfyui" || engine.id === "thenoise") {
+    if (engine.id === "comfyui" || engine.id === "thenoise" || engine.id === "openvino") {
       return { ...view, acceleration: byEngine(engine.id).accelerationProfile() };
     }
     return view;

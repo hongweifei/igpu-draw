@@ -131,6 +131,84 @@ export async function resolveInstall(engine) {
 }
 
 // 安装一个引擎：解析发行版 → 下载 → 校验 → 解压 → 就位 → 复查标记文件。
+function runProcess(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd: options.cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    let stderr = "";
+    child.stdout.on("data", (chunk) => {
+      options.onOutput?.(chunk.toString());
+    });
+    child.stderr.on("data", (chunk) => {
+      const text = chunk.toString();
+      stderr = `${stderr}${text}`.slice(-4000);
+      options.onOutput?.(text);
+    });
+    const onAbort = () => {
+      if (child.pid !== undefined) {
+        killTree(child.pid);
+      } else {
+        child.kill();
+      }
+    };
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+    child.on("error", (error) => {
+      options.signal?.removeEventListener("abort", onAbort);
+      reject(error);
+    });
+    child.on("close", (code) => {
+      options.signal?.removeEventListener("abort", onAbort);
+      if (options.signal?.aborted) {
+        reject(new Error("安装已中止"));
+        return;
+      }
+      if (code === 0) {
+        resolve();
+        return;
+      }
+      reject(new Error(`${command} 退出码 ${code}${stderr === "" ? "" : `：${stderr.slice(-1200)}`}`));
+    });
+  });
+}
+
+function openvinoPython(target) {
+  return path.join(target, process.platform === "win32" ? "Scripts" : "bin", process.platform === "win32" ? "python.exe" : "python");
+}
+
+async function installPythonEngine(engine, install) {
+  const target = engineHome(engine.id);
+  const bootstrap = process.env.OPENVINO_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
+  return enqueue({
+    kind: "engine",
+    subject: `engine:${engine.id}`,
+    label: install.label ?? `${engine.label} 安装`,
+    source: "pip",
+    target,
+    total: 0,
+    meta: { engineId: engine.id, kind: "python", python: bootstrap },
+    replaceFinishedSubject: true,
+    network: true,
+    pausable: false,
+    runner: async (ctx) => {
+      await mkdir(path.dirname(target), { recursive: true });
+      ctx.report({ phase: "创建 Python 环境" });
+      await runProcess(bootstrap, ["-m", "venv", target], { signal: ctx.signal });
+      const python = openvinoPython(target);
+      const info = await stat(python).catch(() => null);
+      if (info === null || !info.isFile()) {
+        throw new Error(`没有创建可用的 Python 环境：${python}`);
+      }
+      ctx.report({ phase: "安装 Python 依赖" });
+      const packages = Array.isArray(install.packages) && install.packages.length > 0
+        ? install.packages
+        : ["openvino-genai", "pillow"];
+      await runProcess(python, ["-m", "pip", "install", "--upgrade", "pip"], { signal: ctx.signal });
+      await runProcess(python, ["-m", "pip", "install", ...packages], { signal: ctx.signal });
+      ctx.report({ phase: "完成" });
+      return { id: engine.id, directory: target };
+    },
+  });
+}
+
 export async function installEngine(id) {
   const engine = findEngine(id);
   if (engine === null) {
@@ -140,6 +218,9 @@ export async function installEngine(id) {
     throw new Error(engine.installHint ?? `${engine.label} 没有可自动安装的发行包`);
   }
   const install = await resolveInstall(engine);
+  if (install.kind === "python") {
+    return installPythonEngine(engine, install);
+  }
   if (typeof install.url !== "string" || install.url === "") {
     throw new Error(`${engine.label} 的安装地址为空`);
   }

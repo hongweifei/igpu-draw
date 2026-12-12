@@ -165,7 +165,7 @@ export async function checkEngineVersions() {
     if (location === null) {
       return base;
     }
-    if (engine.id === "comfyui" || engine.onDemand === true) {
+    if (engine.id === "comfyui" || engine.id === "openvino" || engine.onDemand === true) {
       return base;
     }
     try {

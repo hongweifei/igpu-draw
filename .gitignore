@@ -5,3 +5,6 @@
 /tunableop_results*.csv
 /engines.json
 /dist/
+
+__pycache__/
+*.pyc

@@ -10,6 +10,7 @@ import { get } from "./define.mjs";
 const ENGINE_BY_CHANNEL = {
   thenoise: "thenoise",
   comfyui: "comfyui",
+  openvino: "openvino",
   "sd-cpp": "sd-cpp",
   npu: "vigenflow",
   ryzenai: "ryzenai",

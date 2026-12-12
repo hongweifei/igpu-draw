@@ -1,0 +1,269 @@
+// OpenVINO GenAI：Intel GPU / NPU 原生推理通道。
+//
+// OpenVINO GenAI 接收 OpenVINO IR 模型目录，而不是 safetensors 文件。
+// Python worker 负责装载与生成，Node 侧负责进程生命周期、取消、进度和作业交接。
+// 停止作业时直接结束 worker，确保采样线程立即释放 GPU/NPU 资源。
+
+import { spawn } from "node:child_process";
+import { closeSync, mkdirSync, openSync } from "node:fs";
+import path from "node:path";
+import { ROOT } from "../core/paths.mjs";
+import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
+import { killTree, portOwnerPid } from "../engines/processes.mjs";
+import { waitForServer } from "../engines/readiness.mjs";
+import { openvinoModelPath, openvinoModelRoot } from "../models/presets/openvino.mjs";
+
+export const channel = "openvino";
+export const engineId = "openvino";
+
+const engine = findEngine(engineId);
+const PORT = engine.port;
+const BASE = `http://127.0.0.1:${PORT}`;
+const WORKER = path.join(ROOT, "server", "backends", "openvino_worker.py");
+const LOG_FILE = path.join(ROOT, ".tmp", "openvino.log");
+const REQUEST_TIMEOUT_MS = 30 * 60 * 1000;
+const START_TIMEOUT_MS = 180000;
+const DEVICE = process.env.OPENVINO_DEVICE ?? "GPU";
+
+let serverProcess = null;
+let loadedPresetId = null;
+let activeContext = null;
+let stdoutBuffer = "";
+let stderrLog = null;
+
+function pythonExecutable() {
+  return path.join(engineHome(engineId), engine.marker);
+}
+
+async function probe() {
+  try {
+    const response = await fetch(`${BASE}/health`, { signal: AbortSignal.timeout(2000) });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function request(route, body, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const response = await fetch(BASE + route, {
+    method: body === undefined ? "GET" : "POST",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const text = await response.text();
+  let payload = {};
+  if (text !== "") {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = { error: text.slice(0, 500) };
+    }
+  }
+  if (!response.ok) {
+    throw new Error(payload.error ?? `OpenVINO 返回 ${response.status}`);
+  }
+  return payload;
+}
+
+function handleWorkerLine(line) {
+  if (line === "") {
+    return;
+  }
+  let event;
+  try {
+    event = JSON.parse(line);
+  } catch {
+    return;
+  }
+  if (event.event === "progress" && activeContext !== null) {
+    activeContext.progress({
+      stage: "sampling",
+      completed: Number(event.completed) || 0,
+      total: Number(event.total) || 0,
+      detail: "OpenVINO 采样中",
+    });
+  }
+  if (event.event === "preview" && activeContext !== null && typeof event.image === "string") {
+    activeContext.preview(event.image, "image/png");
+  }
+}
+
+function readStdout(chunk) {
+  stdoutBuffer += chunk;
+  const lines = stdoutBuffer.split(/\r?\n/);
+  stdoutBuffer = lines.pop() ?? "";
+  for (const line of lines) {
+    handleWorkerLine(line);
+  }
+}
+
+export async function ensure(context = null) {
+  requireEngine(engineId);
+  const existing = await probe();
+  if (existing !== null) {
+    return existing;
+  }
+  if (serverProcess !== null) {
+    return await waitForServer({
+      label: "OpenVINO",
+      probe,
+      timeoutMs: START_TIMEOUT_MS,
+      intervalMs: 500,
+      cancelled: () => context?.cancelled || serverProcess === null,
+      onCancel: stop,
+      cancelMessage: "OpenVINO 启动已停止",
+    });
+  }
+  mkdirSync(path.dirname(LOG_FILE), { recursive: true });
+  stderrLog = openSync(LOG_FILE, "w");
+  serverProcess = spawn(
+    pythonExecutable(),
+    [WORKER, "--port", String(PORT), "--models-root", openvinoModelRoot(), "--device", DEVICE],
+    { cwd: path.dirname(WORKER), windowsHide: true, stdio: ["ignore", "pipe", stderrLog] },
+  );
+  serverProcess.stdout.setEncoding("utf8");
+  serverProcess.stdout.on("data", readStdout);
+  serverProcess.on("error", (error) => {
+    console.error(`OpenVINO 启动失败：${error.message}`);
+    serverProcess = null;
+  });
+  serverProcess.on("exit", () => {
+    serverProcess = null;
+  });
+  try {
+    return await waitForServer({
+      label: "OpenVINO",
+      probe,
+      timeoutMs: START_TIMEOUT_MS,
+      intervalMs: 500,
+      cancelled: () => context?.cancelled || serverProcess === null,
+      onCancel: stop,
+      cancelMessage: "OpenVINO 启动已停止",
+    });
+  } finally {
+    if (stderrLog !== null) {
+      closeSync(stderrLog);
+      stderrLog = null;
+    }
+  }
+}
+
+export function stop() {
+  loadedPresetId = null;
+  activeContext = null;
+  if (serverProcess !== null) {
+    serverProcess.kill();
+    serverProcess = null;
+  }
+  const owner = portOwnerPid(PORT, "openvino_worker.py");
+  if (owner !== null) {
+    killTree(owner);
+  }
+}
+
+export async function start(preset = null) {
+  await load(preset, null);
+}
+
+export async function load(preset = null, context = null) {
+  if (preset !== null && preset.channel !== channel) {
+    throw new Error("当前模型不走 OpenVINO 通道，请选择 OpenVINO 模型");
+  }
+  const health = await ensure(context);
+  if (preset !== null) {
+    if (context !== null) {
+      context.progress({ stage: "loading", completed: 0, total: 1, detail: "装载 OpenVINO 模型" });
+    }
+    await request("/load", {
+      model: openvinoModelPath(preset.config.model),
+      kind: "text",
+      device: DEVICE,
+    }, 300000);
+    loadedPresetId = preset.id;
+  }
+  if (context !== null) {
+    context.progress({ stage: "ready", completed: 1, total: 1, detail: "OpenVINO 就绪" });
+  }
+  return health;
+}
+
+export async function unload() {
+  loadedPresetId = null;
+  if (serverProcess !== null) {
+    await request("/unload", {}, 30000).catch(() => {});
+  }
+}
+
+export async function runtime() {
+  const health = await probe();
+  return {
+    running: health !== null,
+    presetId: loadedPresetId,
+    device: health?.device ?? DEVICE,
+    devices: health?.devices ?? [],
+  };
+}
+
+export function accelerationProfile() {
+  return {
+    backend: "openvino",
+    backendLabel: `OpenVINO GenAI · ${DEVICE}`,
+    device: DEVICE,
+  };
+}
+
+export async function generate(preset, options, context) {
+  const references = Array.isArray(options.references) ? options.references : [];
+  const mask = typeof options.mask === "string" && options.mask !== "";
+  const kind = mask ? "inpaint" : references.length > 0 ? "image" : "text";
+  await ensure(context);
+  if (context.cancelled) {
+    throw new Error("作业已取消");
+  }
+  activeContext = context;
+  context.external("openvino", () => {
+    stop();
+  });
+  context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "OpenVINO 生成中" });
+  const body = {
+    model: openvinoModelPath(preset.config.model),
+    kind,
+    device: DEVICE,
+    prompt: options.prompt,
+    negative_prompt: options.negativePrompt ?? "",
+    width: options.width,
+    height: options.height,
+    steps: options.steps,
+    guidance: options.cfgScale,
+    batch: options.batchSize ?? 1,
+    seed: options.seed,
+    strength: options.strength,
+    preview: options.preview === true,
+  };
+  if (kind !== "text") {
+    body.image = references[0];
+  }
+  if (kind === "inpaint") {
+    body.mask = mask;
+  }
+  try {
+    const payload = await request("/generate", body);
+    if (context.cancelled) {
+      throw new Error("作业已取消");
+    }
+    const images = Array.isArray(payload.images) ? payload.images.filter((item) => typeof item === "string") : [];
+    if (images.length === 0) {
+      throw new Error("OpenVINO 没有返回图片");
+    }
+    loadedPresetId = preset.id;
+    return { images };
+  } catch (error) {
+    if (context.cancelled || error.name === "AbortError") {
+      throw new Error("作业已取消");
+    }
+    throw error;
+  } finally {
+    activeContext = null;
+  }
+}

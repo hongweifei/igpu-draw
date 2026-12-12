@@ -47,6 +47,15 @@ export const CHANNELS = [
     preview: true,
   },
   {
+    id: "openvino",
+    label: "OpenVINO GenAI",
+    note: "Intel GPU / NPU / CPU 原生推理，加载 OpenVINO IR 模型目录",
+    references: 1,
+    mask: false,
+    loras: 0,
+    preview: true,
+  },
+  {
     id: "external",
     label: "外部模型",
     note: "统一外部模型配置中的图片或视频生成模型",

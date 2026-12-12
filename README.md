@@ -28,6 +28,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 
 - **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise、VigenFlow 与 Ryzen AI 使用同一套请求、作业与结果模型；默认通道按硬件厂商与已安装引擎排序。
 - **硬件适配**：ComfyUI 按实际 PyTorch 后端使用 NVIDIA CUDA、AMD ROCm、Intel XPU 或 Apple Metal；TheNoise 区分 NVIDIA CUDA 与 AMD ROCm；stable-diffusion.cpp 走 Vulkan；VigenFlow 与 Ryzen AI 仅在 AMD NPU 上提供。
+- **Intel OpenVINO**：OpenVINO GenAI 专用通道加载 OpenVINO IR 模型目录，使用 Intel GPU、NPU 或 CPU 推理；模型放在 `models/openvino/` 下即可自动进入模型选择器。
 - **模型与运行方式**：创作画布顶部只列出依赖就绪、当前可直接运行的方式；缺少权重或引擎的模型留在模型管理中处理。同一模型可以挂 TheNoise、ComfyUI、VigenFlow、Ryzen AI 等不同运行方式，并分别保存默认参数。
 - **工作区导航**：创作、内容库与工作流集中在顶栏，模型选择放在创作页内。
 - **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo 与 MOSS Image SFT。其中 VigenFlow 与 Ryzen AI 条目是 AMD NPU 专用；其他平台通过 ComfyUI 检查点、自定义模型、TheNoise（NVIDIA / AMD）或 stable-diffusion.cpp（Vulkan）接入。安装了 Ryzen AI 后，模型选择器还会列出 SD 1.5、SD Turbo、SDXL、Playground 2.5、SSD-1B、DreamShaper XL、Segmind Vega、SD3.5 与 FLUX 系列官方 NPU 权重。
@@ -82,13 +83,13 @@ flowchart LR
 ### 运行环境
 
 - Windows 10 / 11 x64 为完整支持平台。
-- Linux / macOS 可运行 Node.js 服务、浏览器界面与 ComfyUI 通道。
+- Linux / macOS 可运行 Node.js 服务、浏览器界面与 ComfyUI 通道；Intel OpenVINO GenAI 在 Windows 与 Linux 上可用。
 - TheNoise、stable-diffusion.cpp、VigenFlow 与 Ryzen AI 的官方运行包目前只提供 Windows 版本；这些引擎会在其他平台标记为不可用。
 - Node.js 20 或更新版本。
 - 至少一个可用的推理后端及其运行时。
 - 不需要 `npm install`，项目没有第三方 Node.js 依赖。
 
-ComfyUI 可以独立安装；Windows 上工作台会从 ComfyUI Desktop 的常见位置发现它，Linux 与 macOS 可以用 `COMFYUI_DIR` 指向安装目录，或放在 `~/ComfyUI`、`~/Documents/ComfyUI`。stable-diffusion.cpp、TheNoise 与 VigenFlow 可以在界面内安装，也可以在 `engines.json` 中指定已有运行时；它们的官方运行时目前只提供 Windows 版本。stable-diffusion.cpp 按需启动，不再随工作台启动。
+ComfyUI 可以独立安装；Windows 上工作台会从 ComfyUI Desktop 的常见位置发现它，Linux 与 macOS 可以用 `COMFYUI_DIR` 指向安装目录，或放在 `~/ComfyUI`、`~/Documents/ComfyUI`。OpenVINO GenAI 在引擎面板内安装；stable-diffusion.cpp、TheNoise 与 VigenFlow 可以在界面内安装，也可以在 `engines.json` 中指定已有运行时；后三者的官方运行时目前只提供 Windows 版本。stable-diffusion.cpp 按需启动，不再随工作台启动。
 
 Ryzen AI 使用 AMD 官方安装的 GenAI-SD 与 `ryzen-ai-<版本>` Python 环境，工作台自动识别 `C:\Program Files\RyzenAI` 下的版本目录。生成时启动一次性进程，结束后释放 NPU 内存；官方权重缓存在 `config/ryzenai-models`，也可以用 `IGPU_DRAW_RYZENAI_MODELS` 指向其他目录。
 
@@ -157,12 +158,23 @@ models/
 ├─ vae/
 ├─ upscale_models/
 ├─ controlnet/
+├─ openvino/               # OpenVINO IR models
 └─ loras/
 ```
 
 ComfyUI 使用自己的 `models` 目录；工作台会按平台发现 ComfyUI 安装，也会读取 `extra_model_paths.yaml` 中的额外路径。模型站点下载时可以选择工作台目录或 ComfyUI 目录。
 
 ComfyUI 的 Python 环境需要安装对应厂商的 PyTorch：NVIDIA 使用 CUDA 轮子，AMD 使用 ROCm 轮子，Intel 使用 XPU 轮子，macOS 使用 Metal。工作台启动 ComfyUI 时读取 `torch.version.cuda`、`torch.version.hip`、`torch.xpu` 与 `torch.backends.mps`，按实际后端生成参数；探测不适配时可用 `IGPU_DRAW_COMFYUI_BACKEND` 覆盖。
+OpenVINO GenAI 是 Intel 专用通道。引擎面板会使用 `OPENVINO_PYTHON` 指定的 Python 创建 `engines/openvino` 虚拟环境并安装 `openvino-genai`；请选择 OpenVINO 支持的 Python 版本（例如 3.10–3.13），也可以通过 `IGPU_DRAW_ENGINE_OPENVINO` 指向已有环境。模型目录需要先转换为 OpenVINO IR：
+
+```bash
+pip install "optimum[openvino]"
+optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
+  --task stable-diffusion --weight-format fp16 models/openvino/sdxl-base
+```
+
+把转换后的目录放到 `models/openvino/<名称>`，工作台会自动发现并把它列为「OpenVINO」运行方式。`OPENVINO_DEVICE` 控制推理设备，默认 `GPU`，可以设为 `NPU`、`CPU` 或 `AUTO`；NPU 更适合固定尺寸、较小分辨率的模型。
+
 
 `tools/setup_models.py` 可以根据上述目录约定，从 Hugging Face 缓存建立硬链接。默认缓存位于用户目录下的 `.cache/huggingface/hub`，可用 `MODEL_CACHE` 覆盖。
 
@@ -170,6 +182,7 @@ ComfyUI 的 Python 环境需要安装对应厂商的 PyTorch：NVIDIA 使用 CUD
 
 | 引擎 | 默认端口 | 说明 |
 |---|---:|---|
+| OpenVINO GenAI | 11284 | Intel GPU / NPU 原生推理；加载 OpenVINO IR 模型目录 |
 | stable-diffusion.cpp | 1235 | 按需启动；Vulkan 本地权重推理，AMD、NVIDIA 与 Intel 通用 |
 | TheNoise | 8002 | AMD ROCm / NVIDIA CUDA 指令式编辑；官方 Windows 发行包按 GPU 自动选择 |
 | ComfyUI | 8188 | 节点式工作流；按实际 PyTorch 后端使用 CUDA、ROCm、XPU 或 Metal |
@@ -182,7 +195,7 @@ ComfyUI 的 Python 环境需要安装对应厂商的 PyTorch：NVIDIA 使用 CUD
 |---|---|---|
 | NVIDIA | ComfyUI（CUDA）、TheNoise（CUDA） | stable-diffusion.cpp（Vulkan） |
 | AMD | VigenFlow / Ryzen AI（NPU）、TheNoise（ROCm） | ComfyUI（ROCm）、stable-diffusion.cpp（Vulkan） |
-| Intel | ComfyUI（XPU） | stable-diffusion.cpp（Vulkan） |
+| Intel | OpenVINO GenAI（GPU/NPU）、ComfyUI（XPU） | stable-diffusion.cpp（Vulkan） |
 | Apple | ComfyUI（Metal） | 浏览器界面、模型与 LoRA 管理 |
 
 未检测到厂商或用户手动覆盖时，工作台按 `IGPU_DRAW_GPU_VENDOR`、`IGPU_DRAW_CPU_VENDOR` 与 ComfyUI 实际 PyTorch 后端选择默认通道；不匹配的引擎会标记为「硬件不匹配」，不显示安装与启动操作。TheNoise、stable-diffusion.cpp、VigenFlow 与 Ryzen AI 的官方运行时目前只提供 Windows 版本；ComfyUI 在 Windows、Linux 与 macOS 上可用。
@@ -214,6 +227,8 @@ ComfyUI 的 Python 环境需要安装对应厂商的 PyTorch：NVIDIA 使用 CUD
 | `IGPU_DRAW_GPU_VENDOR` | 自动检测 | 覆盖 GPU 厂商：`amd`、`nvidia`、`intel` 或 `apple` |
 | `IGPU_DRAW_CPU_VENDOR` | 自动检测 | 覆盖 CPU 厂商，用于判断 AMD NPU 引擎 |
 | `IGPU_DRAW_COMFYUI_BACKEND` | 自动检测 | 覆盖 ComfyUI 后端：`cuda`、`rocm`、`xpu`、`mps` 或 `cpu` |
+| `OPENVINO_DEVICE` | `GPU` | OpenVINO 设备：`GPU`、`NPU`、`CPU` 或 `AUTO` |
+| `OPENVINO_PYTHON` | `python` / `python3` | 创建 OpenVINO 虚拟环境时使用的 Python |
 | `COMFYUI_ATTENTION` | `auto` | 注意力后端：`auto`、`pytorch` 或 AMD ROCm 下的 `ck` |
 | `THENOISE_TARGET` | 自动检测 | 强制 TheNoise 发行包目标，例如 `gfx1152` 或 `cuda` |
 | `IGPU_DRAW_RYZENAI_MODELS` | `./config/ryzenai-models` | Ryzen AI GenAI-SD 权重缓存 |
@@ -300,6 +315,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 
 - **Multiple backends**: ComfyUI, stable-diffusion.cpp, TheNoise, VigenFlow, and Ryzen AI share one request, job, and result model; the default channel is ordered by hardware vendor and installed engines.
 - **Hardware adaptation**: ComfyUI uses NVIDIA CUDA, AMD ROCm, Intel XPU, or Apple Metal according to the installed PyTorch build; TheNoise selects NVIDIA CUDA or AMD ROCm; stable-diffusion.cpp uses Vulkan; VigenFlow and Ryzen AI are available only on AMD NPUs.
+- **Intel OpenVINO**: a dedicated OpenVINO GenAI channel loads OpenVINO IR model directories and runs on Intel GPU, NPU, or CPU; models under `models/openvino/` enter the picker automatically.
 - **Model runtimes**: the creation picker lists only runtimes with a usable engine and weights; models with missing dependencies stay in model management. One model can expose TheNoise, ComfyUI, VigenFlow, Ryzen AI, and other runtimes with separate defaults.
 - **Workspace navigation**: creation, content library, and workflows share the top bar; model selection lives on the creation page.
 - **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, and MOSS Image SFT. VigenFlow and Ryzen AI entries are AMD NPU only; other platforms use ComfyUI checkpoints, custom models, TheNoise (NVIDIA / AMD), or stable-diffusion.cpp (Vulkan). With Ryzen AI installed, the picker also lists official NPU weights for SD 1.5, SD Turbo, SDXL, Playground 2.5, SSD-1B, DreamShaper XL, Segmind Vega, SD3.5, and the FLUX family.
@@ -329,13 +345,13 @@ The server is split into core, API, backends, engines, models, generation, workf
 ### Requirements
 
 - Windows 10 / 11 x64 is the fully supported platform.
-- Linux / macOS can run the Node.js server, browser UI, and ComfyUI channel.
+- Linux / macOS can run the Node.js server, browser UI, and ComfyUI channel; Intel OpenVINO GenAI is available on Windows and Linux.
 - The official TheNoise, stable-diffusion.cpp, VigenFlow, and Ryzen AI runtimes are Windows-only; those engines are marked unavailable on other platforms.
 - Node.js 20 or newer.
 - At least one usable inference backend and its runtime.
 - No `npm install`: the project has no third-party Node.js dependencies.
 
-ComfyUI can be installed independently. On Windows the workbench finds ComfyUI Desktop in its usual locations; on Linux and macOS, point `COMFYUI_DIR` at the installation or place it under `~/ComfyUI` or `~/Documents/ComfyUI`. stable-diffusion.cpp, TheNoise, and VigenFlow can be installed from the engine panel, or an existing runtime can be registered in `engines.json`; their official runtimes are currently Windows-only. stable-diffusion.cpp starts on demand instead of at workbench startup.
+ComfyUI can be installed independently. On Windows the workbench finds ComfyUI Desktop in its usual locations; on Linux and macOS, point `COMFYUI_DIR` at the installation or place it under `~/ComfyUI` or `~/Documents/ComfyUI`. OpenVINO GenAI is installed from the engine panel; stable-diffusion.cpp, TheNoise, and VigenFlow can also be installed from there or registered in `engines.json`; those official runtimes are currently Windows-only. stable-diffusion.cpp starts on demand instead of at workbench startup.
 
 Ryzen AI uses the GenAI-SD project and `ryzen-ai-<version>` Python environment from the official AMD installation. The workbench discovers version directories under `C:\Program Files\RyzenAI`. Each generation starts a one-shot process and releases NPU memory when it exits. Official weights are cached in `config/ryzenai-models`; set `IGPU_DRAW_RYZENAI_MODELS` to use another directory.
 
@@ -404,6 +420,7 @@ models/
 ├─ vae/
 ├─ upscale_models/
 ├─ controlnet/
+├─ openvino/               # OpenVINO IR 模型目录
 └─ loras/
 ```
 
@@ -411,12 +428,23 @@ ComfyUI uses its own `models` directory. The workbench discovers the ComfyUI ins
 
 ComfyUI needs a PyTorch build for the installed GPU: CUDA for NVIDIA, ROCm for AMD, XPU for Intel, and Metal on macOS. When launching ComfyUI, the workbench reads `torch.version.cuda`, `torch.version.hip`, `torch.xpu`, and `torch.backends.mps` and builds its arguments for the detected backend; set `IGPU_DRAW_COMFYUI_BACKEND` to override.
 
+OpenVINO GenAI is the dedicated Intel channel. The engine panel creates an `engines/openvino` virtual environment with the Python named by `OPENVINO_PYTHON` and installs `openvino-genai`; use a Python version supported by OpenVINO (for example 3.10–3.13), or point `IGPU_DRAW_ENGINE_OPENVINO` at an existing environment. Convert models to OpenVINO IR first:
+
+```bash
+pip install "optimum[openvino]"
+optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
+  --task stable-diffusion --weight-format fp16 models/openvino/sdxl-base
+```
+
+Place the converted directory at `models/openvino/<name>`; it is discovered automatically as an OpenVINO runtime. `OPENVINO_DEVICE` selects `GPU` (default), `NPU`, `CPU`, or `AUTO`; NPU favors fixed, smaller resolutions.
+
 `tools/setup_models.py` creates hard links from the Hugging Face cache according to this layout. The default cache is `.cache/huggingface/hub` under the user profile and can be overridden with `MODEL_CACHE`.
 
 ### Inference engines
 
 | Engine | Default port | Notes |
 |---|---:|---|
+| OpenVINO GenAI | 11284 | Native Intel GPU / NPU inference; loads OpenVINO IR model directories |
 | stable-diffusion.cpp | 1235 | Starts on demand; Vulkan local-weight inference for AMD, NVIDIA, and Intel |
 | TheNoise | 8002 | AMD ROCm / NVIDIA CUDA instruction-style editing; the official Windows bundle is selected for the GPU |
 | ComfyUI | 8188 | Node workflows; uses CUDA, ROCm, XPU, or Metal according to the installed PyTorch build |
@@ -429,7 +457,7 @@ ComfyUI needs a PyTorch build for the installed GPU: CUDA for NVIDIA, ROCm for A
 |---|---|---|
 | NVIDIA | ComfyUI (CUDA), TheNoise (CUDA) | stable-diffusion.cpp (Vulkan) |
 | AMD | VigenFlow / Ryzen AI (NPU), TheNoise (ROCm) | ComfyUI (ROCm), stable-diffusion.cpp (Vulkan) |
-| Intel | ComfyUI (XPU) | stable-diffusion.cpp (Vulkan) |
+| Intel | OpenVINO GenAI (GPU/NPU), ComfyUI (XPU) | stable-diffusion.cpp (Vulkan) |
 | Apple | ComfyUI (Metal) | Browser UI, model and LoRA management |
 
 When no vendor is detected or overridden, the workbench selects the default channel from `IGPU_DRAW_GPU_VENDOR`, `IGPU_DRAW_CPU_VENDOR`, and the actual ComfyUI PyTorch backend. Incompatible engines show as “hardware mismatch” and expose no install or start action. The official TheNoise, stable-diffusion.cpp, VigenFlow, and Ryzen AI runtimes are currently Windows-only; ComfyUI runs on Windows, Linux, and macOS.
@@ -461,6 +489,8 @@ Individual paths may also be set with `IGPU_DRAW_ENGINE_<ID>`, such as `IGPU_DRA
 | `IGPU_DRAW_GPU_VENDOR` | auto-detected | Override the GPU vendor: `amd`, `nvidia`, `intel`, or `apple` |
 | `IGPU_DRAW_CPU_VENDOR` | auto-detected | Override the CPU vendor for AMD NPU engine matching |
 | `IGPU_DRAW_COMFYUI_BACKEND` | auto-detected | Override the ComfyUI backend: `cuda`, `rocm`, `xpu`, `mps`, or `cpu` |
+| `OPENVINO_DEVICE` | `GPU` | OpenVINO device: `GPU`, `NPU`, `CPU`, or `AUTO` |
+| `OPENVINO_PYTHON` | `python` / `python3` | Python used to create the OpenVINO virtual environment |
 | `COMFYUI_ATTENTION` | `auto` | Attention backend: `auto`, `pytorch`, or `ck` on AMD ROCm |
 | `THENOISE_TARGET` | auto-detected | Force the TheNoise bundle target, such as `gfx1152` or `cuda` |
 | `IGPU_DRAW_RYZENAI_MODELS` | `./config/ryzenai-models` | Ryzen AI GenAI-SD weight cache |

@@ -26,11 +26,11 @@ const PCI_VENDORS = new Map([
 ]);
 
 const CHANNEL_RANKS = {
-  amd: { npu: 0, ryzenai: 1, thenoise: 2, comfyui: 3, "sd-cpp": 4, external: 5 },
-  nvidia: { comfyui: 0, thenoise: 1, "sd-cpp": 2, npu: 3, ryzenai: 4, external: 5 },
-  intel: { comfyui: 0, "sd-cpp": 1, thenoise: 2, npu: 3, ryzenai: 4, external: 5 },
-  apple: { comfyui: 0, "sd-cpp": 1, thenoise: 2, npu: 3, ryzenai: 4, external: 5 },
-  unknown: { comfyui: 0, "sd-cpp": 1, thenoise: 2, npu: 3, ryzenai: 4, external: 5 },
+  amd: { npu: 0, ryzenai: 1, thenoise: 2, comfyui: 3, "sd-cpp": 4, openvino: 6, external: 5 },
+  nvidia: { comfyui: 0, thenoise: 1, "sd-cpp": 2, npu: 3, ryzenai: 4, openvino: 6, external: 5 },
+  intel: { openvino: 0, comfyui: 1, "sd-cpp": 2, thenoise: 3, npu: 4, ryzenai: 5, external: 6 },
+  apple: { comfyui: 0, "sd-cpp": 1, thenoise: 2, npu: 3, ryzenai: 4, openvino: 6, external: 5 },
+  unknown: { comfyui: 0, "sd-cpp": 1, thenoise: 2, npu: 3, ryzenai: 4, openvino: 6, external: 5 },
 };
 
 let cached = null;
@@ -244,6 +244,7 @@ function supportsFor(vendor, devices, platform, cpu) {
     metal: platform === "darwin",
     vulkan: platform !== "darwin" && (vendors.has("amd") || vendors.has("nvidia") || vendors.has("intel")),
     npu: cpu === "amd",
+    openvino: vendors.has("intel") || cpu === "intel",
   };
 }
 
@@ -300,6 +301,9 @@ export function compareByChannel(left, right, hardware = hardwareProfile()) {
 // 引擎声明的厂商范围与当前硬件是否匹配。厂商未知时保持放行，避免探测失败
 // 把可用引擎误判成不可用；CPU 厂商用于 NPU 引擎，GPU 厂商用于图形引擎。
 export function engineCompatible(engine, hardware = hardwareProfile()) {
+  if (engine.id === "openvino" && hardware.cpuVendor === "intel") {
+    return true;
+  }
   if (Array.isArray(engine.cpuVendors) && hardware.cpuVendor !== "unknown"
     && !engine.cpuVendors.includes(hardware.cpuVendor)) {
     return false;
