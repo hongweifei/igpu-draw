@@ -166,6 +166,11 @@ function restore() {
     }
     const interrupted = RESUME_META.has(item.status);
     const stale = item.status === "failed" && item.error === STALE_INTERRUPTION;
+    const resumable = item.status === "failed"
+      && typeof item.target === "string"
+      && item.target !== ""
+      && existsSync(`${item.target}.part`);
+    const recoverable = interrupted || stale || resumable;
     const task = {
       id: item.id,
       kind: String(item.kind ?? "file"),
@@ -214,23 +219,26 @@ function restore() {
         }
       };
     }
-    if ((interrupted || stale) && task.retry === null && task.kind === "lora" && task.target !== "" && /^https?:\/\//i.test(task.source)) {
+    if (recoverable && task.retry === null && task.target !== "" && /^https?:\/\//i.test(task.source)) {
       task.retry = {
         kind: "download",
         url: task.source,
         result: {
+          root: typeof meta.root === "string" ? meta.root : "",
+          path: typeof meta.path === "string" ? meta.path : "",
           model: typeof meta.model === "string" ? meta.model : "",
           file: typeof meta.file === "string" ? meta.file : "",
         },
       };
     }
-    const runner = interrupted || stale
+    const runner = recoverable
       ? retryRunner(task)
       : null;
     if (runner !== null && task.target !== "") {
       task.runner = runner;
       task.status = "paused";
       task.phase = "服务重启，任务已暂停";
+      task.detail = "已保留下载进度，可以继续";
       task.error = null;
       task.finishedAt = null;
       task.pausable = true;
