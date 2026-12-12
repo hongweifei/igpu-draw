@@ -68,7 +68,8 @@ function extract(archive, target, signal) {
       reject(new Error("解压已中止"));
       return;
     }
-    const child = spawn("tar.exe", ["-xf", archive, "-C", target], { windowsHide: true });
+    const tar = process.platform === "win32" ? "tar.exe" : "tar";
+    const child = spawn(tar, ["-xf", archive, "-C", target], { windowsHide: true });
     let stderr = "";
     let aborted = false;
     const onAbort = () => {

@@ -13,6 +13,27 @@ import { resolveThennoiseInstall } from "./thenoise-release.mjs";
 import { ryzenAiInstallDirs } from "./ryzenai.mjs";
 
 const LOCAL_APP_DATA = process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local");
+
+function comfyuiExternalDirs() {
+  const home = os.homedir();
+  const candidates = [
+    process.env.COMFYUI_DIR,
+    ...(process.platform === "win32"
+      ? [path.join(LOCAL_APP_DATA, "Comfy-Desktop", "ComfyUI-Installs", "ComfyUI", "ComfyUI")]
+      : []),
+    ...(process.platform === "darwin"
+      ? [path.join(home, "ComfyUI"), path.join(home, "Documents", "ComfyUI")]
+      : []),
+    ...(process.platform === "linux"
+      ? [path.join(home, "ComfyUI"), path.join(home, "comfyui"), "/opt/ComfyUI"]
+      : []),
+  ];
+  return [...new Set(candidates.filter((item) => typeof item === "string" && item !== ""))];
+}
+
+export function engineSupported(engine) {
+  return engine.platforms === undefined || engine.platforms.includes(process.platform);
+}
 export const ENGINE_MANIFEST = ".igpu-draw-engine.json";
 
 // 引擎清单：标识、名称、端口、健康检查路径、安装目录里必须存在的文件。
@@ -25,6 +46,7 @@ export const ENGINES = [
     marker: "python.exe",
     versionFile: "version.txt",
     note: "ROCm / CUDA 指令式编辑，Anima Turbo 走这条通道",
+    platforms: ["win32"],
     install: {
       label: "TheNoise 官方 Windows 发行包",
       resolve: resolveThennoiseInstall,
@@ -40,6 +62,7 @@ export const ENGINES = [
     versionCommand: ["--version"],
     versionCommandPattern: /commit\s+([0-9a-f]+)/i,
     note: "按需启动的本地权重通道，可配合自定义模型使用",
+    platforms: ["win32"],
     install: {
       label: "stable-diffusion.cpp 官方 Windows Vulkan 构建",
       resolve: resolveSdCppInstall,
@@ -68,6 +91,7 @@ export const ENGINES = [
     marker: "start_windows.bat",
     versionFile: "VERSION",
     note: "NPU 加速，FLUX.2 Klein 4B 走这条通道",
+    platforms: ["win32"],
     // 程序包放在引擎目录的 runtime 子目录，权重根在程序包目录的上一级：
     // 服务端与权重准备工具都按这个相对位置解析权重，两边必须落在同一个目录。
     packageSubdir: "runtime",
@@ -84,6 +108,7 @@ export const ENGINES = [
     health: null,
     marker: "GenAI-SD/test/run.py",
     note: "AMD NPU 官方 GenAI-SD，按需载入参数量化模型",
+    platforms: ["win32"],
     versionFromDirectory: true,
     managedLabel: "AMD Ryzen AI Software",
     onDemand: true,
@@ -138,6 +163,9 @@ function enginePackageDir(engine) {
 
 // 解析一个引擎的安装位置，返回目录与来源；找不到返回 null。
 export function locateEngine(engine) {
+  if (!engineSupported(engine)) {
+    return null;
+  }
   const configured = configuredPaths()[engine.id];
   const configuredPath = typeof configured === "string"
     ? configured
@@ -213,6 +241,7 @@ export async function engineStates() {
       note: engine.note,
       port: engine.port,
       marker: engine.marker,
+      supported: engineSupported(engine),
       installed: location !== null,
       directory: location?.directory ?? null,
       source: location?.source ?? null,

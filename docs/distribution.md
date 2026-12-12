@@ -5,16 +5,18 @@
 ## 构建命令
 
 ```bash
-npm run build:portable
+npm run build:portable   # 当前系统，附带 Node.js
+npm run build:slim       # 当前系统，要求 Node.js 20+
 ```
 
-生成带 `node.exe` 的 Windows x64 便携包，目标机器不需要安装 Node.js。
+Windows 生成带 `node.exe` 的 ZIP；Linux 和 macOS 生成带 `node` 的 `.tar.gz`。精简包不附带 Node.js。
+
+跨平台构建必须使用 `--slim`，因为构建机只能提供当前系统的 Node.js 可执行文件：
 
 ```bash
-npm run build:slim
+node tools/build-dist.mjs --target linux --slim
+node tools/build-dist.mjs --target darwin --slim
 ```
-
-生成精简包，目标机器必须有 Node.js 20 或更新版本。
 
 默认输出到 `dist/`：
 
@@ -23,8 +25,9 @@ dist/
 ├─ igpu-draw-<version>-windows-x64/
 ├─ igpu-draw-<version>-windows-x64.zip
 ├─ igpu-draw-<version>-windows-x64.zip.sha256
-├─ igpu-draw-<version>-windows-x64-slim/
-└─ igpu-draw-<version>-windows-x64-slim.zip
+├─ igpu-draw-<version>-linux-x64-slim/
+├─ igpu-draw-<version>-linux-x64-slim.tar.gz
+└─ igpu-draw-<version>-linux-x64-slim.tar.gz.sha256
 ```
 
 版本号来自 `package.json`，也可以在构建时覆盖：
@@ -35,27 +38,35 @@ node tools/build-dist.mjs --with-node --version 0.2.0
 
 ## 便携包行为
 
-- `start.cmd` 使用包内的 `node.exe`，自动打开 `http://127.0.0.1:8765`。
+- Windows 的 `start.cmd` 使用包内的 `node.exe`；Linux 和 macOS 的 `start.sh` 使用包内的 `node`。
+- 启动脚本自动打开 `http://127.0.0.1:8765`。
 - 默认使用包内目录：`models/`、`engines/`、`config/`、`results/`。
-- 已经在环境变量中设置的 `MODEL_DIR`、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_RESULTS`、`IGPU_DRAW_CONFIG` 优先，不会被启动脚本覆盖。
+- 已经设置的 `MODEL_DIR`、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_RESULTS`、`IGPU_DRAW_CONFIG` 优先，不会被启动脚本覆盖。
 - 模型和引擎按需下载或安装，不塞进压缩包。
 - 便携包附带 Node.js 的许可证文件。
+- Linux 和 macOS 解压后执行 `chmod +x start.sh && ./start.sh`。
+
+## 平台范围
+
+Windows 分发包含全部推理引擎。Linux 与 macOS 分发包含 Node.js 服务、浏览器界面和 ComfyUI 通道；TheNoise、stable-diffusion.cpp、VigenFlow 与 Ryzen AI 的官方运行时目前只有 Windows 版本，界面会把它们标记为当前平台不支持。
 
 ## 发布流程
 
-`.github/workflows/release.yml` 在标签 `v*` 或手动触发时构建 Windows 分发包：
+`.github/workflows/release.yml` 在标签 `v*` 或手动触发时构建三个平台的分发包：
 
-1. 使用 GitHub Actions 的 Windows runner；
-2. 生成便携版和精简版；
-3. 上传 ZIP 与 SHA-256 到 Actions artifact；
-4. 标签构建时同时创建 GitHub Release 并附上文件。
+1. Windows runner 生成 Windows 便携版与精简版，Linux 与 macOS runner 生成对应的精简包；
+2. 每个 runner 上传自己的压缩包与 SHA-256；
+3. 发布任务汇总全部产物；
+4. 标签构建时创建 GitHub Release 并附上全部文件。
+
+Linux 与 macOS 也可以按源码运行，或用 `--target` 在本机构建其他平台的精简包。
 
 ## 分发方案取舍
 
-- **便携 ZIP（推荐）**：解压即用，适合大多数 Windows 用户；体积主要来自约 100 MB 的 Node.js 运行时。
-- **精简 ZIP**：体积小，适合已经安装 Node.js 的开发者和服务器。
+- **便携包（推荐）**：Windows 为 ZIP，Linux 与 macOS 为 tar.gz；解压即用，体积主要来自 Node.js 运行时。
+- **精简包**：体积小，适合已经安装 Node.js 的开发者和服务器。
 - **安装器（Inno Setup / WiX）**：可以在此 ZIP 基础上增加开始菜单、卸载和文件关联，但会引入外部构建工具，当前不默认生成。
 - **单文件可执行程序（Node SEA）**：需要把静态资源和工作流一并嵌入或释放，构建与调试成本明显更高，当前不采用。
-- **自动更新**：需要签名、版本源和回滚策略，建议先稳定便携 ZIP，再单独设计。
+- **自动更新**：需要签名、版本源和回滚策略，建议先稳定便携包，再单独设计。
 
 Windows SmartScreen 会拦截未签名的可执行文件；正式发布前应使用代码签名证书。

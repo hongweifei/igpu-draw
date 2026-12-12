@@ -11,6 +11,9 @@ const versionChecks = new Map();
 let checkingVersions = false;
 
 function stateBadge(engine) {
+  if (engine.supported === false) {
+    return { text: "当前平台不支持", kind: "missing" };
+  }
   if (engine.running) {
     return { text: "运行中", kind: "running" };
   }
@@ -87,6 +90,11 @@ function buildEngineItem(engine) {
     engine.installed ? `${engine.source}：${engine.directory}` : `未找到 ${engine.marker}`,
   );
   item.append(where);
+
+  if (engine.supported === false) {
+    item.append(create("p", "hint", "该引擎只提供 Windows 运行时，当前平台不可用。"));
+    return item;
+  }
 
   const actions = create("div", "engine-actions");
   if (engine.onDemand) {

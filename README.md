@@ -80,12 +80,14 @@ flowchart LR
 
 ### 运行环境
 
-- Windows 10 / 11 x64。
+- Windows 10 / 11 x64 为完整支持平台。
+- Linux / macOS 可运行 Node.js 服务、浏览器界面与 ComfyUI 通道。
+- TheNoise、stable-diffusion.cpp、VigenFlow 与 Ryzen AI 的官方运行包目前只提供 Windows 版本；这些引擎会在其他平台标记为不可用。
 - Node.js 20 或更新版本。
 - 至少一个可用的推理后端及其运行时。
 - 不需要 `npm install`，项目没有第三方 Node.js 依赖。
 
-ComfyUI 可以通过 ComfyUI Desktop 独立安装；stable-diffusion.cpp、TheNoise 与 VigenFlow 都可以在界面内安装，也可以在 `engines.json` 中指定已有运行时。stable-diffusion.cpp 按需启动，不再随工作台启动。
+ComfyUI 可以独立安装；Windows 上工作台会从 ComfyUI Desktop 的常见位置发现它，Linux 与 macOS 可以用 `COMFYUI_DIR` 指向安装目录，或放在 `~/ComfyUI`、`~/Documents/ComfyUI`。stable-diffusion.cpp、TheNoise 与 VigenFlow 可以在界面内安装，也可以在 `engines.json` 中指定已有运行时；它们的官方运行时目前只提供 Windows 版本。stable-diffusion.cpp 按需启动，不再随工作台启动。
 
 Ryzen AI 使用 AMD 官方安装的 GenAI-SD 与 `ryzen-ai-<版本>` Python 环境，工作台自动识别 `C:\Program Files\RyzenAI` 下的版本目录。生成时启动一次性进程，结束后释放 NPU 内存；官方权重缓存在 `config/ryzenai-models`，也可以用 `IGPU_DRAW_RYZENAI_MODELS` 指向其他目录。
 
@@ -102,16 +104,29 @@ start.cmd
 node server\index.mjs
 ```
 
+Linux / macOS：
+
+```bash
+chmod +x start.sh
+./start.sh
+```
+
+`start.sh` 默认使用项目内的 `models/`、`engines/`、`config/` 与 `results/`，并支持 `MODEL_DIR`、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_RESULTS`、`IGPU_DRAW_CONFIG`、`PORT` 覆盖。
+
 然后访问 <http://127.0.0.1:8765>。
 
 ### 分发构建
 
 ```bash
-npm run build:portable   # 附带 Node.js 的 Windows 便携包
-npm run build:slim       # 不附带 Node.js，要求 Node.js 20+
+npm run build:portable   # 当前系统的便携包，附带 Node.js
+npm run build:slim       # 当前系统的精简包，要求 Node.js 20+
+node tools/build-dist.mjs --target linux --slim
+node tools/build-dist.mjs --target darwin --slim
 ```
 
-输出在 `dist/`：解压版目录、ZIP 与 SHA-256。便携包的 `start.cmd` 使用包内 `node.exe`，模型和引擎通过包内 `models/`、`engines/` 目录管理，也可用环境变量指向其他位置。模型权重、引擎运行时、配置、结果和下载缓存不会打进分发包。
+Windows 输出 ZIP，Linux 与 macOS 输出 `.tar.gz`，同时给出 SHA-256。目标系统默认是当前系统；跨平台构建使用 `--target`，并且必须加 `--slim`。便携包的启动脚本使用包内 `node` 或 `node.exe`，模型和引擎通过包内 `models/`、`engines/` 目录管理，也可以用环境变量指向其他位置。模型权重、引擎运行时、配置、结果和下载缓存不会打进分发包。
+
+Linux 与 macOS 的包解压后执行 `chmod +x start.sh && ./start.sh`。
 
 详细方案与安装器、单文件、自动更新的取舍见 [docs/distribution.md](docs/distribution.md)。
 
@@ -144,7 +159,7 @@ models/
 └─ loras/
 ```
 
-ComfyUI 使用自己的 `models` 目录；工作台会从 ComfyUI Desktop 的安装位置自动发现它，也会读取 `extra_model_paths.yaml` 中的额外路径。模型站点下载时可以选择工作台目录或 ComfyUI 目录。
+ComfyUI 使用自己的 `models` 目录；工作台会按平台发现 ComfyUI 安装，也会读取 `extra_model_paths.yaml` 中的额外路径。模型站点下载时可以选择工作台目录或 ComfyUI 目录。
 
 `tools/setup_models.py` 可以根据上述目录约定，从 Hugging Face 缓存建立硬链接。默认缓存位于用户目录下的 `.cache/huggingface/hub`，可用 `MODEL_CACHE` 覆盖。
 
@@ -205,9 +220,10 @@ TheNoise 安装会读取当前 AMD 显卡的 PCI 标识，从 [lemonade-sdk/then
 │  ├─ workflows/           # ComfyUI API 工作流
 │  └─ ...
 ├─ tools/setup_models.py   # 按目录约定建立模型链接
-├─ tools/build-dist.mjs    # Windows 分发构建
+├─ tools/build-dist.mjs    # 跨平台分发构建
 ├─ package.json            # 版本与脚本，无第三方依赖
 ├─ start.cmd               # Windows 启动入口
+├─ start.sh                # Linux / macOS 启动入口
 └─ README.md
 ```
 
@@ -293,12 +309,14 @@ The server is split into core, API, backends, engines, models, generation, workf
 
 ### Requirements
 
-- Windows 10 / 11 x64.
+- Windows 10 / 11 x64 is the fully supported platform.
+- Linux / macOS can run the Node.js server, browser UI, and ComfyUI channel.
+- The official TheNoise, stable-diffusion.cpp, VigenFlow, and Ryzen AI runtimes are Windows-only; those engines are marked unavailable on other platforms.
 - Node.js 20 or newer.
 - At least one usable inference backend and its runtime.
 - No `npm install`: the project has no third-party Node.js dependencies.
 
-ComfyUI can be installed through ComfyUI Desktop. stable-diffusion.cpp, TheNoise, and VigenFlow can be installed from the engine panel, or an existing runtime can be registered in `engines.json`. stable-diffusion.cpp starts on demand instead of at workbench startup.
+ComfyUI can be installed independently. On Windows the workbench finds ComfyUI Desktop in its usual locations; on Linux and macOS, point `COMFYUI_DIR` at the installation or place it under `~/ComfyUI` or `~/Documents/ComfyUI`. stable-diffusion.cpp, TheNoise, and VigenFlow can be installed from the engine panel, or an existing runtime can be registered in `engines.json`; their official runtimes are currently Windows-only. stable-diffusion.cpp starts on demand instead of at workbench startup.
 
 Ryzen AI uses the GenAI-SD project and `ryzen-ai-<version>` Python environment from the official AMD installation. The workbench discovers version directories under `C:\Program Files\RyzenAI`. Each generation starts a one-shot process and releases NPU memory when it exits. Official weights are cached in `config/ryzenai-models`; set `IGPU_DRAW_RYZENAI_MODELS` to use another directory.
 
@@ -315,16 +333,31 @@ Or:
 node server\index.mjs
 ```
 
+Linux / macOS:
+
+```bash
+chmod +x start.sh
+./start.sh
+```
+
+`start.sh` uses project-local `models/`, `engines/`, `config/`, and `results/`; `MODEL_DIR`, `IGPU_DRAW_ENGINES`, `IGPU_DRAW_RESULTS`, `IGPU_DRAW_CONFIG`, and `PORT` override them.
+
 Open <http://127.0.0.1:8765>.
 
 ### Distribution
 
 ```bash
-npm run build:portable   # Windows portable package with Node.js
-npm run build:slim       # smaller package; requires Node.js 20+
+npm run build:portable   # portable package for the current system with Node.js
+npm run build:slim       # smaller package for the current system; requires Node.js 20+
+node tools/build-dist.mjs --target linux --slim
+node tools/build-dist.mjs --target darwin --slim
 ```
 
-Outputs go to `dist/`: an unpacked directory, a ZIP, and a SHA-256 file. The portable launcher uses its bundled `node.exe` and local `models/`, `engines/`, `config/`, and `results/` directories; environment variables can point elsewhere. Model weights, engine runtimes, configuration, results, and download caches are excluded. See [docs/distribution.md](docs/distribution.md) for installer, single-executable, signing, and auto-update tradeoffs.
+Windows outputs a ZIP; Linux and macOS output `.tar.gz`; both include a SHA-256 file. The target defaults to the current system. Cross-platform builds use `--target` and require `--slim`. The portable launcher uses its bundled `node` or `node.exe` and local `models/`, `engines/`, `config/`, and `results/` directories; environment variables can point elsewhere. Model weights, engine runtimes, configuration, results, and download caches are excluded.
+
+On Linux and macOS, extract the package and run `chmod +x start.sh && ./start.sh`.
+
+See [docs/distribution.md](docs/distribution.md) for installer, single-executable, signing, and auto-update tradeoffs.
 
 First run:
 
@@ -355,7 +388,7 @@ models/
 └─ loras/
 ```
 
-ComfyUI uses its own `models` directory. The workbench auto-detects a ComfyUI Desktop installation and also reads additional paths from `extra_model_paths.yaml`. Model downloads can target either the workbench root or the ComfyUI root.
+ComfyUI uses its own `models` directory. The workbench discovers the ComfyUI installation per platform and also reads additional paths from `extra_model_paths.yaml`. Model downloads can target either the workbench root or the ComfyUI root.
 
 `tools/setup_models.py` creates hard links from the Hugging Face cache according to this layout. The default cache is `.cache/huggingface/hub` under the user profile and can be overridden with `MODEL_CACHE`.
 
@@ -416,9 +449,10 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 │  ├─ workflows/           # ComfyUI API workflows
 │  └─ ...
 ├─ tools/setup_models.py   # Link models into the expected layout
-├─ tools/build-dist.mjs    # Windows distribution build
+├─ tools/build-dist.mjs    # Cross-platform distribution build
 ├─ package.json            # Version and scripts; no third-party dependencies
 ├─ start.cmd               # Windows launcher
+├─ start.sh                # Linux / macOS launcher
 └─ README.md
 ```
 

@@ -6,7 +6,7 @@
 import { findPreset } from "../models/catalog.mjs";
 import { byEngine } from "../backends/index.mjs";
 import { installEngine, installState } from "./installer.mjs";
-import { ENGINES, engineStates, findEngine } from "./registry.mjs";
+import { ENGINES, engineStates, engineSupported, findEngine } from "./registry.mjs";
 import { installedVersion } from "./version.mjs";
 import { prepareStates, prepareWeights, weightModels } from "./weights.mjs";
 
@@ -35,6 +35,9 @@ export async function engineAction(id, action, body) {
   const engine = findEngine(id);
   if (engine === null) {
     throw new Error(`未知的引擎：${id}`);
+  }
+  if (!engineSupported(engine)) {
+    throw new Error(`${engine.label} 不支持当前平台：${process.platform}`);
   }
   const backend = byEngine(id);
 

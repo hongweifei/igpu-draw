@@ -102,6 +102,9 @@ function parseCounters(stdout, memoryTotal) {
 }
 
 function readGpu(memory) {
+  if (process.platform !== "win32") {
+    return Promise.resolve(null);
+  }
   if (Date.now() - gpuCache.at < GPU_CACHE_TTL_MS) {
     return Promise.resolve(gpuCache.value);
   }

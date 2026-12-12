@@ -127,6 +127,18 @@ async function probe() {
   }
 }
 
+function pythonExecutable(home) {
+  const candidates = process.platform === "win32"
+    ? [path.join(home, ".venv", "Scripts", "python.exe"), path.join(home, "python_embeded", "python.exe")]
+    : [path.join(home, ".venv", "bin", "python"), path.join(home, "venv", "bin", "python")];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return process.platform === "win32" ? "python" : "python3";
+}
+
 export async function ensure(context = null) {
   requireEngine(engineId);
   const existing = await probe();
@@ -137,7 +149,7 @@ export async function ensure(context = null) {
   mkdirSync(path.dirname(LOG_FILE), { recursive: true });
   const log = openSync(LOG_FILE, "w");
   serverProcess = spawn(
-    path.join(home, ".venv", "Scripts", "python.exe"),
+    pythonExecutable(home),
     launchArgs(),
     {
       cwd: home,

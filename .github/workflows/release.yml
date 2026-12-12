@@ -1,4 +1,4 @@
-name: Windows distribution
+name: Distribution
 
 on:
   workflow_dispatch:
@@ -11,7 +11,17 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            portable: true
+          - os: ubuntu-latest
+            portable: false
+          - os: macos-latest
+            portable: false
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -21,25 +31,44 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Build portable and slim packages
-        shell: pwsh
+      - name: Build packages
+        shell: bash
         run: |
-          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME } else { "dev" }
-          node tools/build-dist.mjs --with-node --version $version
-          node tools/build-dist.mjs --slim --version $version
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            version="$GITHUB_REF_NAME"
+          else
+            version="dev"
+          fi
+          if [ "${{ matrix.portable }}" = "true" ]; then
+            node tools/build-dist.mjs --with-node --version "$version"
+          fi
+          node tools/build-dist.mjs --slim --version "$version"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: igpu-draw-windows
+          name: igpu-draw-${{ matrix.os }}
+          if-no-files-found: ignore
           path: |
             dist/*.zip
+            dist/*.tar.gz
             dist/*.sha256
 
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/*.zip
+            dist/*.tar.gz
             dist/*.sha256

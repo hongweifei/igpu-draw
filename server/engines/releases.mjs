@@ -48,7 +48,10 @@ export async function latestGithubRelease(repo) {
       throw new Error(`GitHub 返回 ${response.status}`);
     }
     release = await response.json();
-  } catch {
+  } catch (error) {
+    if (process.platform !== "win32") {
+      throw error;
+    }
     release = releaseViaPowerShell(repo);
   }
   if (!Array.isArray(release.assets)) {
