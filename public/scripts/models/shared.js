@@ -32,6 +32,9 @@ export function groupModels(presets) {
 
 // 预设名去掉模型系列前缀，得到简短运行方式名。
 export function variantLabel(preset) {
+  if (typeof preset.variant === "string" && preset.variant !== "") {
+    return preset.variant;
+  }
   const model = preset.modelLabel ?? preset.family ?? "";
   if (model !== "" && preset.label !== model && preset.label.startsWith(model)) {
     const rest = preset.label.slice(model.length).trim();

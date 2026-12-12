@@ -13,7 +13,6 @@ import { allPresets, channelLabel, presetModelId, presetModelLabel } from "./cat
 import { readModelMetadata } from "../core/safetensors.mjs";
 import { MODEL_EXTENSIONS, findModelInRoot, modelRoots, rootById, rootForPreset, safeModelPath } from "./roots.mjs";
 import { MODEL_SOURCES, findCachedSource, sourceForPath, sourceUrl } from "./sources.mjs";
-import { openvinoModelReady } from "./presets/openvino.mjs";
 
 const CATEGORY_LABELS = {
   checkpoints: "检查点",
@@ -234,24 +233,10 @@ function presetRequirements(preset, roots) {
     return Object.entries(config.models).map(([role, file]) => requirement(role, file, root));
   }
   if (preset.channel === "openvino") {
-    const directory = root?.available === true && typeof config.model === "string"
-      ? path.join(root.directory, config.model)
-      : "";
-    const present = openvinoModelReady(config.model);
-    return [{
-      role: "OpenVINO 模型目录",
-      path: config.model,
-      present,
-      bytes: 0,
-      foundDirectory: present ? directory : "",
-      foundLabel: present ? config.model : "",
-      root: "openvino",
-      rootLabel: root?.label ?? "OpenVINO 模型",
-      rootDirectory: root?.directory ?? "",
-      rootAvailable: root?.available === true,
-      sourceId: null,
-      directory: true,
-    }];
+    const item = requirement("OpenVINO 模型目录", config.model, root);
+    item.directory = true;
+    item.managed = true;
+    return [item];
   }
   return [];
 }
@@ -266,35 +251,53 @@ function presetView(preset, roots) {
   const rootId = rootForPreset(preset);
   const root = roots.get(rootId) ?? null;
   const openvino = preset.channel === "openvino";
+  const installableOpenvino = openvino && typeof preset.config.catalogId === "string";
+  if (installableOpenvino) {
+    for (const item of requirements) {
+      if (item.root === "openvino") {
+        item.rootAvailable = true;
+      }
+    }
+  }
+  const ready = npu ? npuReady : requirements.length > 0 && requirements.every((item) => item.present);
   return {
     id: preset.id,
     label: preset.label,
     modelId: presetModelId(preset),
     modelLabel: presetModelLabel(preset),
+    variant: preset.variant ?? null,
     channel: preset.channel,
     channelLabel: channelLabel(preset.channel),
     root: rootId,
     rootLabel: npu ? "VigenFlow 权重" : root?.label ?? (rootId === "comfyui" ? "ComfyUI 模型" : rootId === "openvino" ? "OpenVINO 模型" : "工作台模型"),
     rootDirectory: npu ? "" : root?.directory ?? "",
-    rootAvailable: npu ? true : root?.available === true,
+    rootAvailable: npu || installableOpenvino ? true : root?.available === true,
     custom: preset.custom === true,
     note: npu
       ? npuReady
         ? "VigenFlow 权重已准备。"
         : "VigenFlow 权重尚未准备，在引擎面板准备后再装载。"
       : openvino
-        ? requirements[0]?.present
-          ? `OpenVINO IR 模型目录：${root?.directory ?? ""}`
-          : "OpenVINO 模型目录不存在；先把转换后的 IR 模型放到 OpenVINO 模型根目录。"
+        ? preset.note
         : preset.channel === "comfyui"
           ? root === null || !root.available
             ? "没有找到 ComfyUI 模型目录；先安装或配置 ComfyUI。"
             : `检查 ComfyUI 主模型目录与额外搜索路径：${root.directory}`
           : "",
+    openvino: openvino
+      ? {
+          catalogId: preset.config.catalogId ?? null,
+          repo: preset.config.repo ?? "",
+          bytes: Number(preset.config.bytes) || 0,
+          precision: preset.config.precision ?? "",
+          task: preset.config.kind === "inpaint" ? "inpainting" : "text-to-image",
+          installable: typeof preset.config.catalogId === "string" && preset.config.catalogId !== "",
+        }
+      : null,
     npu,
     weightsReady: npuReady,
     requirements,
-    ready: npu ? npuReady : requirements.length > 0 && requirements.every((item) => item.present),
+    ready,
   };
 }
 

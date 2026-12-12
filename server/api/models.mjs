@@ -10,6 +10,7 @@ import {
   installRepositoryModel,
 } from "../models/install.mjs";
 import { deleteModel, modelView } from "../models/inventory.mjs";
+import { deleteOpenvinoModel, installOpenvinoModel } from "../models/openvino-install.mjs";
 import {
   cancelRyzenAiInstall,
   deleteRyzenAiModel,
@@ -32,6 +33,8 @@ export const routes = [
     };
   }),
   postJson(/^\/api\/models\/thenoise-recipes\/sync$/, () => enqueueThenoiseRecipeSync()),
+  postJson(/^\/api\/models\/openvino\/install$/, (body) => installOpenvinoModel(body.id)),
+  postJson(/^\/api\/models\/openvino\/delete$/, (body) => deleteOpenvinoModel(body.id)),
   get(/^\/api\/models\/ryzenai$/, () => ryzenAiModelView()),
   postJson(/^\/api\/models\/ryzenai\/install$/, (body) => installRyzenAiModel(body.id, body.repair === true)),
   postJson(/^\/api\/models\/ryzenai\/open$/, (body) => openRyzenAiModelDirectory(body.id)),

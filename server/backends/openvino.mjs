@@ -177,7 +177,7 @@ export async function load(preset = null, context = null) {
     }
     await request("/load", {
       model: openvinoModelPath(preset.config.model),
-      kind: "text",
+      kind: preset.config.kind === "inpaint" ? "inpaint" : "text",
       device: DEVICE,
     }, 300000);
     loadedPresetId = preset.id;

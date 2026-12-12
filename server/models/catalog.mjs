@@ -53,6 +53,9 @@ function presetSupportsMask(preset) {
   if (preset.channel === "comfyui") {
     return preset.config.inpaint !== undefined;
   }
+  if (preset.channel === "openvino") {
+    return preset.config.mask === true;
+  }
   return findChannel(preset.channel)?.mask === true;
 }
 
@@ -137,6 +140,7 @@ export function catalogView(backend) {
       family: preset.family,
       modelId: presetModelId(preset),
       modelLabel: presetModelLabel(preset),
+      variant: preset.variant ?? null,
       promptStyle: preset.promptStyle,
       promptStyleLabel: promptStyleLabel(preset.promptStyle),
       steps: preset.steps,

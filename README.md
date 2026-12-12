@@ -28,7 +28,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 
 - **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise、VigenFlow 与 Ryzen AI 使用同一套请求、作业与结果模型；默认通道按硬件厂商与已安装引擎排序。
 - **硬件适配**：ComfyUI 按实际 PyTorch 后端使用 NVIDIA CUDA、AMD ROCm、Intel XPU 或 Apple Metal；TheNoise 区分 NVIDIA CUDA 与 AMD ROCm；stable-diffusion.cpp 走 Vulkan；VigenFlow 与 Ryzen AI 仅在 AMD NPU 上提供。
-- **Intel OpenVINO**：OpenVINO GenAI 专用通道加载 OpenVINO IR 模型目录，使用 Intel GPU、NPU 或 CPU 推理；模型放在 `models/openvino/` 下即可自动进入模型选择器。
+- **Intel OpenVINO**：OpenVINO GenAI 专用通道加载 OpenVINO IR 模型目录，使用 Intel GPU、NPU 或 CPU 推理。模型管理提供 Stable Diffusion 1.5、LCM Dreamshaper v7、SDXL Base 1.0、DreamShaper 8 Inpainting、Juggernaut XL v9 与 FLUX.1 schnell 的官方预转换模型，按 FP16、INT8 或 INT4 选择并直接下载；本地转换的目录放入 `models/openvino/` 后也会自动进入模型选择器。
 - **模型与运行方式**：创作画布顶部只列出依赖就绪、当前可直接运行的方式；缺少权重或引擎的模型留在模型管理中处理。同一模型可以挂 TheNoise、ComfyUI、VigenFlow、Ryzen AI 等不同运行方式，并分别保存默认参数。
 - **TheNoise 官方配方**：配方不随代码分发；模型管理里的「更新 TheNoise 配方」通过统一下载管理器从官方仓库同步最新清单到配置目录，并复用已安装的文本编码器、VAE 与同名主模型。首次使用 TheNoise 模型前同步一次。
 - **工作区导航**：创作、内容库与工作流集中在顶栏，模型选择放在创作页内。
@@ -166,7 +166,20 @@ models/
 ComfyUI 使用自己的 `models` 目录；工作台会按平台发现 ComfyUI 安装，也会读取 `extra_model_paths.yaml` 中的额外路径。模型站点下载时可以选择工作台目录或 ComfyUI 目录。
 
 ComfyUI 的 Python 环境需要安装对应厂商的 PyTorch：NVIDIA 使用 CUDA 轮子，AMD 使用 ROCm 轮子，Intel 使用 XPU 轮子，macOS 使用 Metal。工作台启动 ComfyUI 时读取 `torch.version.cuda`、`torch.version.hip`、`torch.xpu` 与 `torch.backends.mps`，按实际后端生成参数；探测不适配时可用 `IGPU_DRAW_COMFYUI_BACKEND` 覆盖。
-OpenVINO GenAI 是 Intel 专用通道。引擎面板会使用 `OPENVINO_PYTHON` 指定的 Python 创建 `engines/openvino` 虚拟环境并安装 `openvino-genai`；请选择 OpenVINO 支持的 Python 版本（例如 3.10–3.13），也可以通过 `IGPU_DRAW_ENGINE_OPENVINO` 指向已有环境。模型目录需要先转换为 OpenVINO IR：
+OpenVINO GenAI 是 Intel 专用通道。引擎面板会使用 `OPENVINO_PYTHON` 指定的 Python 创建 `engines/openvino` 虚拟环境并安装 `openvino-genai`；请选择 OpenVINO 支持的 Python 版本（例如 3.10–3.13），也可以通过 `IGPU_DRAW_ENGINE_OPENVINO` 指向已有环境。
+
+模型管理里直接列出并下载 OpenVINO 官方预转换模型，下载进入统一下载管理器：
+
+- Stable Diffusion 1.5
+- LCM Dreamshaper v7
+- Stable Diffusion XL Base 1.0
+- DreamShaper 8 Inpainting
+- Juggernaut XL v9
+- FLUX.1 schnell
+
+每个模型提供可用的 FP16、INT8 或 INT4 版本。DreamShaper 8 Inpainting 在创作页启用局部重绘；其他模型支持文生图与图生图。FLUX.1 schnell 文件较大，FP16 版本超过 30 GB，优先选择 INT8 或 INT4。
+
+本地模型也可以先用 `optimum-cli` 转换：
 
 ```bash
 pip install "optimum[openvino]"
@@ -430,7 +443,20 @@ ComfyUI uses its own `models` directory. The workbench discovers the ComfyUI ins
 
 ComfyUI needs a PyTorch build for the installed GPU: CUDA for NVIDIA, ROCm for AMD, XPU for Intel, and Metal on macOS. When launching ComfyUI, the workbench reads `torch.version.cuda`, `torch.version.hip`, `torch.xpu`, and `torch.backends.mps` and builds its arguments for the detected backend; set `IGPU_DRAW_COMFYUI_BACKEND` to override.
 
-OpenVINO GenAI is the dedicated Intel channel. The engine panel creates an `engines/openvino` virtual environment with the Python named by `OPENVINO_PYTHON` and installs `openvino-genai`; use a Python version supported by OpenVINO (for example 3.10–3.13), or point `IGPU_DRAW_ENGINE_OPENVINO` at an existing environment. Convert models to OpenVINO IR first:
+OpenVINO GenAI is the dedicated Intel channel. The engine panel creates an `engines/openvino` virtual environment with the Python named by `OPENVINO_PYTHON` and installs `openvino-genai`; use a Python version supported by OpenVINO (for example 3.10–3.13), or point `IGPU_DRAW_ENGINE_OPENVINO` at an existing environment.
+
+Model management lists and downloads official pre-converted OpenVINO models through the unified download manager:
+
+- Stable Diffusion 1.5
+- LCM Dreamshaper v7
+- Stable Diffusion XL Base 1.0
+- DreamShaper 8 Inpainting
+- Juggernaut XL v9
+- FLUX.1 schnell
+
+Each model provides its available FP16, INT8, or INT4 variants. DreamShaper 8 Inpainting enables the inpainting mode; the others support text-to-image and image-to-image. FLUX.1 schnell is large: the FP16 variant exceeds 30 GB, so prefer INT8 or INT4.
+
+Locally converted models can still be installed with `optimum-cli`:
 
 ```bash
 pip install "optimum[openvino]"

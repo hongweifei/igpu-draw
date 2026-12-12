@@ -77,6 +77,42 @@ function unloadPresetFromManager(preset, button) {
     });
 }
 
+function installOpenvinoPreset(preset, button) {
+  button.disabled = true;
+  statusText(`正在下载 OpenVINO 模型：${preset.label}`);
+  postJson("/api/models/openvino/install", { id: preset.openvino.catalogId })
+    .then((task) => {
+      statusText(`OpenVINO 模型已加入下载管理器 · ${task.phase}`);
+      setStatus("OpenVINO 模型下载中", preset.label);
+    })
+    .catch((error) => {
+      button.disabled = false;
+      statusText(`OpenVINO 模型下载失败：${error.message}`);
+      showToast("OpenVINO 模型下载失败", { detail: error.message, kind: "error" });
+    });
+}
+
+function deleteOpenvinoPreset(preset, button) {
+  const confirmed = window.confirm(
+    `删除 OpenVINO 模型？\n\n${preset.label}\n\n只删除本地 IR 模型目录，不会删除其他模型或配置。此操作无法撤销。`,
+  );
+  if (!confirmed) {
+    return;
+  }
+  button.disabled = true;
+  postJson("/api/models/openvino/delete", { id: preset.openvino.catalogId })
+    .then(() => {
+      statusText(`已删除 OpenVINO 模型：${preset.label}`);
+      setStatus("OpenVINO 模型已删除", preset.label);
+      return loadBase();
+    })
+    .catch((error) => {
+      button.disabled = false;
+      statusText(`OpenVINO 模型删除失败：${error.message}`);
+      showToast("OpenVINO 模型删除失败", { detail: error.message, kind: "error" });
+    });
+}
+
 function buildPresetActions(preset) {
   const row = create("div", "resource-preset-actions");
   if (presetLoaded(preset)) {
@@ -104,6 +140,17 @@ function buildPresetActions(preset) {
       void deleteCustomPreset(preset);
     }));
   }
+  if (preset.openvino?.installable === true) {
+    if (preset.ready === true) {
+      row.append(makeButton("删除", "ghost tiny danger-text", (event) => {
+        deleteOpenvinoPreset(preset, event.currentTarget);
+      }));
+    } else {
+      row.append(makeButton("下载模型", "ghost tiny", (event) => {
+        installOpenvinoPreset(preset, event.currentTarget);
+      }));
+    }
+  }
   row.append(makeButton("参数", "ghost tiny", () => {
     openModelSettings(preset.id);
   }));
@@ -114,8 +161,9 @@ function buildPreset(preset, sources, modelLabel, options = {}) {
   const card = create("article", "resource-preset");
   const head = create("div", "resource-preset-head");
   const variant = variantLabel(preset);
+  const base = preset.modelLabel ?? modelLabel;
   const title = options.flat === true
-    ? (preset.modelLabel ?? modelLabel)
+    ? (variant !== "" && variant !== base ? `${base} · ${variant}` : base)
     : (variant === modelLabel ? "默认运行方式" : variant);
   const name = create("strong", "", title);
   name.title = preset.label;
@@ -129,11 +177,12 @@ function buildPreset(preset, sources, modelLabel, options = {}) {
   }
   const missing = preset.requirements.filter((item) => !item.present).length;
   const unavailable = preset.npu !== true && preset.rootAvailable !== true;
+  const managedMissing = preset.openvino?.installable === true && missing > 0;
   head.append(
     badge(
       preset.npu
         ? preset.weightsReady === true ? "权重就绪" : "权重缺失"
-        : unavailable ? "模型目录缺失" : missing === 0 ? "就绪" : `缺少 ${missing} 个`,
+        : managedMissing ? "未下载" : unavailable ? "模型目录缺失" : missing === 0 ? "就绪" : `缺少 ${missing} 个`,
       preset.npu
         ? preset.weightsReady === true ? "ready" : "missing"
         : unavailable ? "missing" : missing === 0 ? "ready" : "missing",
@@ -154,6 +203,9 @@ function buildPreset(preset, sources, modelLabel, options = {}) {
   }
 
   for (const requirement of preset.requirements) {
+    if (requirement.managed === true && requirement.present !== true) {
+      continue;
+    }
     card.append(buildRequirement(requirement, sources));
   }
   const recipeDownload = buildRecipeDownload(preset, sources);
