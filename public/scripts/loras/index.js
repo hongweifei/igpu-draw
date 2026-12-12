@@ -319,3 +319,10 @@ export function locateLora(file) {
   setTimeout(() => target.classList.remove("located"), 1800);
   return true;
 }
+
+// 下载任务进入终态后重新读取当前通道，避免「已加入下载」一直留在按钮上。
+document.addEventListener("loras-changed", () => {
+  if (state.loraChannel !== "") {
+    void loadLoras(state.loraChannel, state.loraModel);
+  }
+});
