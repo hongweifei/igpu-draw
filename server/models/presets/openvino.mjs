@@ -82,10 +82,14 @@ function inferMask(directory, name) {
 
 function catalogPreset(model) {
   const bytes = Number(model.bytes) || 0;
+  const mode = model.mode === "convert" ? "convert" : "download";
+  const note = mode === "convert"
+    ? `从 ${model.repo} 在线转换为 OpenVINO IR · ${model.precision}`
+    : `OpenVINO 官方预转换 · ${model.precision} · ${(bytes / 1024 ** 3).toFixed(1)} GB`;
   return {
     id: `openvino-${model.id}`,
     label: `${model.family} ${model.precision}（OpenVINO）`,
-    note: `OpenVINO 官方预转换 · ${model.precision} · ${(bytes / 1024 ** 3).toFixed(1)} GB`,
+    note,
     recipe: "openvino",
     modelId: `openvino:${model.id.replace(/-(?:fp16|int8|int4)$/i, "")}`,
     family: model.family,
@@ -103,8 +107,11 @@ function catalogPreset(model) {
       model: model.directory,
       catalogId: model.id,
       repo: model.repo,
+      mode,
       bytes,
       precision: model.precision,
+      weightFormat: model.weightFormat ?? "",
+      convertTask: model.task ?? "stable-diffusion",
       kind: model.mask ? "inpaint" : "text",
       mask: model.mask === true,
       referenceLimit: 1,

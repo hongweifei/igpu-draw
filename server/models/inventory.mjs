@@ -298,6 +298,9 @@ function presetView(preset, roots) {
           repo: preset.config.repo ?? "",
           bytes: Number(preset.config.bytes) || 0,
           precision: preset.config.precision ?? "",
+          mode: preset.config.mode ?? "download",
+          weightFormat: preset.config.weightFormat ?? "",
+          convertTask: preset.config.convertTask ?? "stable-diffusion",
           task: preset.config.kind === "inpaint" ? "inpainting" : "text-to-image",
           installable: typeof preset.config.catalogId === "string" && preset.config.catalogId !== "",
         }

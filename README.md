@@ -168,7 +168,9 @@ ComfyUI 使用自己的 `models` 目录；工作台会按平台发现 ComfyUI �
 ComfyUI 的 Python 环境需要安装对应厂商的 PyTorch：NVIDIA 使用 CUDA 轮子，AMD 使用 ROCm 轮子，Intel 使用 XPU 轮子，macOS 使用 Metal。工作台启动 ComfyUI 时读取 `torch.version.cuda`、`torch.version.hip`、`torch.xpu` 与 `torch.backends.mps`，按实际后端生成参数；探测不适配时可用 `IGPU_DRAW_COMFYUI_BACKEND` 覆盖。
 OpenVINO GenAI 是 Intel 专用通道。引擎面板会使用 `OPENVINO_PYTHON` 指定的 Python 创建 `engines/openvino` 虚拟环境并安装 `openvino-genai`；请选择 OpenVINO 支持的 Python 版本（例如 3.10–3.13），也可以通过 `IGPU_DRAW_ENGINE_OPENVINO` 指向已有环境。
 
-模型管理里直接列出并下载 OpenVINO 官方预转换模型，下载进入统一下载管理器：
+OpenVINO GenAI 图像生成覆盖 Stable Diffusion 1.x / 2.x、LCM、SDXL、Stable Diffusion Inpainting、Stable Diffusion 3 / 3.5、FLUX.1、FLUX.2 Klein、Qwen-Image、Qwen-Image-2.1 与 Z-Image。模型管理既提供官方预转换权重，也可以从 Hugging Face Diffusers 模型在线转换。
+
+官方预转换模型直接下载，进入统一下载管理器：
 
 - Stable Diffusion 1.5
 - LCM Dreamshaper v7
@@ -176,10 +178,23 @@ OpenVINO GenAI 是 Intel 专用通道。引擎面板会使用 `OPENVINO_PYTHON` 
 - DreamShaper 8 Inpainting
 - Juggernaut XL v9
 - FLUX.1 schnell
+- FLUX.2 Klein 4B
 
 每个模型提供可用的 FP16、INT8 或 INT4 版本。DreamShaper 8 Inpainting 在创作页启用局部重绘；其他模型支持文生图与图生图。FLUX.1 schnell 文件较大，FP16 版本超过 30 GB，优先选择 INT8 或 INT4。
 
-本地模型也可以先用 `optimum-cli` 转换：
+其余架构在模型管理中显示「转换安装」，使用引擎自带的 `genai-cli` 转换为 OpenVINO IR：
+
+- Stable Diffusion 2.1
+- Stable Diffusion 3.5 Medium
+- Stable Diffusion XL Inpainting
+- Qwen Image
+- Qwen Image 2.1
+- Z-Image
+- Z-Image Turbo
+
+「导入与安装」里的「转换 OpenVINO 模型」可以输入任意 `owner/name` 的 Hugging Face Diffusers 模型、输出目录、转换任务与 FP16 / INT8 / INT4 精度。转换任务同样进入统一下载管理器。
+
+本地模型也可以用 `optimum-cli` 转换：
 
 ```bash
 pip install "optimum[openvino]"
@@ -445,7 +460,9 @@ ComfyUI needs a PyTorch build for the installed GPU: CUDA for NVIDIA, ROCm for A
 
 OpenVINO GenAI is the dedicated Intel channel. The engine panel creates an `engines/openvino` virtual environment with the Python named by `OPENVINO_PYTHON` and installs `openvino-genai`; use a Python version supported by OpenVINO (for example 3.10–3.13), or point `IGPU_DRAW_ENGINE_OPENVINO` at an existing environment.
 
-Model management lists and downloads official pre-converted OpenVINO models through the unified download manager:
+OpenVINO GenAI image generation covers Stable Diffusion 1.x / 2.x, LCM, SDXL, Stable Diffusion Inpainting, Stable Diffusion 3 / 3.5, FLUX.1, FLUX.2 Klein, Qwen-Image, Qwen-Image-2.1, and Z-Image. Model management provides official pre-converted weights and can convert Hugging Face Diffusers models online.
+
+Official pre-converted models download directly through the unified download manager:
 
 - Stable Diffusion 1.5
 - LCM Dreamshaper v7
@@ -453,10 +470,23 @@ Model management lists and downloads official pre-converted OpenVINO models thro
 - DreamShaper 8 Inpainting
 - Juggernaut XL v9
 - FLUX.1 schnell
+- FLUX.2 Klein 4B
 
 Each model provides its available FP16, INT8, or INT4 variants. DreamShaper 8 Inpainting enables the inpainting mode; the others support text-to-image and image-to-image. FLUX.1 schnell is large: the FP16 variant exceeds 30 GB, so prefer INT8 or INT4.
 
-Locally converted models can still be installed with `optimum-cli`:
+The remaining architectures appear as “Convert and install” and use the bundled `genai-cli` to produce OpenVINO IR:
+
+- Stable Diffusion 2.1
+- Stable Diffusion 3.5 Medium
+- Stable Diffusion XL Inpainting
+- Qwen Image
+- Qwen Image 2.1
+- Z-Image
+- Z-Image Turbo
+
+The “Convert OpenVINO model” form under Import & Install accepts any `owner/name` Hugging Face Diffusers model, output directory, conversion task, and FP16 / INT8 / INT4 precision. Conversion jobs use the same download manager.
+
+Locally converted models can also be installed with `optimum-cli`:
 
 ```bash
 pip install "optimum[openvino]"

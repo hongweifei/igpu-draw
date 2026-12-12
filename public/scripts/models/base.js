@@ -7,6 +7,7 @@ import { create, makeButton } from "../core/ui.js";
 import {
   buildCustomInstall,
   buildImportInstall,
+  buildOpenvinoConvert,
   buildRepositoryInstall,
   focusInstall,
 } from "./install.js";
@@ -382,6 +383,7 @@ function buildInstallSection(allRoots) {
   fragment.append(buildImportInstall(allRoots));
   fragment.append(buildRepositoryInstall(allRoots));
   fragment.append(buildCustomInstall(allRoots));
+  fragment.append(buildOpenvinoConvert());
   return fragment;
 }
 

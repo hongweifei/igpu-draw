@@ -12,6 +12,7 @@ import {
   openvinoModelRoot,
 } from "./presets/openvino.mjs";
 import { openvinoCatalogModel } from "./presets/openvino-catalog.mjs";
+import { enqueueOpenvinoConversion } from "./openvino-convert.mjs";
 
 const FETCH_TIMEOUT_MS = 30000;
 
@@ -130,6 +131,15 @@ export function installOpenvinoModel(id) {
   const model = openvinoCatalogModel(typeof id === "string" ? id : "");
   if (model === null) {
     throw new Error("未知的 OpenVINO 模型");
+  }
+  if (model.mode === "convert") {
+    return enqueueOpenvinoConversion({
+      repo: model.repo,
+      directory: model.directory,
+      weightFormat: model.weightFormat ?? "int8",
+      task: model.task ?? "stable-diffusion",
+      label: `${model.family} ${model.precision}`,
+    });
   }
   const target = path.join(openvinoModelRoot(), model.directory);
   if (isOpenvinoModelDirectory(target)) {

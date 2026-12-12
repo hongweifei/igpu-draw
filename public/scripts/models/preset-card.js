@@ -52,17 +52,19 @@ function unloadPreset(preset, button) {
 }
 
 function syncOpenvino(preset, button) {
+  const convert = preset.openvino.mode === "convert";
+  const action = convert ? "转换" : "下载";
   button.disabled = true;
-  statusText(`正在下载 OpenVINO 模型：${preset.label}`);
+  statusText(`正在${action} OpenVINO 模型：${preset.label}`);
   postJson("/api/models/openvino/install", { id: preset.openvino.catalogId })
     .then((task) => {
       statusText(`OpenVINO 模型已加入下载管理器 · ${task.phase}`);
-      setStatus("OpenVINO 模型下载中", preset.label);
+      setStatus(`OpenVINO 模型${action}中`, preset.label);
     })
     .catch((error) => {
       button.disabled = false;
-      statusText(`OpenVINO 模型下载失败：${error.message}`);
-      showToast("OpenVINO 模型下载失败", { detail: error.message, kind: "error" });
+      statusText(`OpenVINO 模型${action}失败：${error.message}`);
+      showToast(`OpenVINO 模型${action}失败`, { detail: error.message, kind: "error" });
     });
 }
 
@@ -96,7 +98,7 @@ function statusFor(preset) {
   }
   const missing = preset.requirements.filter((item) => !item.present).length;
   if (preset.openvino?.installable === true && missing > 0) {
-    return { text: "未安装", kind: "missing" };
+    return { text: preset.openvino.mode === "convert" ? "未转换" : "未安装", kind: "missing" };
   }
   if (preset.npu !== true && preset.rootAvailable !== true) {
     return { text: "目录缺失", kind: "missing" };
@@ -196,7 +198,7 @@ function actionsFor(preset, sources) {
       });
     } else {
       actions.push({
-        label: "下载模型",
+        label: preset.openvino.mode === "convert" ? "转换安装" : "下载模型",
         primary: true,
         onClick: (event) => syncOpenvino(preset, event.currentTarget),
       });
