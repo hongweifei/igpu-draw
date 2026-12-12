@@ -8,6 +8,7 @@ import path from "node:path";
 import { MODEL_DIR } from "../core/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
+import { waitForServer } from "../engines/readiness.mjs";
 import { sleep } from "../core/util.mjs";
 
 export const channel = "sd-cpp";
@@ -80,14 +81,13 @@ async function startAndWait() {
   if (serverProcess === null) {
     startServer(directory);
   }
-  const deadline = Date.now() + START_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    if (await probe()) {
-      return PORT;
-    }
-    await sleep(500);
-  }
-  throw new Error("sd-server 在规定时间内没有就绪");
+  await waitForServer({
+    label: "sd-server",
+    probe,
+    timeoutMs: START_TIMEOUT_MS,
+    intervalMs: 500,
+  });
+  return PORT;
 }
 
 function startServer(directory) {

@@ -18,6 +18,7 @@ import { CONFIG_DIR, ROOT } from "../core/paths.mjs";
 import { loadWorkflow } from "../workflows/index.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { sleep } from "../core/util.mjs";
+import { waitForServer } from "../engines/readiness.mjs";
 import { applyLoras, resolveLoraFiles } from "./comfyui-lora.mjs";
 
 export const channel = "comfyui";
@@ -154,19 +155,15 @@ export async function ensure(context = null) {
     serverProcess = null;
   });
 
-  const deadline = Date.now() + START_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    await sleep(1000);
-    if (context?.cancelled || serverProcess === null) {
-      stop();
-      throw new Error("ComfyUI 启动已停止");
-    }
-    const stats = await probe();
-    if (stats !== null) {
-      return stats;
-    }
-  }
-  throw new Error("ComfyUI 在规定时间内没有就绪");
+  return await waitForServer({
+    label: "ComfyUI",
+    probe,
+    timeoutMs: START_TIMEOUT_MS,
+    intervalMs: 1000,
+    cancelled: () => context?.cancelled || serverProcess === null,
+    onCancel: stop,
+    cancelMessage: "ComfyUI 启动已停止",
+  });
 }
 
 export function stop() {

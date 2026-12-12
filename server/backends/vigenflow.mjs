@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { engineHome, engineWeights, findEngine, requireEngine } from "../engines/registry.mjs";
 import { killTree, portOwnerPid, waitPortReleased } from "../engines/processes.mjs";
-import { sleep } from "../core/util.mjs";
+import { waitForServer } from "../engines/readiness.mjs";
 
 export const channel = "npu";
 export const engineId = "vigenflow";
@@ -227,19 +227,16 @@ export async function ensure(model, context = null) {
     activeModel = null;
   });
 
-  const deadline = Date.now() + START_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    await sleep(POLL_INTERVAL_MS);
-    if (context?.cancelled) {
-      stop();
-      throw new Error("作业已取消");
-    }
-    if (await probe() !== null) {
-      activeModel = model;
-      return;
-    }
-  }
-  throw new Error("VigenFlow 在规定时间内没有就绪");
+  await waitForServer({
+    label: "VigenFlow",
+    probe,
+    timeoutMs: START_TIMEOUT_MS,
+    intervalMs: POLL_INTERVAL_MS,
+    cancelled: () => context?.cancelled === true,
+    onCancel: stop,
+    cancelMessage: "作业已取消",
+  });
+  activeModel = model;
 }
 
 export async function runtime() {

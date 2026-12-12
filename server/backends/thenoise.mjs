@@ -11,6 +11,7 @@ import { LORA_DIR, MODEL_DIR } from "../core/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
 import { sleep } from "../core/util.mjs";
+import { waitForServer } from "../engines/readiness.mjs";
 
 export const channel = "thenoise";
 export const engineId = "thenoise";
@@ -168,23 +169,21 @@ export async function load(preset, context = null, report = true) {
     loadedKey = null;
   });
 
-  const deadline = Date.now() + START_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    await sleep(POLL_INTERVAL_MS);
-    if (context?.cancelled || serverProcess === null) {
-      stop();
-      throw new Error("TheNoise 启动已停止");
-    }
-    if (await probe() !== null) {
-      loadedKey = key;
-      loadedPresetId = preset.id;
-      if (report) {
-        context?.progress?.({ stage: "ready", completed: 1, total: 1, detail: "装载完成" });
-      }
-      return;
-    }
+  await waitForServer({
+    label: "TheNoise",
+    probe,
+    timeoutMs: START_TIMEOUT_MS,
+    intervalMs: POLL_INTERVAL_MS,
+    cancelled: () => context?.cancelled || serverProcess === null,
+    onCancel: stop,
+    cancelMessage: "TheNoise 启动已停止",
+    timeoutMessage: "TheNoise 在规定时间内没有就绪，首次启动需要编译内核，耗时较长",
+  });
+  loadedKey = key;
+  loadedPresetId = preset.id;
+  if (report) {
+    context?.progress?.({ stage: "ready", completed: 1, total: 1, detail: "装载完成" });
   }
-  throw new Error("TheNoise 在规定时间内没有就绪，首次启动需要编译内核，耗时较长");
 }
 
 export async function runtime() {
