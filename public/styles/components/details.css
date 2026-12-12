@@ -150,21 +150,23 @@
 
 .viewer-tools {
   position: absolute;
-  bottom: 16px;
-  left: 50%;
+  right: 12px;
+  bottom: 12px;
   z-index: 4;
   display: flex;
-  align-items: center;
-  gap: 4px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
   padding: 4px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius);
   background: rgba(8, 12, 20, 0.72);
   backdrop-filter: blur(8px);
-  transform: translateX(-50%);
 }
 
 .viewer-tools .ghost {
+  min-width: 40px;
+  justify-content: center;
   color: rgba(255, 255, 255, 0.88);
   border-color: transparent;
   background: transparent;
@@ -180,11 +182,12 @@
 }
 
 .viewer-zoom-value {
-  min-width: 46px;
-  padding: 0 6px;
+  min-width: 0;
+  padding: 2px 0;
   color: rgba(255, 255, 255, 0.65);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
+  line-height: 18px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
