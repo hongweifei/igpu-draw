@@ -9,16 +9,10 @@
   margin: -4px 0 0;
 }
 
-.web-search-modal {
-  width: min(760px, 94vw);
-}
-
 .web-search-body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: min(64vh, 680px);
-  overflow-y: auto;
 }
 
 .web-service {

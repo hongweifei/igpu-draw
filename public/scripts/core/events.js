@@ -2,22 +2,20 @@
 
 import { applyPresetDefaults, refreshLoras, renderSizeChips, syncChannel, syncControls, syncUi } from "../generation/catalog.js";
 import { el, setStatus } from "./dom.js";
-import { checkEngineVersions, closeEnginePanel, openEnginePanel, refreshEngines } from "../engines/index.js";
+import { checkEngineVersions, refreshEngines } from "../engines/index.js";
 import { cancelCurrent, generate } from "../generation/generator.js";
 import { clearResults } from "../results/gallery.js";
 import { anyInspectorDrawerOpen, closeInspectorDrawer, revealTab } from "./layout.js";
 import { clearLoras, renderLoras } from "../loras/index.js";
 import { closeLoraSite } from "../sites/lora-site.js";
-import { closeDownloads } from "../downloads/index.js";
 import { applyMask, bindMaskCanvas, clearMask, closeMaskEditor, openMaskEditor } from "../generation/mask.js";
 import { startMetrics, stopMetrics } from "./metrics.js";
 import { MAX_SEED, randomSeedValue } from "../generation/params.js";
-import { closeModelManager } from "../models/manager.js";
 import { closeModelEditor } from "../models/shared.js";
-import { closeAssistantSettings } from "../assistant/settings.js";
 import { closeAiDraw } from "../assistant/ai-draw.js";
 import { addReferences, clearReferences, renderReferences } from "../generation/references.js";
 import { writeSettings } from "./settings.js";
+import { closeSettings, registerSettingsSection } from "../settings/index.js";
 import { cycleTheme } from "./theme.js";
 import { closeViewer } from "../results/viewer.js";
 import { INSPECTOR_TABS, state } from "./store.js";
@@ -171,13 +169,7 @@ function bindHeader() {
     setStatus(`主题：${label}`, "");
   });
 
-  el.engineToggle.addEventListener("click", () => {
-    openEnginePanel();
-  });
-
-  el.engineClose.addEventListener("click", closeEnginePanel);
   el.engineDownloads.addEventListener("click", () => {
-    closeEnginePanel();
     document.dispatchEvent(new CustomEvent("open-downloads"));
   });
   el.engineRefresh.addEventListener("click", () => {
@@ -186,10 +178,8 @@ function bindHeader() {
   el.engineCheck.addEventListener("click", () => {
     void checkEngineVersions();
   });
-  el.engineOverlay.addEventListener("click", (event) => {
-    if (event.target === el.engineOverlay) {
-      closeEnginePanel();
-    }
+  registerSettingsSection("engine", () => {
+    void refreshEngines();
   });
 }
 
@@ -225,16 +215,11 @@ function bindStage() {
         closeViewer();
         return;
       }
-      if (!el.downloadOverlay.hidden) {
-        closeDownloads();
+      if (!el.modelSiteOverlay.hidden || !el.modelDetailOverlay.hidden) {
         return;
       }
-      if (!el.engineOverlay.hidden) {
-        closeEnginePanel();
-        return;
-      }
-      if (!el.modelOverlay.hidden) {
-        closeModelManager();
+      if (!el.settingsOverlay.hidden) {
+        closeSettings();
         return;
       }
       if (!el.loraSiteOverlay.hidden) {
@@ -243,10 +228,6 @@ function bindStage() {
       }
       if (!el.maskOverlay.hidden) {
         closeMaskEditor();
-        return;
-      }
-      if (!el.assistantOverlay.hidden) {
-        closeAssistantSettings();
         return;
       }
       if (!el.aiDrawOverlay.hidden) {

@@ -3,6 +3,7 @@
 import { el, setStatus } from "../core/dom.js";
 import { ASSISTANT_KEY, readStored, removeStored, writeStored } from "../core/store.js";
 import { openModelManager } from "../models/manager.js";
+import { closeSettings, isSettingsSection, registerSettingsSection, showSettings } from "../settings/index.js";
 import {
   assistantOnlineModels,
   onlineModelById,
@@ -147,7 +148,7 @@ export function openAssistantSettings(message = "", field = null) {
   previousFocus = document.activeElement;
   const settings = storedSettings();
   fillForm(settings);
-  el.assistantOverlay.hidden = false;
+  showSettings("assistant");
   if (message !== "") {
     showError(message, field);
   }
@@ -156,7 +157,7 @@ export function openAssistantSettings(message = "", field = null) {
 }
 
 function hideAssistantSettings() {
-  el.assistantOverlay.hidden = true;
+  closeSettings();
   clearError();
   const target = previousFocus !== null && previousFocus.isConnected && previousFocus.disabled !== true
     ? previousFocus
@@ -198,19 +199,12 @@ function clearAssistantSettings() {
 }
 
 export function startAssistantSettings() {
-  el.assistantClose.addEventListener("click", closeAssistantSettings);
   el.assistantCancel.addEventListener("click", closeAssistantSettings);
-  el.assistantOverlay.addEventListener("click", (event) => {
-    if (event.target === el.assistantOverlay) {
-      closeAssistantSettings();
-    }
-  });
   el.assistantForm.addEventListener("submit", (event) => {
     event.preventDefault();
     saveAssistantSettings();
   });
   el.assistantManageModels.addEventListener("click", () => {
-    closeAssistantSettings();
     openModelManager("online");
   });
   el.assistantOnlineModel.addEventListener("change", () => {
@@ -221,8 +215,13 @@ export function startAssistantSettings() {
     clearError();
   });
   document.addEventListener("online-options-changed", () => {
-    if (!el.assistantOverlay.hidden) {
+    if (isSettingsSection("assistant")) {
       renderModelOptions(formSettings());
     }
+  });
+  registerSettingsSection("assistant", () => {
+    const settings = storedSettings();
+    fillForm(settings);
+    void refreshOptions(settings);
   });
 }

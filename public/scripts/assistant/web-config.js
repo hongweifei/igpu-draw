@@ -3,6 +3,7 @@
 import { getJson, postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
 import { create } from "../core/ui.js";
+import { closeSettings, registerSettingsSection, showSettings } from "../settings/index.js";
 
 let providers = null;
 let busy = false;
@@ -66,11 +67,16 @@ function render() {
   el.webSearchStatus.textContent = "免密钥服务可直接使用；Tavily 与 Exa 需要 API Key。";
 }
 
-function close() {
+export function openWebSettings() {
+  showSettings("web");
+  void load();
+}
+
+export function closeWebSettings() {
   if (busy) {
     return;
   }
-  el.webSearchOverlay.hidden = true;
+  closeSettings();
 }
 
 async function load() {
@@ -119,23 +125,14 @@ async function save() {
 }
 
 export function startWebConfig() {
-  el.assistantWebSettings.addEventListener("click", () => {
-    el.webSearchOverlay.hidden = false;
-    void load();
-  });
-  el.webSearchClose.addEventListener("click", close);
-  el.webSearchCancel.addEventListener("click", close);
+  el.assistantWebSettings.addEventListener("click", openWebSettings);
+  el.webSearchCancel.addEventListener("click", closeWebSettings);
   el.webSearchSave.addEventListener("click", () => {
     void save();
   });
-  el.webSearchOverlay.addEventListener("click", (event) => {
-    if (event.target === el.webSearchOverlay) {
-      close();
-    }
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !el.webSearchOverlay.hidden) {
-      close();
+  registerSettingsSection("web", () => {
+    if (!busy) {
+      void load();
     }
   });
 }

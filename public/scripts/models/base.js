@@ -3,6 +3,7 @@
 import { getJson, postJson } from "../core/api.js";
 import { openEnginePanel } from "../engines/index.js";
 import { el, setStatus } from "../core/dom.js";
+import { isSettingsSection } from "../settings/index.js";
 import { showToast } from "../core/toast.js";
 import { create, makeButton } from "../core/ui.js";
 import {
@@ -29,7 +30,7 @@ import {
 import { modelState } from "./state.js";
 
 document.addEventListener("model-base-stale", () => {
-  if (!el.modelOverlay.hidden && modelState.activeTab === "base") {
+  if (isSettingsSection("model") && modelState.activeTab === "base") {
     void loadBase();
   }
 });

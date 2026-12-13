@@ -3,6 +3,7 @@
 import { getJson, postJson } from "../core/api.js";
 import { delay } from "../core/async.js";
 import { el, setStatus } from "../core/dom.js";
+import { showSettings } from "../settings/index.js";
 import { refreshStatus } from "../generation/status.js";
 import { state } from "../core/store.js";
 import { create, makeButton } from "../core/ui.js";
@@ -377,10 +378,10 @@ export async function refreshEngines() {
 }
 
 export async function openEnginePanel() {
-  el.engineOverlay.hidden = false;
+  showSettings("engine");
   await refreshEngines();
 }
 
 export function closeEnginePanel() {
-  el.engineOverlay.hidden = true;
+  closeSettings();
 }

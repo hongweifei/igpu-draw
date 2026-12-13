@@ -1,0 +1,207 @@
+/* 设置中心：单一外壳、分类导航与固定尺寸的内容区。 */
+
+.settings-modal {
+  width: min(1180px, 94vw);
+  height: min(88vh, 900px);
+  max-height: none;
+}
+
+.settings-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-mark {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent-gradient);
+  color: #ffffff;
+  box-shadow: 0 4px 12px var(--accent-soft), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.settings-mark svg {
+  width: 18px;
+  height: 18px;
+}
+
+.settings-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-heading .hint {
+  margin: 0;
+}
+
+.settings-head h3 {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.settings-head .hint {
+  margin-top: 2px;
+}
+
+.settings-head > .icon-button {
+  margin-left: auto;
+}
+
+.settings-layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 224px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.settings-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px;
+  background: var(--bg-surface-2);
+  border-right: 1px solid var(--border);
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.settings-nav button {
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  text-align: left;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.settings-nav button:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+
+.settings-nav button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.settings-sidebar-foot {
+  margin-top: auto;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+.settings-content {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.settings-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.settings-pane[hidden] {
+  display: none;
+}
+
+.settings-pane-head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  background: var(--bg-surface);
+}
+
+.settings-pane-head h4 {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.settings-pane-head .hint {
+  margin-top: 3px;
+  max-width: 68ch;
+}
+
+.settings-pane-head .modal-actions {
+  flex: 0 0 auto;
+}
+
+.settings-pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.settings-pane[data-settings-pane="assistant"] .settings-pane-body > * {
+  max-width: 760px;
+}
+
+.settings-pane-foot {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 860px) {
+  .settings-modal {
+    width: 100%;
+    height: min(92vh, 900px);
+  }
+
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .settings-sidebar {
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 12px;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .settings-nav {
+    flex-direction: row;
+  }
+
+  .settings-nav button {
+    white-space: nowrap;
+  }
+
+  .settings-sidebar-foot {
+    display: none;
+  }
+
+  .settings-pane-head {
+    padding: 14px 16px 12px;
+  }
+}

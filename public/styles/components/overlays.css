@@ -29,16 +29,8 @@ body.preview-active .creation-viewport > .job-card {
   overflow: hidden;
 }
 
-.engine-modal {
-  width: min(680px, 94vw);
-}
-
 .mask-modal {
   width: min(980px, 94vw);
-}
-
-.assistant-modal {
-  width: min(520px, 94vw);
 }
 
 .assistant-form {

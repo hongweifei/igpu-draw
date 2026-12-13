@@ -11,6 +11,7 @@ import { el, setStatus } from "../core/dom.js";
 import { attachModelFile } from "../models/attach.js";
 import { openModelManager } from "../models/manager.js";
 import { create } from "../core/ui.js";
+import { registerSettingsSection, showSettings } from "../settings/index.js";
 
 const KIND_LABELS = {
   lora: "LoRA",
@@ -436,28 +437,13 @@ function setFilter(value) {
 
 export function openDownloads() {
   opened = true;
-  el.downloadOverlay.hidden = false;
+  showSettings("downloads");
   render();
   void poll();
 }
 
-export function closeDownloads() {
-  if (el.downloadOverlay.hidden) {
-    return;
-  }
-  opened = false;
-  el.downloadOverlay.hidden = true;
-  el.downloadToggle.focus();
-}
-
 export function startDownloads() {
   el.downloadToggle.addEventListener("click", openDownloads);
-  el.downloadClose.addEventListener("click", closeDownloads);
-  el.downloadOverlay.addEventListener("click", (event) => {
-    if (event.target === el.downloadOverlay) {
-      closeDownloads();
-    }
-  });
   el.downloadFilters.addEventListener("click", (event) => {
     const button = event.target.closest(".download-filter");
     if (button !== null) {
@@ -479,7 +465,6 @@ export function startDownloads() {
     bulk("/api/downloads/resume-all", "全部继续");
   });
   el.downloadAddModel.addEventListener("click", () => {
-    closeDownloads();
     openModelManager("base", "download");
   });
   el.downloadClear.addEventListener("click", () => {
@@ -491,5 +476,13 @@ export function startDownloads() {
     void poll();
   });
   document.addEventListener("open-downloads", openDownloads);
+  document.addEventListener("settings-section-changed", (event) => {
+    opened = event.detail === "downloads";
+  });
+  registerSettingsSection("downloads", () => {
+    opened = true;
+    render();
+    void poll();
+  });
   void poll();
 }

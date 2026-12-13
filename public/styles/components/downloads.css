@@ -26,10 +26,6 @@
   line-height: 1;
 }
 
-.download-modal {
-  width: min(820px, 96vw);
-}
-
 .download-filters {
   display: flex;
   gap: 3px;
@@ -233,10 +229,6 @@
 }
 
 @media (max-width: 720px) {
-  .download-modal {
-    width: 100%;
-  }
-
   .download-head {
     flex-wrap: wrap;
   }

@@ -7,6 +7,7 @@ import { loadOnlineModels, saveOnlineModels } from "./online.js";
 import { loadLoras } from "./loras.js";
 import { closeModelEditor, statusText } from "./shared.js";
 import { modelState } from "./state.js";
+import { closeSettings, isSettingsSection, registerSettingsSection, showSettings } from "../settings/index.js";
 
 function setTab(tab) {
   modelState.activeTab = tab;
@@ -39,12 +40,12 @@ export function openModelManager(tab = "base", focus = null) {
     modelState.loraStatus = "all";
     modelState.loraFilter = "";
   }
-  el.modelOverlay.hidden = false;
+  showSettings("model");
   setTab(tab);
 }
 
 export function closeModelManager() {
-  el.modelOverlay.hidden = true;
+  closeSettings();
 }
 
 function refreshModelManager() {
@@ -58,9 +59,7 @@ function refreshModelManager() {
 }
 
 export function startModels() {
-  el.modelToggle.addEventListener("click", () => openModelManager("base"));
   el.loraManage.addEventListener("click", () => openModelManager("loras"));
-  el.modelClose.addEventListener("click", closeModelManager);
   el.modelEditorClose.addEventListener("click", closeModelEditor);
   el.modelEditorOverlay.addEventListener("click", (event) => {
     if (event.target === el.modelEditorOverlay) {
@@ -71,11 +70,6 @@ export function startModels() {
   el.modelOnlineSave.addEventListener("click", () => {
     void saveOnlineModels();
   });
-  el.modelOverlay.addEventListener("click", (event) => {
-    if (event.target === el.modelOverlay) {
-      closeModelManager();
-    }
-  });
   el.modelTabs.addEventListener("click", (event) => {
     const button = event.target.closest(".resource-tab");
     if (button === null) {
@@ -84,22 +78,22 @@ export function startModels() {
     setTab(button.dataset.tab);
   });
   el.modelSite.addEventListener("click", () => {
-    closeModelManager();
+    closeSettings();
     openLoraSite();
   });
   document.addEventListener("model-manager-close", closeModelManager);
   el.modelDownloads.addEventListener("click", () => {
-    closeModelManager();
     document.dispatchEvent(new CustomEvent("open-downloads"));
   });
   document.addEventListener("model-files-changed", () => {
-    if (!el.modelOverlay.hidden && modelState.activeTab === "base") {
+    if (isSettingsSection("model") && modelState.activeTab === "base") {
       void loadBase();
     }
   });
   document.addEventListener("loras-changed", () => {
-    if (!el.modelOverlay.hidden && modelState.activeTab === "loras") {
+    if (isSettingsSection("model") && modelState.activeTab === "loras") {
       void loadLoras();
     }
   });
+  registerSettingsSection("model", refreshModelManager);
 }

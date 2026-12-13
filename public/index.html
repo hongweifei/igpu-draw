@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="styles/components/creation.css">
 <link rel="stylesheet" href="styles/components/workflows.css">
 <link rel="stylesheet" href="styles/components/assistant.css">
+<link rel="stylesheet" href="styles/components/settings.css">
 </head>
 <body class="auth-locked">
 
@@ -58,8 +59,7 @@
         下载<span class="download-badge" id="downloadBadge" hidden>0</span>
       </button>
       <button class="icon-button" id="themeToggle" type="button" title="切换主题" aria-label="切换主题">浅</button>
-      <button class="icon-button" id="modelToggle" type="button" title="模型与 LoRA 管理" aria-label="模型与 LoRA 管理">模型</button>
-      <button class="icon-button" id="engineToggle" type="button" title="推理引擎" aria-label="推理引擎">引擎</button>
+      <button class="icon-button" id="settingsToggle" type="button" title="设置" aria-label="设置">设置</button>
     <button class="icon-button" id="inspectorToggle" type="button" title="显示或隐藏控制面板" aria-label="显示或隐藏控制面板" aria-expanded="true">面板</button>
     <span class="service" id="serviceStatus">
       <span class="dot" aria-hidden="true"></span>
@@ -465,166 +465,180 @@
   </div>
 </div>
 
-<div class="overlay" id="assistantOverlay" hidden>
-  <div class="modal assistant-modal" role="dialog" aria-modal="true" aria-labelledby="assistantTitle">
-    <header class="modal-head">
-      <div>
-        <h3 id="assistantTitle">AI 助手设置</h3>
-        <p class="hint">AI 帮画统一使用在线模型配置中的模型；这里只选择模型、提示词格式与绘图执行方式。</p>
-      </div>
-      <div class="modal-actions">
-        <button class="icon-button" id="assistantClose" type="button" aria-label="关闭">×</button>
-      </div>
-    </header>
-    <form class="modal-body assistant-form" id="assistantForm" novalidate>
-      <p class="assistant-context" id="assistantContext"></p>
-      <p class="form-error" id="assistantError" role="alert" hidden></p>
-      <label class="field">
-        <span class="field-label">在线模型</span>
-        <select id="assistantOnlineModel"></select>
-        <span class="hint" id="assistantModelCapabilities"></span>
-      </label>
-      <div class="assistant-model-actions">
-        <button class="ghost tiny" id="assistantManageModels" type="button">管理在线模型</button>
-      </div>
-      <label class="field">
-        <span class="field-label">提示词格式</span>
-        <select id="assistantPromptStyle">
-          <option value="tags">标签式 · 英文逗号分隔标签</option>
-          <option value="natural">自然语言 · 连贯英文描述</option>
-        </select>
-      </label>
-      <label class="field">
-        <span class="field-label">绘图执行</span>
-        <select id="assistantToolMode">
-          <option value="auto">直接执行 · 助手判断需要时立即生成</option>
-          <option value="confirm">先确认 · 在对话中点击执行</option>
-        </select>
-      </label>
-      <label class="field checkbox-field">
-        <span class="field-label">联网能力</span>
-        <span class="switch">
-          <input id="assistantWebEnabled" type="checkbox" checked>
-          <span class="switch-track"><span class="switch-thumb"></span></span>
+<div class="overlay" id="settingsOverlay" hidden>
+  <div class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <header class="settings-head">
+      <div class="settings-brand">
+        <span class="settings-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+            <path d="M5 7h8.5M18 7h1.5M5 17h1.5M11 17h8"></path>
+            <circle cx="15.5" cy="7" r="2.1"></circle>
+            <circle cx="8.5" cy="17" r="2.1"></circle>
+          </svg>
         </span>
-      </label>
-      <p class="hint assistant-web-hint">允许助手搜索公开网页、读取网页正文并引用来源；关闭后只使用本地绘图和模型已有知识。</p>
-      <div class="assistant-web-actions">
-        <button class="ghost tiny" id="assistantWebSettings" type="button">配置搜索服务</button>
+        <div class="settings-heading">
+          <h3 id="settingsTitle">设置</h3>
+          <p class="hint">模型、引擎、助手与下载</p>
+        </div>
       </div>
-      <p class="hint">在线模型的供应商、接口与输入输出能力在模型管理中统一维护。</p>
-    </form>
-    <footer class="modal-foot">
-      <span class="hint">模型选择保存在浏览器本地。</span>
-      <button class="ghost tiny" id="assistantClear" type="button" title="清除本地保存的助手设置">清除设置</button>
-      <span class="modal-foot-actions">
-        <button class="ghost small" id="assistantCancel" type="button">取消</button>
-        <button class="primary small" id="assistantSave" type="submit" form="assistantForm">保存</button>
-      </span>
-    </footer>
-  </div>
-</div>
-
-<div class="overlay" id="webSearchOverlay" hidden>
-  <div class="modal web-search-modal" role="dialog" aria-modal="true" aria-labelledby="webSearchTitle">
-    <header class="modal-head">
-      <div>
-        <h3 id="webSearchTitle">联网搜索服务</h3>
-        <p class="hint">按顺序尝试启用的服务；免密钥服务可直接使用，填写 Key 后使用个人配额。</p>
-      </div>
-      <div class="modal-actions">
-        <button class="icon-button" id="webSearchClose" type="button" aria-label="关闭">×</button>
-      </div>
+      <button class="icon-button" id="settingsClose" type="button" aria-label="关闭设置">×</button>
     </header>
-    <div class="modal-body web-search-body" id="webSearchBody"></div>
-    <footer class="modal-foot">
-      <span class="hint" id="webSearchStatus" role="status">正在读取联网服务…</span>
-      <span class="modal-foot-actions">
-        <button class="ghost small" id="webSearchCancel" type="button">取消</button>
-        <button class="primary small" id="webSearchSave" type="button">保存联网服务</button>
-      </span>
-    </footer>
-  </div>
-</div>
+    <div class="settings-layout">
+      <aside class="settings-sidebar">
+        <nav class="settings-nav" id="settingsNav" aria-label="设置分类">
+          <button class="active" data-settings-section="model" type="button" aria-current="page">模型与 LoRA</button>
+          <button data-settings-section="engine" type="button">引擎</button>
+          <button data-settings-section="assistant" type="button">助手</button>
+          <button data-settings-section="web" type="button">联网搜索</button>
+          <button data-settings-section="downloads" type="button">下载</button>
+        </nav>
+        <p class="settings-sidebar-foot">设置按账号保存</p>
+      </aside>
+      <div class="settings-content">
+        <section class="settings-pane" data-settings-pane="model">
+          <header class="settings-pane-head">
+            <div>
+              <h4>模型与 LoRA</h4>
+              <p class="hint">管理模型与运行方式、在线模型配置、LoRA 与本地文件。</p>
+            </div>
+            <div class="modal-actions">
+              <button class="icon-button" id="modelRefresh" type="button" title="刷新清单" aria-label="刷新清单">↻</button>
+            </div>
+          </header>
+          <div class="resource-tabs" id="modelTabs" role="tablist" aria-label="资源类型">
+            <button class="resource-tab active" data-tab="base" role="tab" aria-selected="true" type="button">模型</button>
+            <button class="resource-tab" data-tab="loras" role="tab" aria-selected="false" type="button">LoRA</button>
+            <button class="resource-tab" data-tab="online" role="tab" aria-selected="false" type="button">在线模型</button>
+          </div>
+          <div class="modal-body resource-body settings-pane-body" id="modelBody"></div>
+          <footer class="modal-foot settings-pane-foot">
+            <span class="hint" id="modelStatus" role="status">正在读取模型清单…</span>
+            <span class="modal-foot-actions">
+              <button class="primary small" id="modelOnlineSave" type="button" hidden>保存在线模型</button>
+              <button class="ghost small" id="modelSiteOpen" type="button">模型站点</button>
+              <button class="ghost small" id="modelSite" type="button">LoRA 站点</button>
+              <button class="ghost small" id="modelDownloads" type="button">下载管理器</button>
+            </span>
+          </footer>
+        </section>
 
-<div class="overlay" id="downloadOverlay" hidden>
-  <div class="modal download-modal" role="dialog" aria-modal="true" aria-labelledby="downloadTitle">
-    <header class="modal-head">
-      <div>
-        <h3 id="downloadTitle">下载管理器</h3>
-        <p class="hint">模型安装、本地导入、LoRA、引擎发行包与 VigenFlow 权重的统一队列。</p>
+        <section class="settings-pane" data-settings-pane="engine" hidden>
+          <header class="settings-pane-head">
+            <div>
+              <h4>推理引擎</h4>
+              <p class="hint">引擎放在 <code>engines</code> 目录下的同名子目录即可；路径也可以写进 <code>engines.json</code>。Ryzen AI 自动识别 AMD 官方安装。</p>
+            </div>
+            <div class="modal-actions">
+              <button class="ghost small" id="engineCheck" type="button">检查更新</button>
+              <button class="ghost small" id="engineDownloads" type="button">下载管理器</button>
+              <button class="icon-button" id="engineRefresh" type="button" title="刷新状态" aria-label="刷新状态">↻</button>
+            </div>
+          </header>
+          <div class="modal-body engine-list settings-pane-body" id="engineList"></div>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="assistant" hidden>
+          <header class="settings-pane-head">
+            <div>
+              <h4>AI 助手</h4>
+              <p class="hint">AI 帮画统一使用在线模型配置中的模型；这里只选择模型、提示词格式与绘图执行方式。</p>
+            </div>
+          </header>
+          <form class="modal-body assistant-form settings-pane-body" id="assistantForm" novalidate>
+            <p class="assistant-context" id="assistantContext"></p>
+            <p class="form-error" id="assistantError" role="alert" hidden></p>
+            <label class="field">
+              <span class="field-label">在线模型</span>
+              <select id="assistantOnlineModel"></select>
+              <span class="hint" id="assistantModelCapabilities"></span>
+            </label>
+            <div class="assistant-model-actions">
+              <button class="ghost tiny" id="assistantManageModels" type="button">管理在线模型</button>
+            </div>
+            <label class="field">
+              <span class="field-label">提示词格式</span>
+              <select id="assistantPromptStyle">
+                <option value="tags">标签式 · 英文逗号分隔标签</option>
+                <option value="natural">自然语言 · 连贯英文描述</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">绘图执行</span>
+              <select id="assistantToolMode">
+                <option value="auto">直接执行 · 助手判断需要时立即生成</option>
+                <option value="confirm">先确认 · 在对话中点击执行</option>
+              </select>
+            </label>
+            <label class="field checkbox-field">
+              <span class="field-label">联网能力</span>
+              <span class="switch">
+                <input id="assistantWebEnabled" type="checkbox" checked>
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+            <p class="hint assistant-web-hint">允许助手搜索公开网页、读取网页正文并引用来源；关闭后只使用本地绘图和模型已有知识。</p>
+            <div class="assistant-web-actions">
+              <button class="ghost tiny" id="assistantWebSettings" type="button">配置搜索服务</button>
+            </div>
+            <p class="hint">在线模型的供应商、接口与输入输出能力在模型管理中统一维护。</p>
+          </form>
+          <footer class="modal-foot settings-pane-foot">
+            <span class="hint">模型选择保存在浏览器本地。</span>
+            <button class="ghost tiny" id="assistantClear" type="button" title="清除本地保存的助手设置">清除设置</button>
+            <span class="modal-foot-actions">
+              <button class="ghost small" id="assistantCancel" type="button">取消</button>
+              <button class="primary small" id="assistantSave" type="submit" form="assistantForm">保存</button>
+            </span>
+          </footer>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="web" hidden>
+          <header class="settings-pane-head">
+            <div>
+              <h4>联网搜索</h4>
+              <p class="hint">按顺序尝试启用的服务；免密钥服务可直接使用，填写 Key 后使用个人配额。</p>
+            </div>
+          </header>
+          <div class="modal-body web-search-body settings-pane-body" id="webSearchBody"></div>
+          <footer class="modal-foot settings-pane-foot">
+            <span class="hint" id="webSearchStatus" role="status">正在读取联网服务…</span>
+            <span class="modal-foot-actions">
+              <button class="ghost small" id="webSearchCancel" type="button">取消</button>
+              <button class="primary small" id="webSearchSave" type="button">保存联网服务</button>
+            </span>
+          </footer>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="downloads" hidden>
+          <header class="settings-pane-head">
+            <div>
+              <h4>下载</h4>
+              <p class="hint">模型安装、本地导入、LoRA、引擎发行包与 VigenFlow 权重的统一队列。</p>
+            </div>
+            <div class="modal-actions">
+              <button class="ghost small" id="downloadAddModel" type="button">添加模型下载</button>
+              <button class="ghost small" id="downloadClear" type="button">清除已结束</button>
+            </div>
+          </header>
+          <div class="download-filters" id="downloadFilters" role="tablist" aria-label="下载筛选">
+            <button class="download-filter active" data-filter="active" role="tab" aria-selected="true" type="button">进行中</button>
+            <button class="download-filter" data-filter="finished" role="tab" aria-selected="false" type="button">已结束</button>
+            <button class="download-filter" data-filter="all" role="tab" aria-selected="false" type="button">全部</button>
+          </div>
+          <div class="modal-body download-list settings-pane-body" id="downloadList"></div>
+          <footer class="modal-foot settings-pane-foot">
+            <span class="hint" id="downloadStatus" role="status">正在读取下载任务…</span>
+            <span class="modal-foot-actions">
+              <button class="ghost small" id="downloadPauseAll" type="button">全部暂停</button>
+              <button class="ghost small" id="downloadResumeAll" type="button">全部继续</button>
+              <button class="ghost small" id="downloadRefresh" type="button">刷新</button>
+            </span>
+          </footer>
+        </section>
       </div>
-      <div class="modal-actions">
-        <button class="ghost small" id="downloadAddModel" type="button">添加模型下载</button>
-        <button class="ghost small" id="downloadClear" type="button">清除已结束</button>
-        <button class="icon-button" id="downloadClose" type="button" aria-label="关闭">×</button>
-      </div>
-    </header>
-    <div class="download-filters" id="downloadFilters" role="tablist" aria-label="下载筛选">
-      <button class="download-filter active" data-filter="active" role="tab" aria-selected="true" type="button">进行中</button>
-      <button class="download-filter" data-filter="finished" role="tab" aria-selected="false" type="button">已结束</button>
-      <button class="download-filter" data-filter="all" role="tab" aria-selected="false" type="button">全部</button>
     </div>
-    <div class="modal-body download-list" id="downloadList"></div>
-    <footer class="modal-foot">
-      <span class="hint" id="downloadStatus" role="status">正在读取下载任务…</span>
-      <span class="modal-foot-actions">
-        <button class="ghost small" id="downloadPauseAll" type="button">全部暂停</button>
-        <button class="ghost small" id="downloadResumeAll" type="button">全部继续</button>
-        <button class="ghost small" id="downloadRefresh" type="button">刷新</button>
-      </span>
-    </footer>
   </div>
 </div>
-
-<div class="overlay" id="engineOverlay" hidden>
-  <div class="modal engine-modal">
-    <header class="modal-head">
-      <div>
-        <h3>推理引擎</h3>
-        <p class="hint">引擎放在 <code>engines</code> 目录下的同名子目录即可；路径也可以写进 <code>engines.json</code>。Ryzen AI 自动识别 AMD 官方安装。</p>
-      </div>
-      <div class="modal-actions">
-        <button class="ghost small" id="engineCheck" type="button">检查更新</button>
-        <button class="ghost small" id="engineDownloads" type="button">下载管理器</button>
-        <button class="icon-button" id="engineRefresh" type="button" title="刷新状态" aria-label="刷新状态">↻</button>
-        <button class="icon-button" id="engineClose" type="button" aria-label="关闭">×</button>
-      </div>
-    </header>
-    <div class="modal-body engine-list" id="engineList"></div>
-  </div>
-</div>
-
-<div class="overlay" id="modelOverlay" hidden>
-  <div class="modal resource-modal" role="dialog" aria-modal="true" aria-labelledby="modelTitle">
-    <header class="modal-head">
-      <div>
-        <h3 id="modelTitle">模型、LoRA 与在线模型</h3>
-        <p class="hint">管理模型与运行方式、在线模型配置、安装权重与清理本地文件。</p>
-      </div>
-      <div class="modal-actions">
-        <button class="icon-button" id="modelRefresh" type="button" title="刷新清单" aria-label="刷新清单">↻</button>
-        <button class="icon-button" id="modelClose" type="button" aria-label="关闭">×</button>
-      </div>
-    </header>
-    <div class="resource-tabs" id="modelTabs" role="tablist" aria-label="资源类型">
-      <button class="resource-tab active" data-tab="base" role="tab" aria-selected="true" type="button">模型</button>
-      <button class="resource-tab" data-tab="loras" role="tab" aria-selected="false" type="button">LoRA</button>
-      <button class="resource-tab" data-tab="online" role="tab" aria-selected="false" type="button">在线模型</button>
-    </div>
-    <div class="modal-body resource-body" id="modelBody"></div>
-    <footer class="modal-foot">
-      <span class="hint" id="modelStatus" role="status">正在读取模型清单…</span>
-      <span class="modal-foot-actions">
-        <button class="primary small" id="modelOnlineSave" type="button" hidden>保存在线模型</button>
-        <button class="ghost small" id="modelSiteOpen" type="button">模型站点</button>
-        <button class="ghost small" id="modelSite" type="button">LoRA 站点</button>
-        <button class="ghost small" id="modelDownloads" type="button">下载管理器</button>
-      </span>
-    </footer>
-  </div>
-</div>
-
 <div class="overlay" id="loraSiteOverlay" hidden>
   <div class="modal lora-site-modal" role="dialog" aria-modal="true" aria-labelledby="loraSiteTitle">
     <header class="modal-head">

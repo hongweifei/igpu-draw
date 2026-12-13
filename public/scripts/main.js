@@ -13,6 +13,7 @@ import { startLoraSite } from "./sites/lora-site.js";
 import { startMetrics } from "./core/metrics.js";
 import { startModelPicker } from "./models/picker.js";
 import { startModels } from "./models/manager.js";
+import { startSettings } from "./settings/index.js";
 import { startModelSite } from "./sites/model-site.js";
 import { startAssistantSettings } from "./assistant/settings.js";
 import { startWebConfig } from "./assistant/web-config.js";
@@ -69,6 +70,7 @@ async function boot() {
   startLoraSite();
   bindLoraDetail();
   startModels();
+  startSettings();
   startModelPicker();
   startModelSite();
   startDownloads();
