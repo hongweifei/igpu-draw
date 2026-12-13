@@ -1,11 +1,11 @@
 // 生成结果的持久化、清单与详情。
 //
-// 图片与视频文件保存在 data/results/users/<账号>/<id>/，结果元数据与媒体索引保存在
+// 图片与视频文件按日期保存在 data/results/users/<账号>/<年>/<月>/<日>/<id>/，结果元数据与媒体索引保存在
 // SQLite。清单和详情只传输文本元数据，图片通过独立接口读取。
 
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { db, transaction } from "../core/database.mjs";
 import { channelLabel } from "../models/catalog.mjs";
@@ -19,11 +19,35 @@ const MODE_LABELS = {
 };
 const ID_PATTERN = /^[a-f0-9-]{36}$/i;
 
-function resultDirectory(id, scope = currentScope()) {
+function resultDay(createdAt) {
+  const date = new Date(createdAt);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error("生成结果时间不合法");
+  }
+  return [String(date.getUTCFullYear()), String(date.getUTCMonth() + 1).padStart(2, "0"), String(date.getUTCDate()).padStart(2, "0")];
+}
+
+function resultDirectory(id, scope = currentScope(), createdAt = null) {
   if (typeof id !== "string" || !ID_PATTERN.test(id)) {
     throw new Error("生成结果标识不合法");
   }
-  return path.join(resultsDir(scope), id);
+  if (createdAt === null) {
+    throw new Error("缺少生成结果时间");
+  }
+  return path.join(resultsDir(scope), ...resultDay(createdAt), id);
+}
+
+async function pruneResultParents(directory, scope) {
+  const root = resultsDir(scope);
+  let current = path.dirname(directory);
+  while (current.startsWith(root) && current !== root) {
+    try {
+      await rmdir(current);
+    } catch {
+      return;
+    }
+    current = path.dirname(current);
+  }
 }
 
 function imageMime(buffer) {
@@ -278,10 +302,10 @@ export async function saveGeneration({ channel, preset, options, images, videos 
   const createdAt = new Date(started).toISOString();
   const finishedAt = new Date(finished).toISOString();
   const normalized = normalizeOptions(options);
-  const root = resultsDir(scope);
-  const directory = resultDirectory(id, scope);
-  const staging = path.join(root, `.tmp-${id}`);
-  await mkdir(root, { recursive: true });
+  const directory = resultDirectory(id, scope, createdAt);
+  const parent = path.dirname(directory);
+  const staging = path.join(parent, `.tmp-${id}`);
+  await mkdir(parent, { recursive: true });
   await mkdir(staging, { recursive: true });
   let moved = false;
   try {
@@ -528,7 +552,7 @@ function resultMedia(id, index, key) {
     return null;
   }
   const item = list[position];
-  const file = path.join(resultDirectory(id), item.file);
+  const file = path.join(resultDirectory(id, currentScope(), result.createdAt), item.file);
   if (!existsSync(file)) {
     return null;
   }
@@ -598,7 +622,9 @@ export async function deleteResult(id, scope = currentScope()) {
   if (result === null) {
     return false;
   }
-  await rm(resultDirectory(id, scope), { recursive: true, force: true });
+  const directory = resultDirectory(id, scope, result.createdAt);
+  await rm(directory, { recursive: true, force: true });
+  await pruneResultParents(directory, scope);
   db().prepare("DELETE FROM results WHERE id = ? AND scope_id = ?").run(id, scopeKey(scope));
   return true;
 }
@@ -615,8 +641,14 @@ export async function clearResults(scope = "all") {
     }
     return true;
   });
+  const directories = [];
   for (const result of targets) {
-    await rm(resultDirectory(result.id, active), { recursive: true, force: true });
+    const directory = resultDirectory(result.id, active, result.createdAt);
+    directories.push(directory);
+    await rm(directory, { recursive: true, force: true });
+  }
+  for (const directory of directories) {
+    await pruneResultParents(directory, active);
   }
   transaction((database) => {
     const remove = database.prepare("DELETE FROM results WHERE id = ? AND scope_id = ?");

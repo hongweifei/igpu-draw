@@ -151,6 +151,7 @@ function buildRootSection(root) {
 
   const state = fileViews.get(root.id) ?? {
     q: "",
+    category: "",
     items: [],
     offset: 0,
     total: root.count,
@@ -158,6 +159,37 @@ function buildRootSection(root) {
     ticket: 0,
   };
   fileViews.set(root.id, state);
+
+  const filters = create("div", "resource-filters");
+  const chips = create("div", "chips");
+  for (const category of [{ id: "", label: "全部", count: root.count }, ...root.categories]) {
+    const chip = create("button", "chip", category.label);
+    chip.type = "button";
+    chip.dataset.category = category.id;
+    chip.append(create("span", "counter", String(category.count)));
+    chip.classList.toggle("active", state.category === category.id);
+    chip.addEventListener("click", () => {
+      if (state.category === category.id) {
+        return;
+      }
+      state.category = category.id;
+      state.items = [];
+      state.offset = 0;
+      state.nextOffset = 0;
+      list.innerHTML = "";
+      renderChips();
+      void loadFilePage(root, state, list, more, count, true);
+    });
+    chips.append(chip);
+  }
+  const renderChips = () => {
+    for (const chip of chips.children) {
+      const id = chip.dataset.category;
+      chip.classList.toggle("active", state.category === id);
+    }
+  };
+  filters.append(chips);
+  section.append(filters);
 
   const toolbar = create("div", "resource-file-toolbar");
   const search = create("input");
@@ -207,6 +239,7 @@ async function loadFilePage(root, state, list, more, count, reset) {
       offset: String(reset ? 0 : state.offset),
       limit: "50",
       q: state.q,
+      category: state.category,
     });
     const payload = await getJson(`/api/models/files?${query.toString()}`);
     if (ticket !== state.ticket) {
