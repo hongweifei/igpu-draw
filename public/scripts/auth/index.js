@@ -1,7 +1,6 @@
 // 登录、初始化与注册界面。认证成功会写入 Cookie 并重新加载应用。
 
 import { getJson, postJson } from "../core/api.js";
-import { activeScope } from "../core/scope.js";
 import { create } from "../core/ui.js";
 
 const overlay = document.getElementById("authOverlay");
@@ -122,15 +121,6 @@ export async function startAuth() {
     return null;
   }
   if (status.authenticated) {
-    if (typeof status.scope === "string" && activeScope() !== status.scope) {
-      document.cookie = `igpu_scope=${encodeURIComponent(status.scope)}; Path=/; SameSite=Lax`;
-      if (sessionStorage.getItem("igpu-scope-sync") !== status.scope) {
-        sessionStorage.setItem("igpu-scope-sync", status.scope);
-        window.location.reload();
-        return null;
-      }
-    }
-    sessionStorage.removeItem("igpu-scope-sync");
     hideAuth();
     return status;
   }
