@@ -10,16 +10,12 @@ import path from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { downloadFromMirrors, enqueue } from "../downloads/index.mjs";
-import { validateSafetensors } from "../core/safetensors.mjs";
+import { validatorFor } from "../core/safetensors.mjs";
 import { findModelInRoot, modelRoots, rootById, safeModelPath } from "./roots.mjs";
 import { findCachedSource, repositoryUrls, sourceById, sourceUrl, sourceUrls } from "./sources.mjs";
 
 function providerLabel(source) {
   return source.provider === "huggingface" ? "Hugging Face" : "ModelScope";
-}
-
-function validateFor(target) {
-  return path.extname(target).toLowerCase() === ".safetensors" ? validateSafetensors : undefined;
 }
 
 async function copyWithProgress(source, target, size, ctx) {
@@ -72,8 +68,8 @@ async function installFromPath(file, target, ctx, label) {
     if (ctx.cancelled) {
       throw new Error("模型安装已取消");
     }
-    const validate = validateFor(target);
-    if (validate !== undefined) {
+    const validate = validatorFor(target);
+    if (validate !== null) {
       validate(target);
     }
     await rm(`${target}.part`, { force: true });
@@ -142,7 +138,7 @@ async function downloadModel(ctx, options) {
     expectedSha256: options.expectedSha256,
     expectedBytes: options.expectedBytes,
     reuseExisting: true,
-    validate: validateFor(options.target),
+    validate: validatorFor(options.target),
   });
   ctx.report({ phase: "完成", received: result.bytes, total: result.bytes });
   return result;
@@ -373,8 +369,8 @@ export function importModelFromPath(body) {
         if (ctx.cancelled) {
           throw new Error("模型导入已取消");
         }
-        const validate = validateFor(target);
-        if (validate !== undefined) {
+        const validate = validatorFor(target);
+        if (validate !== null) {
           validate(target);
         }
         ctx.report({ phase: "完成", received: info.size, total: info.size });

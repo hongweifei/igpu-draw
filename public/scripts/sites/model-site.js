@@ -4,7 +4,7 @@
 // 模型只允许落入模型根目录的固定类别，下载完成后刷新模型清单。
 
 import { getJson, postJson } from "../core/api.js";
-import { el, setStatus } from "../core/dom.js";
+import { el } from "../core/dom.js";
 import { attachModelFile } from "../models/attach.js";
 import { create } from "../core/ui.js";
 
@@ -195,7 +195,6 @@ function renderDownload(entry) {
 }
 
 function renderCard(entry) {
-  const card = entry.card;
   const model = entry.model;
   const version = selectedVersion(entry);
   const file = selectedFile(entry);

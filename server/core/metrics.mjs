@@ -78,7 +78,7 @@ function parseCounters(stdout, memoryTotal) {
   }
   let selected = null;
   let largest = -1;
-  for (const [instance, entry] of usage) {
+  for (const entry of usage.values()) {
     const total = entry.dedicated + entry.shared;
     if (total > largest) {
       largest = total;

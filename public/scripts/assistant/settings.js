@@ -258,7 +258,6 @@ function saveAssistantSettings() {
 function clearAssistantSettings() {
   removeStored(ASSISTANT_KEY);
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: null }));
-  el.assistantPromptStyle.value = "natural";
   el.assistantToolMode.value = "auto";
   el.assistantWebEnabled.checked = true;
   el.assistantOnlineModel.value = "";
@@ -277,6 +276,7 @@ export function startAssistantSettings() {
   el.assistantManageModels.addEventListener("click", () => {
     openModelManager("online");
   });
+  el.assistantClear.addEventListener("click", clearAssistantSettings);
   el.assistantOnlineModel.addEventListener("change", () => {
     clearError();
     updateCapabilities();

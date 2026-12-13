@@ -21,10 +21,12 @@ import {
   PAGE_SIZE,
   PERIOD_VALUES,
   SORT_VALUES,
-  TRUSTED_DOWNLOAD_HOSTS,
-  activeApiHost,
   apiHost,
   apiJson,
+  baseModelSlug,
+  downloadRequest,
+  licenseInfo,
+  licenseText,
   plainText,
   previewImages,
 } from "../integrations/civitai.mjs";
@@ -39,26 +41,6 @@ const DOWNLOAD_SUBDIR = "civitai";
 const MAX_DESCRIPTION = 800;
 
 const modelInfoCache = new Map();
-
-function licenseInfo(model) {
-  return {
-    noCredit: model.allowNoCredit === true,
-    commercialUse: Array.isArray(model.allowCommercialUse)
-      ? model.allowCommercialUse.filter((value) => typeof value === "string" && value !== "")
-      : [],
-    derivatives: model.allowDerivatives === true,
-    differentLicense: model.allowDifferentLicense === true,
-  };
-}
-
-function licenseText(license) {
-  return [
-    license.noCredit ? "无需署名" : "需要署名",
-    license.commercialUse.length === 0 ? "商业用途未声明" : `商用范围：${license.commercialUse.join(" / ")}`,
-    license.derivatives ? "允许派生" : "禁止派生",
-    license.differentLicense ? "可换用其他许可" : "需沿用原许可",
-  ].join("；");
-}
 
 function modelInfo(model) {
   const license = licenseInfo(model);
@@ -280,19 +262,6 @@ function chooseTarget(directory, fileName, versionId) {
   throw new Error("同名 LoRA 文件已存在，请在 loras/civitai 中处理");
 }
 
-function downloadRequest(rawUrl, token, allowMirror) {
-  const url = new URL(rawUrl);
-  const trusted = TRUSTED_DOWNLOAD_HOSTS.has(url.hostname);
-  if (trusted) {
-    if (token !== "" && !allowMirror) {
-      url.hostname = "civitai.com";
-    } else if (activeApiHost() !== null) {
-      url.hostname = activeApiHost();
-    }
-  }
-  return { url, trusted };
-}
-
 async function resolveModelInfo(version) {
   const modelId = Number(version.modelId);
   if (Number.isSafeInteger(modelId)) {
@@ -386,11 +355,7 @@ async function runLora(ctx, { versionId, fileName, token, allowMirror, channel, 
   }
 
   const info = await resolveModelInfo(version);
-  const base = (typeof version.baseModel === "string" ? version.baseModel : "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60) || "unknown";
+  const base = baseModelSlug(version.baseModel);
   const directory = path.join(LORA_DIR, DOWNLOAD_SUBDIR, base);
   await mkdir(directory, { recursive: true });
   const { target } = chooseTarget(directory, file.name, versionId);

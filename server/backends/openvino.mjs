@@ -11,7 +11,7 @@ import { ROOT, TMP_DIR } from "../core/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
-import { openvinoModelPath, openvinoModelRoot } from "../models/presets/openvino.mjs";
+import { openvinoModelPath, openvinoModelRoot } from "../models/openvino/paths.mjs";
 
 export const channel = "openvino";
 export const engineId = "openvino";

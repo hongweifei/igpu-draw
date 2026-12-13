@@ -10,7 +10,7 @@ import { delay } from "../core/async.js";
 import { refreshLoras } from "../generation/catalog.js";
 import { el, setStatus } from "../core/dom.js";
 import { revealTab } from "../core/layout.js";
-import { locateLora } from "../loras/index.js";
+import { fileKey, locateLora } from "../loras/index.js";
 import { openLoraDetail } from "./lora-detail.js";
 import { currentPreset, state } from "../core/store.js";
 import { create } from "../core/ui.js";
@@ -47,10 +47,6 @@ let previewMode = "manual";
 
 const cards = [];
 const downloads = new Map();
-
-function fileKey(value) {
-  return String(value ?? "").replace(/\\/g, "/").split("/").pop();
-}
 
 function compatible(version) {
   const bases = currentPreset()?.siteBaseModels ?? [];

@@ -72,7 +72,7 @@ async function fetchJson(url, signal) {
 }
 
 // 从官方仓库同步图像配方到配置目录；索引最后写入，失败时保留旧索引。
-export async function syncThenoiseRecipes(ctx = null) {
+async function syncThenoiseRecipes(ctx = null) {
   ctx?.report?.({ phase: "读取官方仓库", detail: "获取最新配方清单" });
   const treeUrl = `https://api.github.com/repos/${RECIPE_REPO}/git/trees/${RECIPE_BRANCH}?recursive=1`;
   const tree = await fetchJson(treeUrl, ctx?.signal);

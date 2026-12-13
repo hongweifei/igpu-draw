@@ -424,7 +424,7 @@ export function buildImportInstall(roots) {
         target.value = "";
         source.value = "";
         automatic = true;
-        return loadBase();
+        scheduleBaseReload();
       })
       .catch((error) => {
         if (error.name === "AbortError") {

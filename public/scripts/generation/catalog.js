@@ -140,6 +140,15 @@ function renderModelSelect() {
   return previous !== state.presetId;
 }
 
+export function selectModelPreset(id) {
+  if (!availablePresets().some((preset) => preset.id === id)) {
+    return false;
+  }
+  el.modelSelect.value = id;
+  el.modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
+}
+
 // 顶栏显示当前模型生效的通道。
 function renderChannelBadge() {
   const preset = currentPreset();

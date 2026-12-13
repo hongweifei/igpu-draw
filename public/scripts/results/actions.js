@@ -1,6 +1,6 @@
 // 生成结果的通用操作：下载、作参考图、复用参数与复制提示词。
 
-import { applyPresetDefaults, syncChannel, syncUi } from "../generation/catalog.js";
+import { selectModelPreset, syncChannel, syncUi } from "../generation/catalog.js";
 import { postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
 import { revealTab } from "../core/layout.js";
@@ -104,6 +104,45 @@ export async function toggleResultFavorite(result) {
   }
 }
 
+export async function setResultFlags(result, patch) {
+  try {
+    const updated = await postJson(`/api/results/${result.id}/flags`, patch);
+    if (updated === null) {
+      throw new Error("生成结果不存在");
+    }
+    Object.assign(result, {
+      nsfw: updated.nsfw,
+      private: updated.private,
+      favorite: updated.favorite,
+    });
+    document.dispatchEvent(new CustomEvent("result-updated", { detail: updated }));
+    setStatus(
+      patch.nsfw === true ? "已标记 NSFW" : patch.nsfw === false ? "已取消 NSFW 标记" : patch.private === true ? "已移入私密空间" : "已移出私密空间",
+      result.prompt ?? "",
+    );
+    return updated;
+  } catch (error) {
+    setStatus("更新结果标记失败", error.message);
+    return null;
+  }
+}
+
+export async function deleteResult(result) {
+  const confirmed = window.confirm("删除这次生成结果？\n\n图片与参数记录会从磁盘删除，此操作无法撤销。");
+  if (!confirmed) {
+    return false;
+  }
+  try {
+    await postJson(`/api/results/${result.id}/delete`, {});
+    document.dispatchEvent(new CustomEvent("result-deleted", { detail: result.id }));
+    setStatus("结果已删除", result.id);
+    return true;
+  } catch (error) {
+    setStatus("删除结果失败", error.message);
+    return false;
+  }
+}
+
 export async function copyResultPrompt(result) {
   if (typeof navigator.clipboard?.writeText !== "function") {
     setStatus("无法复制", "当前浏览器不支持剪贴板写入");
@@ -126,10 +165,7 @@ function setNumeric(input, value) {
 export async function replayResult(result) {
   const preset = state.catalog.presets.find((item) => item.id === result.presetId);
   if (preset !== undefined) {
-    state.presetId = preset.id;
-    el.modelSelect.value = preset.id;
-    applyPresetDefaults();
-    document.dispatchEvent(new CustomEvent("model-selected"));
+    selectModelPreset(preset.id);
   }
 
   if (typeof result.mode === "string" && MODES[result.mode] !== undefined) {

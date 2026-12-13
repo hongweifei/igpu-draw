@@ -15,7 +15,7 @@ import {
   modelRootStats,
   scanModelResources,
 } from "../resources/index.mjs";
-import { openvinoModelReady } from "./presets/openvino.mjs";
+import { openvinoModelReady } from "./openvino/paths.mjs";
 import { MODEL_SOURCES, findCachedSource, sourceForPath, sourceUrl } from "./sources.mjs";
 
 const CATEGORY_LABELS = {

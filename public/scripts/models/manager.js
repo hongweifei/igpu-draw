@@ -5,7 +5,7 @@ import { openLoraSite } from "../sites/lora-site.js";
 import { loadBase } from "./base.js";
 import { loadOnlineModels, saveOnlineModels } from "./online.js";
 import { loadLoras } from "./loras.js";
-import { closeModelEditor, statusText } from "./shared.js";
+import { closeModelEditor } from "./shared.js";
 import { modelState } from "./state.js";
 import { closeSettings, isSettingsSection, registerSettingsSection, showSettings } from "../settings/index.js";
 

@@ -5,25 +5,12 @@
 
 import { randomUUID } from "node:crypto";
 import { createWriteStream, existsSync } from "node:fs";
-import { mkdir, rename, rm, stat, statfs } from "node:fs/promises";
+import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { findModelInRoot, rootById, safeModelPath } from "./roots.mjs";
-import { recordCompleted } from "../downloads/index.mjs";
+import { ensureDiskSpace, recordCompleted } from "../downloads/index.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
-
-const MIN_FREE_BYTES = 256 * 1024 * 1024;
-
-async function ensureSpace(directory, bytes) {
-  if (bytes <= 0) {
-    return;
-  }
-  const info = await statfs(directory);
-  const free = Number(info.bavail) * Number(info.bsize);
-  if (Number.isFinite(free) && free < bytes + MIN_FREE_BYTES) {
-    throw new Error(`磁盘空间不足：需要 ${(bytes / 1024 ** 3).toFixed(1)} GiB`);
-  }
-}
 
 function contentLength(request) {
   const value = Number(request.headers["content-length"] ?? 0);
@@ -42,7 +29,7 @@ export async function importUpload(request, query) {
   }
   const expected = contentLength(request);
   await mkdir(path.dirname(target), { recursive: true });
-  await ensureSpace(path.dirname(target), expected);
+  await ensureDiskSpace(path.dirname(target), expected);
   const temporary = path.join(
     path.dirname(target),
     `.upload-${randomUUID()}-${path.basename(target)}.part`,

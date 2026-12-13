@@ -25,7 +25,7 @@ function encodePath(value) {
 }
 
 // 仓库文件地址：ModelScope 与 Hugging Face 使用各自的下载接口。
-export function repositoryUrl(provider, repo, revision, file) {
+function repositoryUrl(provider, repo, revision, file) {
   const cleanRepo = String(repo ?? "").trim().replace(/^\/+|\/+$/g, "");
   const cleanFile = String(file ?? "").trim().replace(/^\/+/, "");
   const cleanRevision = String(revision ?? "").trim() || (provider === "modelscope" ? "master" : "main");

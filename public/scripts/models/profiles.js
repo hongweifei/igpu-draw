@@ -2,7 +2,7 @@
 // 配置只影响界面默认值，实际生成请求仍由当前参数组成。
 
 import { el } from "../core/dom.js";
-import { readStored, state, writeStored } from "../core/store.js";
+import { readStored, writeStored } from "../core/store.js";
 
 const MODEL_SETTINGS_KEY = "igpu-draw-model-settings";
 

@@ -6,8 +6,7 @@
 import path from "node:path";
 import { missingLoras } from "../backends/vigenflow-loras.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
-import { enqueue, resumeTask, taskBySubject } from "../downloads/index.mjs";
-import { downloadFile } from "../downloads/transfer.mjs";
+import { downloadFile, enqueue, resumeTask, taskBySubject } from "../downloads/index.mjs";
 
 const ACTIVE = new Set(["queued", "running"]);
 

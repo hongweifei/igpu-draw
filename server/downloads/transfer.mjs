@@ -128,16 +128,20 @@ async function hashExisting(file, hash, ctx) {
   return bytes;
 }
 
-async function ensureSpace(target, remaining) {
-  if (!Number.isFinite(remaining) || remaining <= 0) {
+export async function ensureDiskSpace(directory, bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
     return;
   }
+  const info = await statfs(directory);
+  const free = Number(info.bavail) * Number(info.bsize);
+  if (Number.isFinite(free) && free < bytes + MIN_FREE_BYTES) {
+    throw new Error(`磁盘空间不足：需要 ${(bytes / 1024 ** 3).toFixed(1)} GiB，剩余 ${(free / 1024 ** 3).toFixed(1)} GiB`);
+  }
+}
+
+async function ensureSpace(target, remaining) {
   try {
-    const info = await statfs(path.dirname(target));
-    const free = Number(info.bavail) * Number(info.bsize);
-    if (Number.isFinite(free) && free < remaining + MIN_FREE_BYTES) {
-      throw new Error(`磁盘空间不足：需要 ${(remaining / 1024 ** 3).toFixed(1)} GiB，剩余 ${(free / 1024 ** 3).toFixed(1)} GiB`);
-    }
+    await ensureDiskSpace(path.dirname(target), remaining);
   } catch (error) {
     if (error.message.startsWith("磁盘空间不足")) {
       throw error;

@@ -3,22 +3,17 @@
 // 配置按用户保存在 SQLite 的 documents 表中。供应商持有接口地址与密钥，模型通过
 // providerId 归属供应商，并声明自己接受的输入与输出类型。
 
+import { DEFAULT_CONTEXT_WINDOW, clampContextWindow } from "../core/context-window.mjs";
 import { readDocument, writeDocument } from "../core/documents.mjs";
+import { cleanText } from "../core/util.mjs";
 
 const MODALITIES = ["text", "image", "video"];
 const PROTOCOLS = ["openai", "anthropic", "gemini"];
 const DOCUMENT_KIND = "online-models";
 const REASONING = ["default", "low", "medium", "high"];
 const REASONING_STYLES = ["openai", "openrouter"];
-const MIN_CONTEXT_WINDOW = 4096;
-const MAX_CONTEXT_WINDOW = 2000000;
-const DEFAULT_CONTEXT_WINDOW = 32768;
 const MAX_PROVIDERS = 50;
 const MAX_MODELS = 200;
-
-function cleanText(value, maximum) {
-  return typeof value === "string" ? value.trim().slice(0, maximum) : "";
-}
 
 function cleanId(value, label) {
   const id = cleanText(value, 80);
@@ -92,7 +87,7 @@ function cleanModel(item, providerIds) {
     reasoning: REASONING.includes(item.reasoning) ? item.reasoning : "default",
     reasoningStyle: REASONING_STYLES.includes(item.reasoningStyle) ? item.reasoningStyle : "openai",
     contextWindow: Number.isFinite(Number(item.contextWindow))
-      ? Math.max(MIN_CONTEXT_WINDOW, Math.min(MAX_CONTEXT_WINDOW, Math.round(Number(item.contextWindow))))
+      ? clampContextWindow(item.contextWindow)
       : DEFAULT_CONTEXT_WINDOW,
   };
 }

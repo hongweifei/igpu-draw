@@ -106,7 +106,7 @@ export async function assertPublicUrl(value) {
   } catch {
     throw new Error(`无法解析网址域名：${hostname}`);
   }
-  if (addresses.length === 0 || addresses.every((entry) => privateAddress(entry.address))) {
+  if (addresses.every((entry) => privateAddress(entry.address))) {
     throw new Error("不能访问本机或内网地址");
   }
   return url;

@@ -5,7 +5,15 @@
 import { getJson, postJson } from "../core/api.js";
 import { channelLabel } from "../generation/catalog.js";
 import { el, setStatus } from "../core/dom.js";
-import { copyResultPrompt, downloadResultImage, replayResult, useResultAsReference } from "./actions.js";
+import {
+  copyResultPrompt,
+  deleteResult,
+  downloadResultImage,
+  replayResult,
+  setResultFlags,
+  toggleResultFavorite,
+  useResultAsReference,
+} from "./actions.js";
 import { state } from "../core/store.js";
 import { create } from "../core/ui.js";
 import { setView } from "../core/views.js";
@@ -37,7 +45,6 @@ let selectionMode = false;
 let bulkBusy = false;
 let selectedIds = new Set();
 let searchTimer = null;
-let channelOptions = [];
 
 function formatDuration(milliseconds) {
   const seconds = Number(milliseconds) / 1000;
@@ -127,7 +134,6 @@ function updateMediaOptions(media) {
 }
 
 function updateChannelOptions(channels) {
-  channelOptions = channels;
   el.libraryChannel.replaceChildren();
   const all = document.createElement("option");
   all.value = "all";
@@ -438,55 +444,16 @@ async function reclassifyCard(result) {
 }
 
 async function updateCardFlags(result, patch) {
-  try {
-    const updated = await postJson(`/api/results/${result.id}/flags`, patch);
-    if (updated === null) {
-      throw new Error("生成结果不存在");
-    }
-    Object.assign(result, {
-      nsfw: updated.nsfw,
-      private: updated.private,
-      favorite: updated.favorite,
-    });
-    document.dispatchEvent(new CustomEvent("result-updated", { detail: updated }));
-    setStatus(
-      patch.nsfw === true ? "已标记 NSFW" : patch.nsfw === false ? "已取消 NSFW 标记" : patch.private === true ? "已移入私密空间" : "已移出私密空间",
-      result.prompt ?? "",
-    );
-  } catch (error) {
-    setStatus("更新结果标记失败", error.message);
-  }
+  await setResultFlags(result, patch);
 }
 
 async function toggleCardFavorite(result) {
-  try {
-    const updated = await postJson(`/api/results/${result.id}/favorite`, {
-      favorite: result.favorite !== true,
-    });
-    if (updated === null) {
-      throw new Error("生成结果不存在");
-    }
-    result.favorite = updated.favorite === true;
-    updateFavoriteCards(updated);
-    document.dispatchEvent(new CustomEvent("result-updated", { detail: updated }));
-    setStatus(result.favorite ? "已收藏结果" : "已取消收藏", "");
-  } catch (error) {
-    setStatus("收藏失败", error.message);
-  }
+  await toggleResultFavorite(result);
 }
 
 async function deleteCardResult(result) {
-  const confirmed = window.confirm("删除这次生成结果？\n\n图片与参数记录会从磁盘删除，此操作无法撤销。");
-  if (!confirmed) {
-    return;
-  }
-  try {
-    await postJson(`/api/results/${result.id}/delete`, {});
+  if (await deleteResult(result)) {
     closeViewer();
-    document.dispatchEvent(new CustomEvent("result-deleted", { detail: result.id }));
-    setStatus("结果已删除", result.id);
-  } catch (error) {
-    setStatus("删除结果失败", error.message);
   }
 }
 

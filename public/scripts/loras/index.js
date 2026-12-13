@@ -438,7 +438,7 @@ export function renderLoras() {
   renderList();
 }
 
-function fileKey(value) {
+export function fileKey(value) {
   return String(value ?? "").replace(/\\/g, "/").split("/").pop();
 }
 

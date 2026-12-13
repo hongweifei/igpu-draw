@@ -108,6 +108,47 @@ export function previewImages(url, proxy) {
   return { preview: proxyImage(url), previewFallback: url };
 }
 
+export function downloadRequest(rawUrl, token, allowMirror) {
+  const url = new URL(rawUrl);
+  const trusted = TRUSTED_DOWNLOAD_HOSTS.has(url.hostname);
+  if (trusted) {
+    if (token !== "" && !allowMirror) {
+      url.hostname = "civitai.com";
+    } else if (activeApiHost() !== null) {
+      url.hostname = activeApiHost();
+    }
+  }
+  return { url, trusted };
+}
+
+export function baseModelSlug(value) {
+  return String(value ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60) || "unknown";
+}
+
+export function licenseInfo(model) {
+  return {
+    noCredit: model.allowNoCredit === true,
+    commercialUse: Array.isArray(model.allowCommercialUse)
+      ? model.allowCommercialUse.filter((value) => typeof value === "string" && value !== "")
+      : [],
+    derivatives: model.allowDerivatives === true,
+    differentLicense: model.allowDifferentLicense === true,
+  };
+}
+
+export function licenseText(license) {
+  return [
+    license.noCredit ? "无需署名" : "需要署名",
+    license.commercialUse.length === 0 ? "商业用途未声明" : `商用范围：${license.commercialUse.join(" / ")}`,
+    license.derivatives ? "允许派生" : "禁止派生",
+    license.differentLicense ? "可换用其他许可" : "需沿用原许可",
+  ].join("；");
+}
+
 export function plainText(value) {
   if (typeof value !== "string") {
     return "";

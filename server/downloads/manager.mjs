@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { db, transaction } from "../core/database.mjs";
-import { validateSafetensors } from "../core/safetensors.mjs";
+import { validatorFor } from "../core/safetensors.mjs";
 import { downloadFromMirrors } from "./transfer.mjs";
 
 const MAX_NETWORK = Math.max(1, Number(process.env.DOWNLOAD_NETWORK_CONCURRENCY ?? 2));
@@ -26,10 +26,6 @@ const tasks = new Map();
 let activeNetwork = 0;
 let activeProcess = 0;
 let persistTimer = null;
-
-function isActive(status) {
-  return status === "queued" || status === "running";
-}
 
 function formatStatus(task) {
   return {
@@ -153,7 +149,7 @@ function retryRunner(task) {
     ctx.setCancellable(true);
     ctx.setRetryable(true);
     ctx.report({ phase: "下载模型", detail: task.detail === "" ? retry.url : task.detail });
-    const validate = path.extname(task.target).toLowerCase() === ".safetensors" ? validateSafetensors : null;
+    const validate = validatorFor(task.target);
     await downloadFromMirrors(ctx, {
       urls: Array.isArray(retry.urls) && retry.urls.length > 0 ? retry.urls : [retry.url],
       target: task.target,
@@ -462,11 +458,6 @@ export function listTasks(kind = null) {
     }
     return view;
   });
-}
-
-export function getTask(id) {
-  const task = tasks.get(String(id));
-  return task === undefined ? null : formatStatus(task);
 }
 
 export function taskBySubject(subject) {

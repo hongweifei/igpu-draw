@@ -5,7 +5,6 @@
 
 import { getJson, postJson } from "../core/api.js";
 import { setStatus } from "../core/dom.js";
-import { makeButton } from "../core/ui.js";
 import { buildModelCard, renderModelCard } from "./card.js";
 import { formatBytes, statusText, variantLabel } from "./shared.js";
 import { modelState } from "./state.js";

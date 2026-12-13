@@ -382,13 +382,6 @@ export function modelFilePage({
   };
 }
 
-export function modelFileOptions({ rootId, category = "", q = "", limit = 50 } = {}) {
-  return modelFilePage({ rootId, category, q, limit }).items.map((item) => ({
-    value: item.path,
-    label: item.path,
-  }));
-}
-
 export function loraFilePage({ offset = 0, limit = 100, q = "" } = {}) {
   const start = Math.max(0, Number(offset) || 0);
   const size = Math.min(500, Math.max(1, Number(limit) || 100));

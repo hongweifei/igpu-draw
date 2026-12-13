@@ -121,7 +121,7 @@ function applyLine(ctx, line) {
   }
 }
 
-function runPrepare(ctx, { model, directory, executable, force }) {
+function runPrepare(ctx, { directory, executable, force }) {
   return new Promise((resolve, reject) => {
     const root = weightsRoot();
     if (root === null) {
@@ -233,6 +233,6 @@ export function prepareWeights(model, force = false) {
     network: false,
     pausable: false,
     retryable: true,
-    runner: (ctx) => runPrepare(ctx, { model, directory, executable, force }),
+    runner: (ctx) => runPrepare(ctx, { directory, executable, force }),
   });
 }

@@ -164,7 +164,7 @@ function assetGroup(assets, target) {
     ? "cuda"
     : target.replace(/gfx(\d{3})\d$/, "gfx$1X");
   const candidates = [target, family];
-  for (const candidate of [...new Set(candidates)]) {
+  for (const candidate of new Set(candidates)) {
     const matching = assets.filter((asset) => {
       const name = String(asset.name ?? "");
       return name.endsWith(".zip") && name.includes(`-${candidate}-win-x64`);

@@ -12,15 +12,18 @@ import {
   PAGE_SIZE,
   PERIOD_VALUES,
   SORT_VALUES,
-  TRUSTED_DOWNLOAD_HOSTS,
-  activeApiHost,
   apiJson,
+  baseModelSlug,
+  downloadRequest,
+  licenseInfo,
+  licenseText,
   plainText,
   proxyImage,
 } from "../integrations/civitai.mjs";
 import { downloadFile, enqueue, listTasks, taskBySubject } from "../downloads/index.mjs";
-import { modelRoots, rootById, safeModelPath } from "./roots.mjs";
-import { validateSafetensors } from "../core/safetensors.mjs";
+import { MODEL_EXTENSIONS, modelRoots, rootById, safeModelPath } from "./roots.mjs";
+import { modelFileNamed, scanModelResources } from "../resources/index.mjs";
+import { validatorFor } from "../core/safetensors.mjs";
 
 const MODEL_CATEGORIES = new Set([
   "checkpoints",
@@ -30,7 +33,6 @@ const MODEL_CATEGORIES = new Set([
   "upscale_models",
   "controlnet",
 ]);
-const MODEL_EXTENSIONS = new Set([".safetensors", ".ckpt", ".pt", ".pth", ".gguf", ".bin"]);
 
 function safeFileName(value) {
   const base = path.basename(String(value ?? "").replace(/\\/g, "/"));
@@ -58,10 +60,6 @@ function modelFile(file) {
   return true;
 }
 
-function installedFileName(fileName) {
-  return modelFileNamed(fileName);
-}
-
 function normalizeVersion(version, proxy) {
   const files = (Array.isArray(version.files) ? version.files : [])
     .filter(modelFile)
@@ -69,7 +67,7 @@ function normalizeVersion(version, proxy) {
       name: String(file.name),
       sizeKB: typeof file.sizeKB === "number" ? file.sizeKB : null,
       primary: file.primary === true,
-      installed: installedFileName(String(file.name)),
+      installed: modelFileNamed(String(file.name)),
       sha256: typeof file.hashes?.SHA256 === "string" ? file.hashes.SHA256.toLowerCase() : "",
     }));
   if (files.length === 0) {
@@ -99,9 +97,6 @@ function normalizeModel(model, proxy, options = {}) {
   }
   const pageUrl = `https://civitai.com/models/${model.id}`;
   const stats = model.stats ?? {};
-  const commercial = Array.isArray(model.allowCommercialUse)
-    ? model.allowCommercialUse.filter((value) => typeof value === "string" && value !== "")
-    : [];
   return {
     id: model.id,
     name: typeof model.name === "string" ? model.name : "",
@@ -114,11 +109,7 @@ function normalizeModel(model, proxy, options = {}) {
     tags: full && Array.isArray(model.tags)
       ? model.tags.filter((tag) => typeof tag === "string" && tag !== "")
       : [],
-    licenseText: [
-      model.allowNoCredit === true ? "无需署名" : "需要署名",
-      commercial.length === 0 ? "商业用途未声明" : `商用：${commercial.join(" / ")}`,
-      model.allowDerivatives === true ? "允许派生" : "禁止派生",
-    ].join("；"),
+    licenseText: licenseText(licenseInfo(model)),
     pageUrl,
     preview: versions.find((version) => version.preview !== null)?.preview ?? null,
     previewFallback: versions.find((version) => version.previewFallback !== null)?.previewFallback ?? null,
@@ -178,19 +169,6 @@ export async function searchModels(params = {}, token = "") {
   };
 }
 
-function downloadRequest(rawUrl, token, allowMirror) {
-  const url = new URL(rawUrl);
-  const trusted = TRUSTED_DOWNLOAD_HOSTS.has(url.hostname);
-  if (trusted) {
-    if (token !== "" && !allowMirror) {
-      url.hostname = "civitai.com";
-    } else if (activeApiHost() !== null) {
-      url.hostname = activeApiHost();
-    }
-  }
-  return { url, trusted };
-}
-
 function chooseTarget(directory, fileName, versionId) {
   const safe = safeFileName(fileName);
   const target = path.join(directory, safe);
@@ -215,11 +193,7 @@ async function runDownload(ctx, { versionId, fileName, token, allowMirror, rootI
     throw new Error("该版本没有指定的模型文件");
   }
   const root = rootById(rootId);
-  const base = (typeof version.baseModel === "string" ? version.baseModel : "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60) || "unknown";
+  const base = baseModelSlug(version.baseModel);
   const { relative: requested } = safeModelPath(root, `${category}/civitai/${base}/${safeFileName(file.name)}`);
   const directory = path.dirname(path.resolve(root.directory, requested));
   await mkdir(directory, { recursive: true });
@@ -236,7 +210,7 @@ async function runDownload(ctx, { versionId, fileName, token, allowMirror, rootI
   });
   ctx.setPausable(true);
   ctx.setCancellable(true);
-  const validate = path.extname(target).toLowerCase() === ".safetensors" ? validateSafetensors : null;
+  const validate = validatorFor(target);
   const result = await downloadFile(ctx, {
     url: String(url),
     target,

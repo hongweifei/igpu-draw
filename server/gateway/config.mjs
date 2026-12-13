@@ -4,6 +4,7 @@
 // 继续下一个。供应商、模型与本地预设仍由各自配置管理，这里只保存引用。
 
 import { readDocument, writeDocument } from "../core/documents.mjs";
+import { cleanText } from "../core/util.mjs";
 import { currentScope } from "../core/scopes.mjs";
 import { allPresets, findPreset } from "../models/catalog.mjs";
 import { onlineModel, onlineModelsView } from "../models/online.mjs";
@@ -17,10 +18,6 @@ const TARGET_KINDS = ["online", "local"];
 const MAX_ROUTES = 200;
 const MAX_TARGETS = 8;
 const ROUTE_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/;
-
-function cleanText(value, maximum) {
-  return typeof value === "string" ? value.trim().slice(0, maximum) : "";
-}
 
 function cleanId(value, label) {
   const id = cleanText(value, 120);

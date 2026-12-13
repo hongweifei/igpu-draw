@@ -124,6 +124,10 @@ export function readLoraMetadata(file) {
   return readModelMetadata(file);
 }
 
+export function validatorFor(file) {
+  return String(file).toLowerCase().endsWith(".safetensors") ? validateSafetensors : null;
+}
+
 // 结构校验：头部是对象，至少含一个张量，张量带形状与数据偏移。
 export function validateSafetensors(file) {
   const header = readSafetensorsHeader(file);

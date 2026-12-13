@@ -110,7 +110,6 @@ export async function runtimeStatus() {
       comfyui: { running: comfy.running, presetId: comfy.presetId },
       openvino: { running: ov.running, presetId: ov.presetId },
       npu: { running: npu.running, presetId: npu.presetId },
-      npu: { running: npu.running, presetId: npu.presetId },
       ryzenai: { running: ryzen.running, presetId: ryzen.presetId },
       "sd-cpp": { running: sd.state === "ready", presetId: sd.presetId },
     },

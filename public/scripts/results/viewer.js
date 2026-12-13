@@ -1,11 +1,12 @@
 // 生成结果查看：共享结果舞台、详情侧栏与结果操作。
 
-import { postJson } from "../core/api.js";
-import { el, setStatus } from "../core/dom.js";
+import { el } from "../core/dom.js";
 import {
   copyResultPrompt,
+  deleteResult,
   downloadResultImage,
   replayResult,
+  setResultFlags,
   toggleResultFavorite,
   useResultAsReference,
 } from "./actions.js";
@@ -94,18 +95,8 @@ async function deleteCurrent() {
   if (current === null) {
     return;
   }
-  const result = current.result;
-  const confirmed = window.confirm("删除这次生成结果？\n\n图片与参数记录会从磁盘删除，此操作无法撤销。");
-  if (!confirmed) {
-    return;
-  }
-  try {
-    await postJson(`/api/results/${result.id}/delete`, {});
+  if (await deleteResult(current.result)) {
     closeViewer();
-    document.dispatchEvent(new CustomEvent("result-deleted", { detail: result.id }));
-    setStatus("结果已删除", result.id);
-  } catch (error) {
-    setStatus("删除结果失败", error.message);
   }
 }
 
@@ -113,25 +104,10 @@ async function updateViewerFlags(patch) {
   if (current === null) {
     return;
   }
-  try {
-    const updated = await postJson(`/api/results/${current.result.id}/flags`, patch);
-    if (updated === null) {
-      throw new Error("生成结果不存在");
-    }
-    Object.assign(current.result, {
-      nsfw: updated.nsfw,
-      private: updated.private,
-      favorite: updated.favorite,
-    });
+  const updated = await setResultFlags(current.result, patch);
+  if (updated !== null) {
     stage?.updateResult(current.result);
     renderDetails();
-    document.dispatchEvent(new CustomEvent("result-updated", { detail: updated }));
-    setStatus(
-      patch.nsfw === true ? "已标记 NSFW" : patch.nsfw === false ? "已取消 NSFW 标记" : patch.private === true ? "已移入私密空间" : "已移出私密空间",
-      "",
-    );
-  } catch (error) {
-    setStatus("更新结果标记失败", error.message);
   }
 }
 

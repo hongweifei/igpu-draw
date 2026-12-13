@@ -631,7 +631,7 @@ async function runWorkflow(template, values, context, clientId) {
   if (meta.checkpoint !== undefined) {
     setInput(meta.checkpoint[0], meta.checkpoint[1], values.checkpoint);
   }
-  for (const [name, target] of [["unet", "unet"], ["clip", "clip"], ["vae", "vae"]]) {
+  for (const name of ["unet", "clip", "vae"]) {
     if (meta[name] !== undefined && values[name] !== undefined) {
       setInput(meta[name][0], meta[name][1], values[name]);
     }

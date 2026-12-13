@@ -4,7 +4,7 @@
 // 避免留下指向不存在文件的无效注册。VigenFlow 没有运行时只展示本地清单，
 // 管理接口不会为了刷新页面而拉起引擎。
 
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { allPresets } from "../models/catalog.mjs";
@@ -131,9 +131,4 @@ export async function deleteLora(relative) {
     throw new Error(`删除 LoRA 失败：${error.message}。如果正在使用，请先切换模型或停止引擎。`);
   }
   return { path: normalized };
-}
-
-export function loraFileExists(relative) {
-  const { target } = safeLoraPath(relative);
-  return existsSync(target);
 }

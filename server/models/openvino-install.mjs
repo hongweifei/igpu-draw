@@ -6,11 +6,8 @@
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { downloadFromMirrors, enqueue } from "../downloads/index.mjs";
-import {
-  invalidateOpenvinoCache,
-  isOpenvinoModelDirectory,
-  openvinoModelRoot,
-} from "./presets/openvino.mjs";
+import { isOpenvinoModelDirectory, openvinoModelRoot } from "./openvino/paths.mjs";
+import { invalidateOpenvinoCache } from "./presets/openvino.mjs";
 import { openvinoCatalogModel } from "./presets/openvino-catalog.mjs";
 import { huggingFaceEndpoints, repositoryUrls } from "./sources.mjs";
 import { enqueueOpenvinoConversion } from "./openvino-convert.mjs";

@@ -87,7 +87,7 @@ const SUGGESTIVE = [
 function normalize(value) {
   return String(value ?? "")
     .toLowerCase()
-    .replace(/[_\-]+/g, " ")
+    .replace(/[_-]+/g, " ")
     .replace(/\s+/g, " ")
     .replace(
       /\b(?:no|without|not|never|non)\s+(?:nudity|nude|nsfw|explicit|sexual|sex|topless|lingerie|underwear|panties|bikini|cleavage|breasts|boobs)\b/g,

@@ -4,6 +4,7 @@ import { postEventStream } from "../core/api.js";
 import { blobToBase64, el, setStatus } from "../core/dom.js";
 import { revealTab } from "../core/layout.js";
 import { writeSettings } from "../core/settings.js";
+import { selectModelPreset } from "../generation/catalog.js";
 import { CHAT_KEY, MODES, readStored, removeStored, state, writeStored } from "../core/store.js";
 import { create } from "../core/ui.js";
 import { addReferences } from "../generation/references.js";
@@ -245,8 +246,7 @@ function applyImagePreset(preset) {
   if (preset === null || preset.id === state.presetId) {
     return;
   }
-  el.modelSelect.value = preset.id;
-  el.modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  selectModelPreset(preset.id);
 }
 
 function mediaAccepted(settings, kind) {

@@ -381,7 +381,3 @@ export async function openEnginePanel() {
   showSettings("engine");
   await refreshEngines();
 }
-
-export function closeEnginePanel() {
-  closeSettings();
-}

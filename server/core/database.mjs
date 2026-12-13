@@ -225,10 +225,3 @@ export function transaction(operation) {
     transactionDepth -= 1;
   }
 }
-
-export function closeDatabase() {
-  if (connection !== null) {
-    connection.close();
-    connection = null;
-  }
-}

@@ -6,7 +6,7 @@ import { checkEngineVersions, refreshEngines } from "../engines/index.js";
 import { cancelCurrent, generate } from "../generation/generator.js";
 import { clearResults } from "../results/gallery.js";
 import { anyInspectorDrawerOpen, closeInspectorDrawer, revealTab } from "./layout.js";
-import { clearLoras, loadLoras, renderLoras } from "../loras/index.js";
+import { clearLoras, loadLoras } from "../loras/index.js";
 import { closeLoraSite } from "../sites/lora-site.js";
 import { applyMask, bindMaskCanvas, clearMask, closeMaskEditor, openMaskEditor } from "../generation/mask.js";
 import { startMetrics, stopMetrics } from "./metrics.js";

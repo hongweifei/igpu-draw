@@ -1,6 +1,7 @@
 // 顶栏模型选择器：按模型分组展示运行方式，并支持搜索、切换、装载与卸载。
 
 import { el, setStatus } from "../core/dom.js";
+import { selectModelPreset } from "../generation/catalog.js";
 import { loadModelById } from "../generation/generator.js";
 import { openEnginePanel } from "../engines/index.js";
 import { openModelManager } from "./manager.js";
@@ -57,8 +58,7 @@ function renderTrigger() {
 }
 
 function selectPreset(preset) {
-  el.modelSelect.value = preset.id;
-  el.modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  selectModelPreset(preset.id);
   closePicker();
 }
 

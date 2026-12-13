@@ -5,44 +5,13 @@
 // 在模型管理中直接下载；本地模型用 optimum-cli 转换后放入模型根目录。
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import path from "node:path";
-import { MODEL_DIR } from "../../core/paths.mjs";
-import { OPENVINO_CATALOG, openvinoCatalogByDirectory } from "./openvino-catalog.mjs";
+import { isOpenvinoModelDirectory, openvinoModelRoot } from "../openvino/paths.mjs";
+import { OPENVINO_CATALOG } from "./openvino-catalog.mjs";
 
 const CACHE_MS = 1500;
 let cache = null;
-
-export function openvinoModelRoot() {
-  return path.join(MODEL_DIR, "openvino");
-}
-
-function modelIndex(directory) {
-  try {
-    const value = JSON.parse(readFileSync(path.join(directory, "model_index.json"), "utf8"));
-    return value !== null && typeof value === "object" ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-function isModelDirectory(directory) {
-  if (existsSync(path.join(directory, "model_index.json"))) {
-    return true;
-  }
-  let entries;
-  try {
-    entries = readdirSync(directory, { withFileTypes: true });
-  } catch {
-    return false;
-  }
-  return entries.some((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(".xml"));
-}
-
-// 供下载任务在重新命名临时目录后验证模型结构。
-export function isOpenvinoModelDirectory(directory) {
-  return isModelDirectory(directory);
-}
 
 function signature(root) {
   try {
@@ -168,7 +137,7 @@ export function openvinoPresets() {
       continue;
     }
     const directory = path.join(root, entry.name);
-    if (isModelDirectory(directory)) {
+    if (isOpenvinoModelDirectory(directory)) {
       installed.set(entry.name, installedPreset(directory, entry.name));
     }
   }
@@ -191,18 +160,4 @@ export function openvinoPresets() {
 
 export function invalidateOpenvinoCache() {
   cache = null;
-}
-
-export function openvinoModelReady(relative) {
-  if (typeof relative !== "string" || relative === "" || relative.includes("..") || path.isAbsolute(relative)) {
-    return false;
-  }
-  return isModelDirectory(path.join(openvinoModelRoot(), relative));
-}
-
-export function openvinoModelPath(relative) {
-  if (typeof relative !== "string" || relative === "" || relative.includes("..") || path.isAbsolute(relative)) {
-    throw new Error("OpenVINO 模型路径不合法");
-  }
-  return path.join(openvinoModelRoot(), relative);
 }

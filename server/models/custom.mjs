@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { listDocuments, replaceDocuments } from "../core/documents.mjs";
+import { cleanText } from "../core/util.mjs";
 import { engineCompatible, findEngine } from "../engines/registry.mjs";
 import { workflowExists } from "../workflows/index.mjs";
 
@@ -20,10 +21,6 @@ function assertChannelHardware(channel) {
 }
 const CHAT_STYLES = new Set(["tags", "natural"]);
 const DOCUMENT_KIND = "custom-model";
-
-function cleanText(value, maximum = 200) {
-  return typeof value === "string" ? value.trim().slice(0, maximum) : "";
-}
 
 function integer(value, fallback, minimum, maximum) {
   const number = Number(value);

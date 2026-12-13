@@ -6,13 +6,10 @@
 
 import { statSync } from "node:fs";
 import path from "node:path";
+import { cleanText } from "../core/util.mjs";
 import { allPresets } from "./catalog.mjs";
 import { saveCustomPreset } from "./custom.mjs";
 import { rootById, safeModelPath } from "./roots.mjs";
-
-function cleanText(value, maximum = 200) {
-  return typeof value === "string" ? value.trim().slice(0, maximum) : "";
-}
 
 export async function attachModelFile(body = {}) {
   const root = rootById(typeof body.root === "string" ? body.root : "workbench");

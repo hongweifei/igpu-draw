@@ -26,14 +26,15 @@ async function requestJson(url, options) {
   return JSON.parse(text);
 }
 
-export function getJson(url) {
-  return requestJson(url, {});
+export function getJson(url, options = {}) {
+  return requestJson(url, options);
 }
 
-export function postJson(url, body) {
+export function postJson(url, body, options = {}) {
   return requestJson(url, {
+    ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...options.headers },
     body: JSON.stringify(body),
   });
 }

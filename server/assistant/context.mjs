@@ -3,20 +3,16 @@
 // 这里不依赖具体分词器，中文按一字一个 token、其他字符按四分之一估算；
 // 预算为输出、工具描述与安全余量预留空间，避免请求超过模型上下文窗口。
 
-export const DEFAULT_CONTEXT_WINDOW = 32768;
-const MIN_CONTEXT_WINDOW = 4096;
-const MAX_CONTEXT_WINDOW = 2000000;
+import { DEFAULT_CONTEXT_WINDOW, clampContextWindow } from "../core/context-window.mjs";
+
 const OUTPUT_RESERVE = 1200;
 const TOOL_OVERHEAD = 1200;
 const SAFETY_MARGIN = 512;
 const MEDIA_TOKENS = 1000;
 
 export function contextWindowOf(model) {
-  const value = Math.round(Number(model?.contextWindow));
-  if (!Number.isFinite(value)) {
-    return DEFAULT_CONTEXT_WINDOW;
-  }
-  return Math.max(MIN_CONTEXT_WINDOW, Math.min(MAX_CONTEXT_WINDOW, value));
+  const value = Number(model?.contextWindow);
+  return Number.isFinite(value) ? clampContextWindow(value) : DEFAULT_CONTEXT_WINDOW;
 }
 
 export function estimateTokens(value) {

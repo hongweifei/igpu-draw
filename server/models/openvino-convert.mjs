@@ -11,11 +11,8 @@ import { enqueue } from "../downloads/index.mjs";
 import { engineHome, findEngine } from "../engines/registry.mjs";
 import { huggingFaceEndpoints } from "./sources.mjs";
 import { killTree } from "../engines/processes.mjs";
-import {
-  invalidateOpenvinoCache,
-  isOpenvinoModelDirectory,
-  openvinoModelRoot,
-} from "./presets/openvino.mjs";
+import { isOpenvinoModelDirectory, openvinoModelRoot } from "./openvino/paths.mjs";
+import { invalidateOpenvinoCache } from "./presets/openvino.mjs";
 
 function genaiCli() {
   const directory = engineHome("openvino");
