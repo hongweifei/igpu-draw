@@ -37,20 +37,23 @@ function withReadiness(view) {
   };
   for (const preset of view.presets) {
     if (preset.channel === "external") {
+      preset.engineReady = true;
+      preset.weightsReady = true;
       preset.usable = true;
       continue;
     }
+    const engineReady = engineInstalled(preset.channel);
     if (preset.onDemand === true) {
       const ready = ryzenById.get(preset.id)?.installed === true;
-      preset.usable = engineInstalled(preset.channel) && ready;
+      preset.engineReady = engineReady;
       preset.weightsReady = ready;
+      preset.usable = engineReady && ready;
       continue;
     }
     const entry = byId.get(preset.id);
-    preset.usable = engineInstalled(preset.channel) && entry?.ready === true;
-    if (preset.channel === "npu") {
-      preset.weightsReady = entry?.weightsReady === true;
-    }
+    preset.engineReady = engineReady;
+    preset.weightsReady = entry?.ready === true;
+    preset.usable = engineReady && entry?.ready === true;
   }
   return view;
 }
