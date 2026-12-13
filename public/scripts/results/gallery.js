@@ -319,7 +319,7 @@ function createCard(result, index) {
   const info = create("div", "card-meta");
   info.append(
     create("span", "", `${isVideo ? "视频" : "图片"} · ${result.presetLabel}`),
-    create("span", "", `${result.width}×${result.height} · ${formatDuration(result.durationMs)}`),
+    create("span", "", `${result.width}×${result.height} · 总用时 ${formatDuration(result.durationMs)}`),
     create("span", "", `种子 ${result.seed}`),
   );
   if (result.imageCount > 1) {

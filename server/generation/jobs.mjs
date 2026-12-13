@@ -9,6 +9,42 @@ import { deleteResult, queueSaveGeneration } from "../results/index.mjs";
 
 const jobs = new Map();
 const MAX_FINISHED_JOBS = 40;
+const LOADING_STAGES = new Set(["loading", "ready"]);
+const DOWNLOADING_STAGES = new Set(["downloading"]);
+const QUEUED_STAGES = new Set(["queued"]);
+const SAVING_STAGES = new Set(["saving"]);
+
+function stageGroup(stage) {
+  if (QUEUED_STAGES.has(stage)) {
+    return "queued";
+  }
+  if (LOADING_STAGES.has(stage)) {
+    return "loading";
+  }
+  if (DOWNLOADING_STAGES.has(stage)) {
+    return "downloading";
+  }
+  if (SAVING_STAGES.has(stage)) {
+    return "saving";
+  }
+  return "generating";
+}
+
+function advanceTimings(job, stage, now = Date.now()) {
+  if (typeof stage !== "string" || stage === "" || stage === job.timingStage) {
+    return;
+  }
+  job.timings[stageGroup(job.timingStage)] += Math.max(0, now - job.timingStarted);
+  job.timingStarted = now;
+  job.timingStage = stage;
+}
+
+function timingSnapshot(job, now = Date.now()) {
+  const timings = { ...job.timings };
+  timings[stageGroup(job.timingStage)] += Math.max(0, now - job.timingStarted);
+  timings.total = Math.max(0, now - job.started);
+  return timings;
+}
 
 function pruneFinishedJobs(keepId = null) {
   if (jobs.size <= MAX_FINISHED_JOBS) {
@@ -50,6 +86,9 @@ export function startJob({ kind, channel, preset, options, run }) {
     images: [],
     videos: [],
     result: null,
+    timings: { queued: 0, downloading: 0, loading: 0, generating: 0, saving: 0 },
+    timingStage: "queued",
+    timingStarted: Date.now(),
     started: Date.now(),
     cancelled: false,
     cancelHandler: null,
@@ -61,6 +100,9 @@ export function startJob({ kind, channel, preset, options, run }) {
       return job.cancelled;
     },
     progress(update) {
+      if (typeof update.stage === "string") {
+        advanceTimings(job, update.stage);
+      }
       job.progress = { ...job.progress, ...update };
     },
     preview(base64, mime = "image/png") {
@@ -87,6 +129,8 @@ export function startJob({ kind, channel, preset, options, run }) {
       const videos = result?.videos ?? [];
       if (job.kind === "generate" && (images.length > 0 || videos.length > 0)) {
         job.progress = { ...job.progress, stage: "saving" };
+        advanceTimings(job, "saving");
+        const timings = timingSnapshot(job);
         const saved = await queueSaveGeneration({
           channel: job.channel,
           preset,
@@ -95,6 +139,7 @@ export function startJob({ kind, channel, preset, options, run }) {
           videos,
           started: job.started,
           finished: Date.now(),
+          timings,
         }, scope);
         if (job.cancelled) {
           await deleteResult(saved.id, scope).catch(() => {});
@@ -107,6 +152,7 @@ export function startJob({ kind, channel, preset, options, run }) {
         job.images = images;
         job.videos = videos;
       }
+      job.timings = job.result?.timings ?? timingSnapshot(job);
       job.preview = null;
       job.status = "completed";
       pruneFinishedJobs(job.id);
@@ -115,6 +161,7 @@ export function startJob({ kind, channel, preset, options, run }) {
       if (job.cancelled) {
         return;
       }
+      job.timings = timingSnapshot(job);
       job.preview = null;
       job.status = "failed";
       job.error = error.message;
@@ -136,6 +183,7 @@ export function jobView(id, sincePreview = null) {
     backend: job.channel,
     recipe: job.recipe,
     progress: { ...job.progress, elapsedMs: Date.now() - job.started },
+    timings: job.status === "running" ? timingSnapshot(job) : job.timings,
     preview: includePreview ? job.preview : null,
     previewMime: job.previewMime,
     previewVersion: job.previewVersion,
@@ -171,6 +219,7 @@ export async function cancelJob(id) {
     } catch (error) {
       job.error = `停止请求未完成：${error.message}`;
     } finally {
+      job.timings = timingSnapshot(job);
       job.status = "cancelled";
       pruneFinishedJobs(job.id);
     }

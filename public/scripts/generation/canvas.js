@@ -181,7 +181,7 @@ function buildFrame(result) {
       [
         result.presetLabel,
         `${result.width}×${result.height}`,
-        formatDuration(result.durationMs),
+        `总用时 ${formatDuration(result.durationMs)}`,
         `种子 ${result.seed}`,
       ].filter((value) => typeof value === "string" && value !== "").join(" · "),
     ),

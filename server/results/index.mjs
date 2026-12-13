@@ -19,6 +19,44 @@ const MODE_LABELS = {
 };
 const ID_PATTERN = /^[a-f0-9-]{36}$/i;
 
+function timingMs(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? Math.round(number) : 0;
+}
+
+// 保存作业与上游各自提供的耗时片段；总时长减去已知阶段，余数归入保存。
+function normalizeTimings(value, totalMs) {
+  if (value === null || typeof value !== "object" || Object.keys(value).length === 0) {
+    return null;
+  }
+  const total = timingMs(totalMs);
+  const queued = timingMs(value.queued);
+  const downloading = timingMs(value.downloading);
+  const loading = timingMs(value.loading);
+  const generating = timingMs(value.generating);
+  const measured = queued + downloading + loading + generating;
+  return {
+    queued,
+    downloading,
+    loading,
+    generating,
+    saving: Math.max(0, total - measured),
+    total,
+  };
+}
+
+function parseTimings(value) {
+  if (typeof value !== "string" || value === "" || value === "{}") {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(value);
+    return normalizeTimings(parsed, parsed?.total);
+  } catch {
+    return null;
+  }
+}
+
 function resultDay(createdAt) {
   const date = new Date(createdAt);
   if (Number.isNaN(date.getTime())) {
@@ -179,6 +217,7 @@ export function resultView(result) {
     createdAt: result.createdAt,
     finishedAt: result.finishedAt,
     durationMs: result.durationMs,
+    timings: result.timings ?? null,
     channel: result.channel,
     channelLabel: result.channelLabel,
     presetId: result.presetId,
@@ -235,6 +274,7 @@ function rowToResult(row, media) {
     createdAt: row.created_at,
     finishedAt: row.finished_at,
     durationMs: row.duration_ms,
+    timings: parseTimings(row.timings),
     channel: row.channel,
     channelLabel: row.channel_label,
     presetId: row.preset_id,
@@ -268,11 +308,11 @@ function rowToResult(row, media) {
 function insertResult(result, scope) {
   const insert = db().prepare(`
     INSERT INTO results (
-      id, scope_id, created_at, finished_at, duration_ms, channel, channel_label,
+      id, scope_id, created_at, finished_at, duration_ms, timings, channel, channel_label,
       preset_id, preset_label, recipe, mode, mode_label, prompt, negative_prompt,
       width, height, steps, cfg_scale, seed, seed_mode, sampler, scheduler, batch_size,
       strength, reference_count, has_mask, loras, favorite, nsfw, private
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertMedia = db().prepare(`
     INSERT INTO result_media (result_id, kind, position, file, mime, width, height, bytes, sha256)
@@ -281,7 +321,7 @@ function insertResult(result, scope) {
   transaction(() => {
     insert.run(
       result.id, scopeKey(scope), result.createdAt, result.finishedAt, result.durationMs,
-      result.channel, result.channelLabel, result.presetId, result.presetLabel, result.recipe,
+      JSON.stringify(result.timings ?? {}), result.channel, result.channelLabel, result.presetId, result.presetLabel, result.recipe,
       result.mode, result.modeLabel, result.prompt, result.negativePrompt,
       result.width, result.height, result.steps, result.cfgScale, result.seed, result.seedMode,
       result.sampler, result.scheduler, result.batchSize, result.strength, result.referenceCount,
@@ -297,10 +337,9 @@ function insertResult(result, scope) {
   });
 }
 
-export async function saveGeneration({ channel, preset, options, images, videos = [], started, finished }, scope = currentScope()) {
+export async function saveGeneration({ channel, preset, options, images, videos = [], started, finished, timings = {} }, scope = currentScope()) {
   const id = randomUUID();
   const createdAt = new Date(started).toISOString();
-  const finishedAt = new Date(finished).toISOString();
   const normalized = normalizeOptions(options);
   const directory = resultDirectory(id, scope, createdAt);
   const parent = path.dirname(directory);
@@ -343,11 +382,15 @@ export async function saveGeneration({ channel, preset, options, images, videos 
     const detection = normalized.autoNsfw
       ? detectNsfw({ prompt: normalized.prompt, loras: normalized.loras })
       : { nsfw: false, matches: [], reason: "disabled" };
+    const completedAt = Math.max(finished, Date.now());
+    const finishedAt = new Date(completedAt).toISOString();
+    const durationMs = Math.max(0, completedAt - started);
     const result = {
       id,
       createdAt,
       finishedAt,
-      durationMs: Math.max(0, finished - started),
+      durationMs,
+      timings: normalizeTimings(timings, durationMs),
       channel,
       channelLabel: channelLabel(channel),
       presetId: preset.id,

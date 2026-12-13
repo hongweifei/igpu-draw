@@ -47,6 +47,24 @@ async function awaitJob(jobId, intervalMs, onUpdate = null, sincePreview = null)
   }
 }
 
+function timingText(timings) {
+  if (timings === null || typeof timings !== "object") {
+    return "";
+  }
+  const parts = [];
+  const add = (label, value) => {
+    const number = Number(value);
+    if (Number.isFinite(number) && number >= 50) {
+      parts.push(`${label} ${(number / 1000).toFixed(1)} 秒`);
+    }
+  };
+  add("下载", timings.downloading);
+  add("加载", timings.loading);
+  add("生成", timings.generating);
+  add("保存", timings.saving);
+  return parts.join(" · ");
+}
+
 function renderProgress(job) {
   const stage = STAGE_LABELS[job.progress.stage] ?? job.progress.stage ?? "处理中";
   const seconds = (job.progress.elapsedMs / 1000).toFixed(1);
@@ -59,7 +77,7 @@ function renderProgress(job) {
       ? `${formatBytes(completed)} / ${formatBytes(total)}`
       : `第 ${completed} / ${total} 步`)
     : "";
-  el.jobDetail.textContent = [detail, progressText].filter((item) => item !== "").join(" · ");
+  el.jobDetail.textContent = [detail, progressText, timingText(job.timings)].filter((item) => item !== "").join(" · ");
 
   const ratio = total > 0 ? completed / total : 0;
   if (ratio > 0) {
@@ -114,9 +132,10 @@ async function finishGeneration(jobId) {
     }
     addSavedResult(job.result);
     document.dispatchEvent(new CustomEvent("result-saved", { detail: job.result }));
+    const breakdown = timingText(job.result.timings);
     setStatus(
       "生成完成",
-      `${job.result.imageCount} 个结果，用时 ${(job.result.durationMs / 1000).toFixed(1)} 秒`,
+      `${job.result.imageCount} 个结果，总用时 ${(job.result.durationMs / 1000).toFixed(1)} 秒${breakdown === "" ? "" : ` · ${breakdown}`}`,
     );
     return job;
   }

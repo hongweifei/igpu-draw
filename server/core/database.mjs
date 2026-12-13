@@ -49,6 +49,7 @@ const SCHEMA = `
     created_at TEXT NOT NULL,
     finished_at TEXT NOT NULL,
     duration_ms INTEGER NOT NULL,
+    timings TEXT NOT NULL DEFAULT '{}',
     channel TEXT NOT NULL,
     channel_label TEXT NOT NULL,
     preset_id TEXT NOT NULL,
@@ -155,7 +156,7 @@ const SCHEMA = `
   ) STRICT;
 `;
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 let connection = null;
 let transactionDepth = 0;
 
@@ -192,6 +193,10 @@ function open() {
   database.exec("PRAGMA foreign_keys = ON");
   database.exec("PRAGMA busy_timeout = 5000");
   database.exec(SCHEMA);
+  const resultColumns = database.prepare("PRAGMA table_info(results)").all();
+  if (!resultColumns.some((column) => column.name === "timings")) {
+    database.exec("ALTER TABLE results ADD COLUMN timings TEXT NOT NULL DEFAULT '{}'");
+  }
   ensureDefaultUser(database);
   database.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   connection = database;

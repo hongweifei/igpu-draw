@@ -12,6 +12,25 @@ function fact(label, value) {
   return row;
 }
 
+function seconds(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 50 ? `${(number / 1000).toFixed(1)} 秒` : "";
+}
+
+function timingFacts(result) {
+  const timings = result.timings;
+  if (timings === null || typeof timings !== "object") {
+    return [];
+  }
+  return [
+    fact("排队", seconds(timings.queued)),
+    fact("下载", seconds(timings.downloading)),
+    fact("模型加载", seconds(timings.loading)),
+    fact("生成", seconds(timings.generating)),
+    fact("保存", seconds(timings.saving)),
+  ];
+}
+
 export function renderFacts(container, result) {
   const facts = [
     fact("模型", result.presetLabel),
@@ -30,7 +49,8 @@ export function renderFacts(container, result) {
     fact("LoRA", result.loras?.length > 0 ? `${result.loras.length} 个` : "无"),
     fact("NSFW", result.nsfw === true ? "已标记" : "未标记"),
     fact("空间", result.private === true ? "私密空间" : "公开结果"),
-    fact("用时", `${(Number(result.durationMs) / 1000).toFixed(1)} 秒`),
+    fact("总用时", `${(Number(result.durationMs) / 1000).toFixed(1)} 秒`),
+    ...timingFacts(result),
     fact("创建时间", new Date(result.createdAt).toLocaleString()),
   ].filter((item) => item !== null);
   container.replaceChildren(...facts);
