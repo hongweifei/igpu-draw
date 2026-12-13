@@ -83,9 +83,10 @@ function inferMask(directory, name) {
 function catalogPreset(model) {
   const bytes = Number(model.bytes) || 0;
   const mode = model.mode === "convert" ? "convert" : "download";
+  const size = bytes > 0 ? ` · 源模型约 ${(bytes / 1024 ** 3).toFixed(1)} GB` : "";
   const note = mode === "convert"
-    ? `从 ${model.repo} 在线转换为 OpenVINO IR · ${model.precision}`
-    : `OpenVINO 官方预转换 · ${model.precision} · ${(bytes / 1024 ** 3).toFixed(1)} GB`;
+    ? `从 ${model.repo} 在线转换为 OpenVINO IR · ${model.precision}${size}`
+    : `OpenVINO 官方预转换 · ${model.precision}${size}`;
   return {
     id: `openvino-${model.id}`,
     label: `${model.family} ${model.precision}（OpenVINO）`,
