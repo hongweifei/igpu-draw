@@ -40,6 +40,9 @@ function channelRejection(preset, features) {
   if (features.mask && preset.mask !== true) {
     return "不支持蒙版";
   }
+  if (preset.requiresReference === true && features.references === 0) {
+    return "需要一张参考图";
+  }
   if (features.references === 0) {
     return "";
   }
@@ -89,6 +92,9 @@ function sizeRejection(preset) {
   }
   if (preset.fixedSize === true && (width !== preset.width || height !== preset.height)) {
     return `固定使用 ${preset.width} × ${preset.height}`;
+  }
+  if (preset.upscale === true && width !== height) {
+    return "放大输出需要是正方形";
   }
   if (!Array.isArray(preset.sizes)) {
     return "";
@@ -176,6 +182,9 @@ export function applyPresetDefaults() {
   if (preset === null) {
     return;
   }
+  if (preset.requiresReference === true && state.mode === "generations") {
+    state.mode = "edits";
+  }
   el.width.value = preset.width;
   el.height.value = preset.height;
   el.width.step = String(preset.sizeMultiple);
@@ -230,6 +239,12 @@ function renderNotice() {
   }
   if (features.mask) {
     messages.push("局部重绘只使用第一张参考图。");
+  }
+  if (preset.upscale === true) {
+    messages.push("输出为正方形，按最长边放大。");
+  }
+  if (preset.promptRequired === false) {
+    messages.push("该模型不需要提示词。");
   }
   if (preset.channel === "online") {
     messages.push(preset.online?.output === "video" ? "在线视频生成可能需要较长时间。" : "由在线模型生成，参数由供应商接口决定。");
@@ -302,16 +317,20 @@ export function syncControls() {
     || stepRejection(preset) !== ""
     || sizeRejection(preset) !== "";
   const canStop = state.busy && (state.jobKind === "generate" || state.jobKind === "load");
+  const modeLabel = preset?.upscale === true ? "放大" : MODES[state.mode].label;
   el.generate.disabled = state.busy ? !canStop : blocked;
   el.generate.textContent = state.busy
     ? (state.jobKind === "load" ? "停止装载" : "停止生成")
-    : `开始生成 · ${MODES[state.mode].label}`;
+    : `开始生成 · ${modeLabel}`;
   el.generate.classList.toggle("stop-mode", canStop);
 
   for (const button of el.modes.querySelectorAll(".mode-card")) {
     const active = button.dataset.mode === state.mode;
+    const needsReference = preset?.requiresReference === true && button.dataset.mode === "generations";
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
+    button.disabled = needsReference;
+    button.title = needsReference ? "该模型需要一张参考图" : "";
   }
 
   el.creationMeta.textContent = preset === null
@@ -350,7 +369,13 @@ export function syncControls() {
   el.referenceHint.textContent =
     limit === 0
       ? `${preset?.channelLabel ?? "当前通道"} 不接收参考图。`
-      : `当前通道最多接收 ${limit} 张；点击缩略图可设为主图。`;
+      : preset?.upscale === true
+        ? "选择一张需要放大的图片，输出为正方形。"
+        : `当前通道最多接收 ${limit} 张；点击缩略图可设为主图。`;
+  const promptRequired = preset?.promptRequired !== false;
+  el.prompt.disabled = !promptRequired;
+  el.negativePrompt.disabled = !promptRequired;
+  el.prompt.placeholder = promptRequired ? "英文提示词，可由 AI 帮画生成后继续修改" : "该模型不需要提示词";
 
   el.maskEdit.hidden = !(state.mode === "inpaint" && state.references.length > 0 && preset?.mask === true);
   el.clearReferences.hidden = state.references.length === 0;
@@ -377,9 +402,10 @@ export function syncControls() {
     el.steps.value = "1";
     el.count.value = "1";
   }
-  el.steps.disabled = online;
-  el.cfg.disabled = online;
-  el.count.disabled = online;
+  const noPrompt = preset?.promptRequired === false;
+  el.steps.disabled = online || noPrompt;
+  el.cfg.disabled = online || noPrompt;
+  el.count.disabled = online || preset?.fixedBatch === true;
   el.denoisingStrength.disabled = online;
   el.randomSeedMode.disabled = online;
   el.randomSeed.disabled = online || randomSeed;

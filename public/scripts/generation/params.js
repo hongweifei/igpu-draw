@@ -41,6 +41,9 @@ function readSize() {
   if (preset?.fixedSize === true && (width !== preset.width || height !== preset.height)) {
     throw new Error(`${preset.label} 固定使用 ${preset.width} × ${preset.height}`);
   }
+  if (preset?.upscale === true && width !== height) {
+    throw new Error("放大输出需要是正方形");
+  }
   if (Array.isArray(preset?.sizes) && !preset.sizes.includes(`${width}x${height}`)) {
     throw new Error(`${preset.label} 不接受 ${width} × ${height}，请从官方尺寸中选择`);
   }
@@ -53,8 +56,9 @@ export async function buildRequest() {
   if (preset === null) {
     throw new Error("请先选择模型");
   }
+  const promptRequired = preset.promptRequired !== false;
   const prompt = el.prompt.value.trim();
-  if (prompt === "") {
+  if (promptRequired && prompt === "") {
     throw new Error("请填写提示词");
   }
   const mode = MODES[state.mode];

@@ -143,6 +143,9 @@ export async function models() {
       referenceTokenLimit: item.reference_token_limit ?? 0,
       nativeReferences: item.native_references === true,
       editsImage: item.edits_image === true,
+      upscales: item.upscales === true,
+      promptRequired: item.prompt_required !== false,
+      video: item.video === true,
       loras: (item.loras ?? []).map((lora) => ({
         id: lora.name,
         label: lora.name,
@@ -251,10 +254,14 @@ export async function runtime() {
 export async function generate(preset, options, context) {
   const config = preset.config;
   const references = options.references ?? [];
+  if (preset.upscale === true && references.length !== 1) {
+    throw new Error(`${preset.label} 需要且只接收一张图片`);
+  }
   const model = references.length > 0 ? config.editModel : config.model;
   if (model === undefined) {
     throw new Error(`${preset.label} 没有配套的 VigenFlow 编辑模型`);
   }
+  const promptRequired = preset.promptRequired !== false;
 
   context.progress({ stage: "loading", completed: 0, total: options.steps, detail: "启动 VigenFlow" });
   const controller = new AbortController();
@@ -277,7 +284,8 @@ export async function generate(preset, options, context) {
   }
 
   const { hasMissingDefaultLoras } = await import("./vigenflow-loras.mjs");
-  const defaultLorasMissing = (options.loras === undefined || options.loras.length === 0)
+  const defaultLorasMissing = preset.upscale !== true
+    && (options.loras === undefined || options.loras.length === 0)
     && await hasMissingDefaultLoras(model);
   if (defaultLorasMissing) {
     // 基础模型没有 LoRA 加速时，四步采样只能得到模糊轮廓；至少保留八步。
@@ -286,8 +294,6 @@ export async function generate(preset, options, context) {
 
   const body = {
     model,
-    prompt: options.prompt,
-    negative_prompt: options.negativePrompt ?? "",
     n: options.batchSize ?? 1,
     size: `${options.width}x${options.height}`,
     seed: options.seed,
@@ -295,22 +301,28 @@ export async function generate(preset, options, context) {
     // 它与重绘强度无关，重绘强度由 VigenFlow 自身的采样过程决定。
     keep_denoising: true,
   };
-  if (options.steps !== undefined) {
-    body.steps = options.steps;
+  if (promptRequired) {
+    body.prompt = options.prompt;
+    body.negative_prompt = options.negativePrompt ?? "";
+    if (options.steps !== undefined) {
+      body.steps = options.steps;
+    }
   }
-  if (options.loras !== undefined && options.loras.length > 0) {
-    body.loras = options.loras.map((item) => item.id);
-  } else if (defaultLorasMissing) {
-    // 默认 LoRA 没有落盘时，VigenFlow 会尝试自行下载；下载器在部分网络环境中
-    // 无法完成，生成会直接失败。此时显式关闭默认 LoRA，用基础模型出图。
-    body.loras = ["none"];
+  if (preset.upscale !== true) {
+    if (options.loras !== undefined && options.loras.length > 0) {
+      body.loras = options.loras.map((item) => item.id);
+    } else if (defaultLorasMissing) {
+      // 默认 LoRA 没有落盘时，VigenFlow 会尝试自行下载；下载器在部分网络环境中
+      // 无法完成，生成会直接失败。此时显式关闭默认 LoRA，用基础模型出图。
+      body.loras = ["none"];
+    }
   }
 
   context.progress({
     stage: "sampling",
     completed: 0,
     total: options.steps,
-    detail: defaultLorasMissing ? "默认 LoRA 未下载，使用无 LoRA 模式" : "等待采样",
+    detail: defaultLorasMissing ? "默认 LoRA 未下载，使用无 LoRA 模式" : preset.upscale === true ? "等待放大" : "等待采样",
   });
   let payload;
   try {

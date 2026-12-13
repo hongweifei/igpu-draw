@@ -68,6 +68,9 @@ function presetSupportsMask(preset) {
 }
 
 export function presetLoraLimit(preset) {
+  if (Number.isInteger(preset.loraLimit)) {
+    return preset.loraLimit;
+  }
   return findChannel(preset.channel)?.loras ?? 0;
 }
 
@@ -197,9 +200,15 @@ export function requestRejection(preset, options) {
   if (mask && references === 0) {
     return "局部重绘需要一张参考图";
   }
+  if (preset.upscale === true && Number(options.width) !== Number(options.height)) {
+    return "放大输出需要是正方形";
+  }
   const sizeReason = resolutionRejection(preset, options.width, options.height);
   if (sizeReason !== "") {
     return sizeReason;
+  }
+  if (preset.requiresReference === true && references === 0) {
+    return "需要一张参考图";
   }
   if (references === 0) {
     return "";
@@ -244,6 +253,9 @@ export function catalogView(backend) {
       siteBaseModels: preset.siteBaseModels ?? [],
       channelLabel: channelLabel(preset.channel),
       referenceLimit: presetReferenceLimit(preset),
+      requiresReference: preset.requiresReference === true,
+      promptRequired: preset.promptRequired !== false,
+      upscale: preset.upscale === true,
       mask: presetSupportsMask(preset),
       loraLimit: presetLoraLimit(preset),
       custom: preset.custom === true,
