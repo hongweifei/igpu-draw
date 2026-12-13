@@ -44,8 +44,8 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器；完成的模型可以直接接入为运行方式。
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
 - **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。
-- **用户与环境**：顶栏切换本机用户与环境。内容库、用户工作流、自定义模型、外部模型配置和界面设置按范围隔离，模型权重、推理引擎与下载管理器共享。所有用户都使用统一的用户/环境目录，不区分默认范围。
-- **外部模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力；配置按用户保存。外部图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
+- **账号**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、外部模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时为本地内容设置首个账号密码；之后可以创建独立账号，也可以关闭自助注册。
+- **外部模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力；配置按账号保存。外部图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。Hugging Face 模型会对 `HF_ENDPOINT`、`HF_MIRROR` 与官方地址并发测速，按实际下载速度选择镜像并自动回退；OpenVINO 权重下载使用同一套测速，转换使用配置的 Hugging Face 镜像端点。
 - **AI 帮画**：以多模态对话理解创作意图并流式回复；助手从统一外部模型配置中选择模型，按该模型的输入能力发送文本、图片或视频。需要创作时，助手通过原生工具把英文提示词、负向词、运行方式与参考图填入画布，并决定立即绘图还是只准备提示词。附件被接口拒绝时自动改用纯文本。
 - **创作画布**：创作页直接显示最近结果，支持缩放、拖动、图片切换与详情侧栏；生成进度与实时预览叠加在画布内，集成图生图、局部重绘、复用参数、收藏与下载。当前模型不支持的能力会禁用并说明原因。
@@ -250,6 +250,7 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
 | `IGPU_DRAW_ENGINES` | `./engines` | 引擎根目录 |
 | `IGPU_DRAW_CONFIG` | `./config` | 本机配置文件目录 |
 | `IGPU_DRAW_RESULTS` | `./results` | 生成结果目录 |
+| `IGPU_DRAW_ALLOW_REGISTRATION` | `true` | 是否允许登录页自助注册账号 |
 | `CIVITAI_HOST` | `civitai.red`，回退 `civitai.com` | Civitai 接口首选主机 |
 | `DOWNLOAD_NETWORK_CONCURRENCY` | `2` | 同时进行的网络下载数 |
 | `HF_ENDPOINT` | 未设置 | 显式指定时优先使用的 Hugging Face 端点或镜像 |
@@ -293,16 +294,17 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 
 运行时目录 `engines/`、`results/`、`config/`、`.tmp/`、`engines.json` 和 `tunableop_results*.csv` 不进入版本库。
 
-用户列表保存在 `config/users.json`。所有环境统一使用 `config/users/<用户>/environments/<环境>/` 与 `results/users/<用户>/environments/<环境>/`；用户级外部模型配置保存在 `config/users/<用户>/external-models.json`。用户切换只提供本机内容范围隔离，不包含密码认证，服务仍只监听本机回环地址。
+账号注册表保存在 `config/users.json`，密码以 scrypt 加盐哈希保存；登录会话以 SHA-256 摘要保存在 `config/auth-sessions.json`，Cookie 只携带随机令牌。首次启动时设置首个账号密码，现有本地内容会保留给该账号。每个账号统一使用 `config/users/<账号>/` 与 `results/users/<账号>/`；外部模型配置保存在 `config/users/<账号>/external-models.json`。自助注册默认开启，设置 `IGPU_DRAW_ALLOW_REGISTRATION=false` 可以关闭；服务默认只监听本机回环地址。
 
 ### 主要接口
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
-| GET | `/api/profiles` | 用户、环境与当前内容范围 |
-| POST | `/api/profiles/select` | 切换用户或环境 |
-| POST | `/api/profiles/users` | 新建用户 |
-| POST | `/api/profiles/environments` | 新建环境 |
+| GET | `/api/auth/me` | 当前登录状态与账号信息 |
+| POST | `/api/auth/setup` | 首次设置账号密码 |
+| POST | `/api/auth/login` | 登录 |
+| POST | `/api/auth/register` | 注册账号 |
+| POST | `/api/auth/logout` | 退出登录 |
 | GET | `/api/catalog` | 模型、运行方式与通道能力 |
 | GET | `/api/status` | 后端运行状态与已装载模型 |
 | GET | `/api/models` | 模型清单、目录与依赖状态 |
@@ -317,8 +319,8 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 | GET | `/api/workflows` | ComfyUI 工作流清单与校验信息 |
 | GET | `/api/workflows/:name` | 查看工作流详情 |
 | POST | `/api/workflows/import` | 导入或替换 API 格式工作流 |
-| POST | `/api/workflows/copy` | 复制工作流为用户副本 |
-| POST | `/api/workflows/delete` | 删除用户导入的工作流 |
+| POST | `/api/workflows/copy` | 复制工作流为账号副本 |
+| POST | `/api/workflows/delete` | 删除账号导入的工作流 |
 | POST | `/api/models/attach` | 把已落位的模型文件接入为运行方式 |
 | POST | `/api/generate` | 创建生成作业 |
 | POST | `/api/load` | 装载模型 |
@@ -339,7 +341,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 
 - 服务只监听 `127.0.0.1`，没有账户与访问控制，不要直接暴露到局域网或公网。
 - Civitai API Key 只保存在当前浏览器会话，不写入模型目录或配置文件。
-- 外部模型的供应商地址与 API Key 保存在 `config/users/<用户>/external-models.json`；`config/` 不进入版本库。
+- 外部模型的供应商地址与 API Key 保存在 `config/users/<账号>/external-models.json`；`config/` 不进入版本库。
 - AI 帮画只在浏览器本地保存所选外部模型、提示词格式与绘图执行方式；供应商地址与 API Key 由外部模型配置统一管理。
 - 私密空间使用浏览器本地 PIN 校验，结果文件仍然保存在磁盘上；它不是磁盘加密。
 - 生成的图片可能包含 NSFW 内容，请自行确认存储、展示与分发范围。
@@ -367,8 +369,8 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 - **LoRA management**: local LoRA inventory, trigger words, details, channel filtering, and VigenFlow manifest registration.
 - **Model and LoRA sites**: search Civitai, inspect details, choose versions and files, and send downloads to the unified download manager.
 - **Model management**: the Models tab is split into the model library, model files, and import/install sections; the library filters by all, local, each inference engine, and custom models, runtimes in the same family stay together, and weight downloads and local files remain separate.
-- **Users and environments**: the top bar switches between local users and environments. The content library, user workflows, custom models, external model configuration, and UI settings are isolated per scope; model weights, inference engines, and the download manager are shared. Every user uses the same scoped directories, with no special path for the default user.
-- **External models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities. The configuration is stored per user. External image and video models join the model picker and share the creation, job, result, and library structure with local models.
+- **Accounts**: password login, with an independent content scope per account. The content library, account workflows, custom models, external model configuration, and UI settings are isolated per account; model weights, inference engines, and the download manager are shared. First launch sets the first account password and keeps existing local content with that account; additional accounts can register, or self-registration can be turned off.
+- **External models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities. The configuration is stored per account. External image and video models join the model picker and share the creation, job, result, and library structure with local models.
 - **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions. Hugging Face models benchmark `HF_ENDPOINT`, `HF_MIRROR`, and the official endpoint concurrently, choose the fastest mirror, and fall back automatically without losing partial progress. OpenVINO weight downloads use the same benchmark, while conversion uses the configured Hugging Face mirror endpoint.
 - **AI drawing assistant**: multimodal chat answers in a stream. The assistant selects a model from the unified external model configuration and sends text, images, or video according to that model's input capabilities. When creation is needed, it fills English prompts, negative prompts, a runnable preset, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Attachments fall back to text-only when the endpoint rejects them.
 - **Content library**: persistent image and video results with prompt, model, and channel search; sorting by time, duration, or size; media and channel filters; total counts and pagination; and bulk favorite, private-space, and delete actions. The detail viewer, NSFW flags, and creation canvas share the same media stage.
@@ -549,6 +551,7 @@ Individual paths may also be set with `IGPU_DRAW_ENGINE_<ID>`, such as `IGPU_DRA
 | `IGPU_DRAW_ENGINES` | `./engines` | Engine root |
 | `IGPU_DRAW_CONFIG` | `./config` | Local configuration directory |
 | `IGPU_DRAW_RESULTS` | `./results` | Generated result directory |
+| `IGPU_DRAW_ALLOW_REGISTRATION` | `true` | Allow self-registration from the login screen |
 | `CIVITAI_HOST` | `civitai.red`, then `civitai.com` | Preferred Civitai API host |
 | `DOWNLOAD_NETWORK_CONCURRENCY` | `2` | Concurrent network downloads |
 | `HF_ENDPOINT` | unset | Preferred Hugging Face endpoint or mirror when set |
@@ -592,16 +595,17 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 
 `engines/`, `results/`, `config/`, `.tmp/`, `engines.json`, and `tunableop_results*.csv` are local runtime data and are excluded from version control.
 
-The user list lives in `config/users.json`. Every environment uses `config/users/<user>/environments/<environment>/` and `results/users/<user>/environments/<environment>/`; user-level external model configuration lives in `config/users/<user>/external-models.json`. Profile switching is local content isolation, not password authentication; the server continues to listen only on the loopback address.
+The account registry lives in `config/users.json`; passwords are stored as salted scrypt hashes, and login sessions as SHA-256 digests in `config/auth-sessions.json` with only random tokens in cookies. First launch sets the first account password and assigns existing local content to that account. Each account uses `config/users/<account>/` and `results/users/<account>/`; external model configuration lives in `config/users/<account>/external-models.json`. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the server continues to listen only on the loopback address.
 
 ### Core API
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/profiles` | Users, environments, and the active content scope |
-| POST | `/api/profiles/select` | Switch user or environment |
-| POST | `/api/profiles/users` | Create a user |
-| POST | `/api/profiles/environments` | Create an environment |
+| GET | `/api/auth/me` | Current login state and account |
+| POST | `/api/auth/setup` | Set the first account password on first launch |
+| POST | `/api/auth/login` | Log in |
+| POST | `/api/auth/register` | Register an account |
+| POST | `/api/auth/logout` | Log out |
 | GET | `/api/catalog` | Presets and channel capabilities |
 | GET | `/api/status` | Backend state and loaded models |
 | GET | `/api/models` | Model inventory and dependency state |
@@ -636,9 +640,9 @@ See `server/api/` for the full route table.
 
 ### Security
 
-- The server binds to `127.0.0.1` and has no account system or access control. Do not expose it to a LAN or the public internet.
+- The server binds to `127.0.0.1` and requires a password login. Sessions are stored server-side and all API requests are scoped to the authenticated account; exposing the service beyond the loopback interface still requires your own network controls.
 - Civitai API keys stay in the current browser session and are not written to model directories or configuration files.
-- External provider endpoints and API keys live in `config/users/<user>/external-models.json`; `config/` is excluded from version control.
+- External provider endpoints and API keys live in `config/users/<account>/external-models.json`; `config/` is excluded from version control.
 - The AI drawing assistant stores only the selected external model, prompt style, and drawing execution mode in browser local storage; provider endpoints and API keys are managed by the external model configuration.
 - The private space uses a browser-local PIN check. Result files remain on disk; it is not disk encryption.
 - Generated images may contain NSFW content. Confirm where they are stored, displayed, and distributed.

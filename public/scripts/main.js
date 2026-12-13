@@ -1,5 +1,6 @@
 // 启动流程：读取本地设置，拉取目录，绑定事件、面板与布局。
 
+import { startAuth } from "./auth/index.js";
 import { applyCurrentModelProfile, applyPresetDefaults, loadCatalog, renderSizeChips, syncChannel, syncControls } from "./generation/catalog.js";
 import { el, readPersistedStatus, restoreStatus, setStatus } from "./core/dom.js";
 import { bindEvents } from "./core/events.js";
@@ -21,7 +22,7 @@ import { restoreSettings } from "./core/settings.js";
 import { recoverActiveJob } from "./generation/generator.js";
 import { refreshStatus } from "./generation/status.js";
 import { startTheme } from "./core/theme.js";
-import { startProfiles } from "./profiles/index.js";
+import { startAccount } from "./account/index.js";
 import { startGallery } from "./results/gallery.js";
 import { bindViewer } from "./results/viewer.js";
 import { startCreationCanvas } from "./generation/canvas.js";
@@ -45,9 +46,13 @@ document.addEventListener("external-models-changed", refreshCatalog);
 document.addEventListener("model-catalog-changed", refreshCatalog);
 
 async function boot() {
-  const previousStatus = readPersistedStatus();
   startTheme();
-  startProfiles();
+  const account = await startAuth();
+  if (account === null) {
+    return;
+  }
+  const previousStatus = readPersistedStatus();
+  startAccount(account.user);
   restoreSettings();
   state.brush = Number(el.brushSize.value);
   el.maskBrushValue.textContent = String(state.brush);

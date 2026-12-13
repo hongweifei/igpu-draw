@@ -1,4 +1,4 @@
-/* 用户与环境切换：顶栏入口与内容范围菜单。 */
+/* 账号菜单：顶栏入口与当前账号信息。 */
 .profile-switcher {
   position: relative;
   flex: 0 0 auto;
@@ -145,4 +145,23 @@
   .profile-copy {
     display: none;
   }
+}
+
+.profile-account {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg-inset);
+  border-radius: var(--radius-sm);
+}
+
+.profile-account strong {
+  font-size: var(--text-md);
+}
+
+.profile-account span {
+  color: var(--text-3);
+  font-size: var(--text-xs);
 }

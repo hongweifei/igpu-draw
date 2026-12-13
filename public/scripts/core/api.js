@@ -18,6 +18,9 @@ async function requestJson(url, options) {
   });
   const text = await response.text();
   if (!response.ok) {
+    if (response.status === 401 && !url.startsWith("/api/auth/")) {
+      window.location.reload();
+    }
     throw new Error(readError(text) ?? `接口返回 ${response.status}`);
   }
   return JSON.parse(text);

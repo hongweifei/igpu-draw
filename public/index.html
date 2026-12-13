@@ -14,12 +14,17 @@
 <link rel="stylesheet" href="styles/components/details.css">
 <link rel="stylesheet" href="styles/components/downloads.css">
 <link rel="stylesheet" href="styles/components/profiles.css">
+<link rel="stylesheet" href="styles/components/auth.css">
 <link rel="stylesheet" href="styles/components/manager.css">
 <link rel="stylesheet" href="styles/components/creation.css">
 <link rel="stylesheet" href="styles/components/workflows.css">
 <link rel="stylesheet" href="styles/components/assistant.css">
 </head>
-<body>
+<body class="auth-locked">
+
+<div class="auth-overlay" id="authOverlay" hidden>
+  <div class="auth-card" id="authCard" role="dialog" aria-modal="true" aria-labelledby="authTitle"></div>
+</div>
 
 <div class="app-shell">
 
@@ -33,11 +38,11 @@
   </div>
 
 <div class="profile-switcher">
-  <button class="profile-trigger" id="profileToggle" type="button" aria-haspopup="dialog" aria-expanded="false" title="切换用户与环境">
+  <button class="profile-trigger" id="profileToggle" type="button" aria-haspopup="dialog" aria-expanded="false" title="账号">
     <span class="profile-mark" aria-hidden="true">U</span>
     <span class="profile-copy">
       <strong id="profileUserName">本地用户</strong>
-      <span id="profileEnvironmentName">默认环境</span>
+      <span id="profileScopeName">个人空间</span>
     </span>
   </button>
   <div class="profile-popover" id="profilePopover" hidden></div>

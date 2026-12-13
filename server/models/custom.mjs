@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { currentScope, environmentFile, scopeKey } from "../core/scopes.mjs";
+import { currentScope, scopeKey, userFile } from "../core/scopes.mjs";
 import { engineCompatible, findEngine } from "../engines/registry.mjs";
 import { workflowExists } from "../workflows/index.mjs";
 
@@ -205,7 +205,7 @@ function readAll() {
   if (caches.has(scope)) {
     return caches.get(scope);
   }
-  const file = environmentFile("models.json");
+  const file = userFile("models.json");
   if (!existsSync(file)) {
     caches.set(scope, []);
     return [];
@@ -232,7 +232,7 @@ function readAll() {
 }
 
 async function writeAll(list) {
-  const file = environmentFile("models.json");
+  const file = userFile("models.json");
   await mkdir(path.dirname(file), { recursive: true });
   const temporary = `${file}.tmp`;
   await writeFile(temporary, `${JSON.stringify(list, null, 2)}\n`, "utf8");

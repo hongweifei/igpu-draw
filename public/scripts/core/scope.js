@@ -1,7 +1,7 @@
 // 当前用户与环境：来自服务端 Cookie，用于隔离浏览器本地设置。
 
 const COOKIE_NAME = "igpu_scope";
-const DEFAULT_SCOPE = "local/default";
+const DEFAULT_SCOPE = "local";
 
 export function activeScope() {
   const item = document.cookie

@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { userSettingsFile } from "../core/scopes.mjs";
+import { userFile } from "../core/scopes.mjs";
 
 const MODALITIES = ["text", "image", "video"];
 const MAX_PROVIDERS = 50;
@@ -113,7 +113,7 @@ function normalize(raw) {
 }
 
 function readAll() {
-  const file = userSettingsFile("external-models.json");
+  const file = userFile("external-models.json");
   if (!existsSync(file)) {
     return { providers: [], models: [] };
   }
@@ -127,7 +127,7 @@ function readAll() {
 }
 
 async function writeAll(config) {
-  const file = userSettingsFile("external-models.json");
+  const file = userFile("external-models.json");
   await mkdir(path.dirname(file), { recursive: true });
   const temporary = `${file}.tmp`;
   await writeFile(temporary, `${JSON.stringify(config, null, 2)}\n`, "utf8");
