@@ -1,15 +1,12 @@
 // 在线模型配置：保存供应商、模型与输入输出能力，供文本、图片与视频生成功能读取。
 //
-// 配置按用户保存；默认用户使用 config/online-models.json。供应商持有接口地址与密钥，模型通过
+// 配置按用户保存在 SQLite 的 documents 表中。供应商持有接口地址与密钥，模型通过
 // providerId 归属供应商，并声明自己接受的输入与输出类型。
 
-import { existsSync, readFileSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { userFile } from "../core/scopes.mjs";
+import { readDocument, writeDocument } from "../core/documents.mjs";
 
 const MODALITIES = ["text", "image", "video"];
-const ONLINE_FILE = "online-models.json";
+const DOCUMENT_KIND = "online-models";
 const REASONING = ["default", "low", "medium", "high"];
 const REASONING_STYLES = ["openai", "openrouter"];
 const MIN_CONTEXT_WINDOW = 4096;
@@ -124,30 +121,12 @@ function normalize(raw) {
 }
 
 function readAll() {
-  const file = userFile(ONLINE_FILE);
-  if (!existsSync(file)) {
-    return { providers: [], models: [] };
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    throw new Error("在线模型配置不是合法 JSON");
-  }
-  return normalize(parsed);
+  const saved = readDocument(DOCUMENT_KIND, "config");
+  return saved === null ? { providers: [], models: [] } : normalize(saved);
 }
 
 async function writeAll(config) {
-  const file = userFile(ONLINE_FILE);
-  await mkdir(path.dirname(file), { recursive: true });
-  const temporary = `${file}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(config, null, 2)}\n`, "utf8");
-  try {
-    await rename(temporary, file);
-  } catch (error) {
-    await rm(temporary, { force: true }).catch(() => {});
-    throw error;
-  }
+  writeDocument(DOCUMENT_KIND, "config", config);
 }
 
 function summary(config) {

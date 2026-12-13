@@ -1,13 +1,11 @@
 // 自定义模型预设：把任意已安装权重接入目录、参数面板与生成后端。
 //
-// 配置按用户与环境保存；默认范围使用 config/models.json。每个通道只接受该后端真正能消费的字段，
-// 文件路径必须位于对应模型根目录内；ComfyUI 工作流必须是 workflows 目录中的文件。
+// 配置按账号保存在 SQLite 的 documents 表中。每个通道只接受该后端真正能消费的字段，
+// 文件路径必须位于对应模型根目录内；ComfyUI 工作流必须是工作流库中的名称。
 
-import { existsSync, readFileSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { currentScope, scopeKey, userFile } from "../core/scopes.mjs";
+import { listDocuments, replaceDocuments } from "../core/documents.mjs";
 import { engineCompatible, findEngine } from "../engines/registry.mjs";
 import { workflowExists } from "../workflows/index.mjs";
 
@@ -21,7 +19,7 @@ function assertChannelHardware(channel) {
   }
 }
 const CHAT_STYLES = new Set(["tags", "natural"]);
-const caches = new Map();
+const DOCUMENT_KIND = "custom-model";
 
 function cleanText(value, maximum = 200) {
   return typeof value === "string" ? value.trim().slice(0, maximum) : "";
@@ -72,30 +70,31 @@ function workflowName(value, label) {
 }
 
 function channelConfig(channel, raw) {
+  const source = raw.config !== null && typeof raw.config === "object" ? raw.config : raw;
   if (channel === "comfyui") {
-    const checkpoint = cleanText(raw.checkpoint, 500).replace(/\\/g, "/");
+    const checkpoint = cleanText(source.checkpoint, 500).replace(/\\/g, "/");
     if (checkpoint !== "") {
       const config = {
         checkpoint: loaderName(checkpoint, "ComfyUI 检查点", ["checkpoints"]),
-        textToImage: workflowName(raw.textToImage, "文生图工作流") || "checkpoint-text-to-image.json",
+        textToImage: workflowName(source.textToImage, "文生图工作流") || "checkpoint-text-to-image.json",
       };
-      config.referenceEdit = workflowName(raw.referenceEdit, "参考图工作流") || "checkpoint-image-to-image.json";
-      config.inpaint = workflowName(raw.inpaint, "局部重绘工作流") || "checkpoint-inpaint.json";
+      config.referenceEdit = workflowName(source.referenceEdit, "参考图工作流") || "checkpoint-image-to-image.json";
+      config.inpaint = workflowName(source.inpaint, "局部重绘工作流") || "checkpoint-inpaint.json";
       return config;
     }
-    const unet = loaderName(raw.unet, "扩散模型", ["diffusion_models", "unet"]);
-    const clip = loaderName(raw.clip, "文本编码器", ["text_encoders", "clip"]);
-    const vae = loaderName(raw.vae, "VAE", ["vae"]);
-    const textToImage = workflowName(raw.textToImage, "文生图工作流");
+    const unet = loaderName(source.unet, "扩散模型", ["diffusion_models", "unet"]);
+    const clip = loaderName(source.clip, "文本编码器", ["text_encoders", "clip"]);
+    const vae = loaderName(source.vae, "VAE", ["vae"]);
+    const textToImage = workflowName(source.textToImage, "文生图工作流");
     if (textToImage === "") {
       throw new Error("组件模式需要指定文生图工作流");
     }
     const config = { unet, clip, vae, textToImage };
-    const reference = workflowName(raw.referenceEdit, "参考图工作流");
+    const reference = workflowName(source.referenceEdit, "参考图工作流");
     if (reference !== "") {
       config.referenceEdit = reference;
     }
-    const inpaint = workflowName(raw.inpaint, "局部重绘工作流");
+    const inpaint = workflowName(source.inpaint, "局部重绘工作流");
     if (inpaint !== "") {
       config.inpaint = inpaint;
     }
@@ -104,19 +103,19 @@ function channelConfig(channel, raw) {
 
   if (channel === "thenoise") {
     return {
-      dit: relativePath(raw.dit, "扩散模型"),
-      vae: relativePath(raw.vae, "VAE"),
-      textEncoder: relativePath(raw.textEncoder, "文本编码器"),
-      edit: raw.edit === true,
+      dit: relativePath(source.dit, "扩散模型"),
+      vae: relativePath(source.vae, "VAE"),
+      textEncoder: relativePath(source.textEncoder, "文本编码器"),
+      edit: source.edit === true,
     };
   }
 
   if (channel === "sd-cpp") {
-    const recipe = cleanText(raw.recipe, 120);
+    const recipe = cleanText(source.recipe, 120);
     if (!/^[a-z0-9][a-z0-9-]*$/.test(recipe)) {
       throw new Error("stable-diffusion.cpp recipe 格式不正确");
     }
-    let models = raw.models;
+    let models = source.models;
     if (typeof models === "string") {
       try {
         models = JSON.parse(models);
@@ -140,19 +139,19 @@ function channelConfig(channel, raw) {
     return {
       recipe,
       models: normalized,
-      nativeReferences: raw.nativeReferences === true,
+      nativeReferences: source.nativeReferences === true,
     };
   }
 
-  const model = cleanText(raw.model, 160);
+  const model = cleanText(source.model, 160);
   if (model === "") {
     throw new Error("请填写 VigenFlow 模型标识");
   }
   const config = {
     model,
-    referenceLimit: integer(raw.referenceLimit, 4, 0, 10),
+    referenceLimit: integer(source.referenceLimit, 4, 0, 10),
   };
-  const editModel = cleanText(raw.editModel, 160);
+  const editModel = cleanText(source.editModel, 160);
   if (editModel !== "") {
     config.editModel = editModel;
   }
@@ -201,23 +200,8 @@ function normalize(input, existing = null) {
 }
 
 function readAll() {
-  const scope = scopeKey(currentScope());
-  if (caches.has(scope)) {
-    return caches.get(scope);
-  }
-  const file = userFile("models.json");
-  if (!existsSync(file)) {
-    caches.set(scope, []);
-    return [];
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    throw new Error("自定义模型配置不是合法 JSON");
-  }
-  const list = Array.isArray(parsed) ? parsed : [];
-  const value = list
+  return listDocuments(DOCUMENT_KIND)
+    .map((item) => item.data)
     .filter((item) => item !== null && typeof item === "object")
     .map((item) => {
       try {
@@ -227,22 +211,14 @@ function readAll() {
       }
     })
     .filter((item) => item !== null);
-  caches.set(scope, value);
-  return value;
 }
 
 async function writeAll(list) {
-  const file = userFile("models.json");
-  await mkdir(path.dirname(file), { recursive: true });
-  const temporary = `${file}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(list, null, 2)}\n`, "utf8");
-  try {
-    await rename(temporary, file);
-  } catch (error) {
-    await rm(temporary, { force: true }).catch(() => {});
-    throw error;
-  }
-  caches.set(scopeKey(currentScope()), list);
+  replaceDocuments(DOCUMENT_KIND, list.map((item, index) => ({
+    name: item.id,
+    data: item,
+    ordinal: index,
+  })));
 }
 
 export function customPresets() {

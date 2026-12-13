@@ -1,9 +1,6 @@
 // 联网服务配置：每个账号保存搜索供应商、接口地址、密钥与启用状态。
 
-import { existsSync, readFileSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { userFile } from "../core/scopes.mjs";
+import { readDocument, writeDocument } from "../core/documents.mjs";
 
 export const WEB_PROVIDERS = [
   {
@@ -54,7 +51,7 @@ const ENV_KEYS = {
   tavily: "TAVILY_API_KEY",
   exa: "EXA_API_KEY",
 };
-const FILE_NAME = "web-search.json";
+const DOCUMENT_KIND = "web-search";
 
 function provider(id) {
   return WEB_PROVIDERS.find((item) => item.id === id) ?? null;
@@ -115,30 +112,12 @@ function normalize(raw) {
 }
 
 function readAll() {
-  const file = userFile(FILE_NAME);
-  if (!existsSync(file)) {
-    return normalize({ providers: defaults() });
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    throw new Error("联网服务配置不是合法 JSON");
-  }
-  return normalize(parsed);
+  const saved = readDocument(DOCUMENT_KIND, "config");
+  return saved === null ? normalize({ providers: defaults() }) : normalize(saved);
 }
 
 async function writeAll(config) {
-  const file = userFile(FILE_NAME);
-  await mkdir(path.dirname(file), { recursive: true });
-  const temporary = `${file}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(config, null, 2)}\n`, "utf8");
-  try {
-    await rename(temporary, file);
-  } catch (error) {
-    await rm(temporary, { force: true }).catch(() => {});
-    throw error;
-  }
+  writeDocument(DOCUMENT_KIND, "config", config);
 }
 
 export function webConfigView() {

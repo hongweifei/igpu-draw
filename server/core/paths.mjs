@@ -10,6 +10,7 @@ export const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.
 export const PUBLIC_DIR = path.join(ROOT, "public");
 export const WORKFLOW_DIR = path.join(ROOT, "server", "workflows");
 export const CONFIG_DIR = process.env.IGPU_DRAW_CONFIG ?? path.join(ROOT, "config");
+export const DB_PATH = process.env.IGPU_DRAW_DB ?? path.join(CONFIG_DIR, "igpu-draw.sqlite");
 export const PORT = Number(process.env.PORT ?? 8765);
 
 export const ENGINES_DIR = process.env.IGPU_DRAW_ENGINES ?? path.join(ROOT, "engines");

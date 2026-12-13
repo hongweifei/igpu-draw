@@ -1,0 +1,186 @@
+// 本地数据库：账号、配置、工作流、生成结果、下载历史与 LoRA 元数据。
+//
+// 使用 Node 内置的 node:sqlite。所有连接与查询都是同步的，单进程服务直接
+// 在一个连接上执行；写入透过事务保证原子性。图片、视频、模型权重与 LoRA
+// 文件仍保存在文件系统，数据库只保存索引与元数据。
+
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { DB_PATH } from "./paths.mjs";
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    password_salt TEXT NOT NULL DEFAULT '',
+    password_hash TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS sessions_expires ON sessions(expires_at);
+
+  CREATE TABLE IF NOT EXISTS documents (
+    scope_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    ordinal INTEGER NOT NULL DEFAULT 0,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (scope_id, kind, name)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS documents_kind ON documents(scope_id, kind, ordinal);
+
+  CREATE TABLE IF NOT EXISTS machine_settings (
+    key TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS results (
+    id TEXT PRIMARY KEY,
+    scope_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    channel TEXT NOT NULL,
+    channel_label TEXT NOT NULL,
+    preset_id TEXT NOT NULL,
+    preset_label TEXT NOT NULL,
+    recipe TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    mode_label TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    negative_prompt TEXT NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    steps INTEGER NOT NULL,
+    cfg_scale REAL NOT NULL,
+    seed INTEGER NOT NULL,
+    seed_mode TEXT NOT NULL,
+    sampler TEXT NOT NULL,
+    scheduler TEXT NOT NULL,
+    batch_size INTEGER NOT NULL,
+    strength REAL NOT NULL,
+    reference_count INTEGER NOT NULL,
+    has_mask INTEGER NOT NULL,
+    loras TEXT NOT NULL,
+    favorite INTEGER NOT NULL,
+    nsfw INTEGER NOT NULL,
+    private INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS results_scope_created ON results(scope_id, created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS result_media (
+    result_id TEXT NOT NULL REFERENCES results(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    file TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    bytes INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    PRIMARY KEY (result_id, kind, position)
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS downloads (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    label TEXT NOT NULL,
+    source TEXT NOT NULL,
+    target TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    phase TEXT NOT NULL,
+    status TEXT NOT NULL,
+    received INTEGER NOT NULL,
+    total INTEGER NOT NULL,
+    error TEXT,
+    created_at INTEGER NOT NULL,
+    started_at INTEGER,
+    finished_at INTEGER,
+    meta TEXT NOT NULL,
+    retry TEXT,
+    result TEXT,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS downloads_created ON downloads(created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS lora_metadata (
+    path TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+`;
+
+let connection = null;
+let transactionDepth = 0;
+
+function ensureDefaultUser(database) {
+  const row = database.prepare("SELECT COUNT(*) AS count FROM users").get();
+  if (row.count > 0) {
+    return;
+  }
+  const now = Date.now();
+  database.prepare(
+    "INSERT INTO users (id, name, name_key, password_salt, password_hash, created_at) VALUES (?, ?, ?, '', '', ?)",
+  ).run("local", "本地用户", "本地用户", now);
+}
+
+function open() {
+  if (connection !== null) {
+    return connection;
+  }
+  mkdirSync(path.dirname(DB_PATH), { recursive: true });
+  const database = new DatabaseSync(DB_PATH);
+  const version = database.prepare("PRAGMA user_version").get().user_version;
+  if (version > 1) {
+    throw new Error(`数据库版本 ${version} 高于当前服务支持的版本 1`);
+  }
+  database.exec("PRAGMA journal_mode = WAL");
+  database.exec("PRAGMA synchronous = NORMAL");
+  database.exec("PRAGMA foreign_keys = ON");
+  database.exec("PRAGMA busy_timeout = 5000");
+  database.exec(SCHEMA);
+  ensureDefaultUser(database);
+  database.exec("PRAGMA user_version = 1");
+  connection = database;
+  return connection;
+}
+
+export function db() {
+  return open();
+}
+
+export function transaction(operation) {
+  const database = open();
+  if (transactionDepth > 0) {
+    return operation(database);
+  }
+  transactionDepth += 1;
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const result = operation(database);
+    database.exec("COMMIT");
+    return result;
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  } finally {
+    transactionDepth -= 1;
+  }
+}
+
+export function closeDatabase() {
+  if (connection !== null) {
+    connection.close();
+    connection = null;
+  }
+}

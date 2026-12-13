@@ -1,27 +1,17 @@
 // 账号、密码与会话：用户通过密码登录，会话决定内容范围。
 //
-// 用户注册表保存在 config/users.json，密码使用 scrypt 加盐哈希；会话令牌
-// 以 SHA-256 摘要写入 config/auth-sessions.json，Cookie 只保存原始随机令牌。
+// 用户、密码哈希与会话摘要保存在 SQLite；密码使用 scrypt 加盐哈希，
+// 会话令牌以 SHA-256 摘要存储，Cookie 只保存原始随机令牌。
 
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { mkdir, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { promisify } from "node:util";
-import { CONFIG_DIR } from "./paths.mjs";
+import { db } from "./database.mjs";
 
 const scrypt = promisify(scryptCallback);
-const USERS_FILE = path.join(CONFIG_DIR, "users.json");
-const SESSIONS_FILE = path.join(CONFIG_DIR, "auth-sessions.json");
-const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const DEFAULT_USER_ID = "local";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const SESSION_COOKIE = "igpu_session";
 const SCOPE_COOKIE = "igpu_scope";
-let registryCache = null;
-let registrySignature = "";
-let sessionsCache = null;
-let writeChain = Promise.resolve();
 
 export class AuthError extends Error {
   constructor(message, status = 400) {
@@ -29,19 +19,6 @@ export class AuthError extends Error {
     this.name = "AuthError";
     this.status = status;
   }
-}
-
-function defaultRegistry() {
-  return {
-    users: [
-      {
-        id: DEFAULT_USER_ID,
-        name: "本地用户",
-        passwordSalt: "",
-        passwordHash: "",
-      },
-    ],
-  };
 }
 
 function cleanName(value, label) {
@@ -60,63 +37,8 @@ function cleanPassword(value) {
   return password;
 }
 
-function normalizeRegistry(raw) {
-  if (typeof raw !== "object" || raw === null || !Array.isArray(raw.users) || raw.users.length === 0) {
-    return defaultRegistry();
-  }
-  const users = [];
-  for (const item of raw.users) {
-    if (typeof item !== "object" || item === null) {
-      continue;
-    }
-    const id = typeof item.id === "string" && ID_PATTERN.test(item.id) ? item.id : null;
-    const name = typeof item.name === "string" && item.name !== "" ? item.name : id;
-    if (id === null || name === null) {
-      continue;
-    }
-    users.push({
-      id,
-      name,
-      passwordSalt: typeof item.passwordSalt === "string" ? item.passwordSalt : "",
-      passwordHash: typeof item.passwordHash === "string" ? item.passwordHash : "",
-    });
-  }
-  if (!users.some((user) => user.id === DEFAULT_USER_ID)) {
-    users.unshift(defaultRegistry().users[0]);
-  }
-  return { users };
-}
-
-export function userRegistry() {
-  try {
-    const info = readFileSync(USERS_FILE, "utf8");
-    const signature = `${USERS_FILE}:${info.length}:${info.slice(0, 32)}`;
-    if (registryCache !== null && registrySignature === signature) {
-      return registryCache;
-    }
-    registryCache = normalizeRegistry(JSON.parse(info));
-    registrySignature = signature;
-    return registryCache;
-  } catch (error) {
-    if (error.code !== "ENOENT") {
-      throw error;
-    }
-    registryCache = defaultRegistry();
-    registrySignature = "missing";
-    return registryCache;
-  }
-}
-
-function writeRegistry(registry) {
-  writeChain = writeChain.then(async () => {
-    await mkdir(CONFIG_DIR, { recursive: true });
-    const temporary = `${USERS_FILE}.tmp`;
-    await writeFile(temporary, `${JSON.stringify(registry, null, 2)}\n`, "utf8");
-    await rename(temporary, USERS_FILE);
-    registryCache = normalizeRegistry(registry);
-    registrySignature = "";
-  });
-  return writeChain;
+function nameKey(name) {
+  return name.toLocaleLowerCase();
 }
 
 function publicUser(user) {
@@ -127,11 +49,22 @@ function publicUser(user) {
 }
 
 function userById(userId) {
-  return userRegistry().users.find((user) => user.id === userId) ?? null;
+  const row = db().prepare("SELECT id, name FROM users WHERE id = ?").get(userId);
+  return row === undefined ? null : row;
+}
+
+function nameTaken(name, exceptId = null) {
+  const row = db().prepare(
+    "SELECT id FROM users WHERE name_key = ? AND (? IS NULL OR id <> ?)",
+  ).get(nameKey(name), exceptId, exceptId);
+  return row !== undefined;
 }
 
 export function setupRequired() {
-  return !userRegistry().users.some((user) => user.passwordHash && user.passwordSalt);
+  const row = db().prepare(
+    "SELECT COUNT(*) AS count FROM users WHERE password_hash <> '' AND password_salt <> ''",
+  ).get();
+  return row.count === 0;
 }
 
 export function registrationAllowed() {
@@ -145,56 +78,12 @@ async function passwordRecord(password) {
 }
 
 async function verifyPassword(user, password) {
-  if (user.passwordHash === "" || user.passwordSalt === "") {
+  if (user.password_hash === "" || user.password_salt === "") {
     return false;
   }
-  const expected = Buffer.from(user.passwordHash, "base64");
-  const actual = await scrypt(String(password), user.passwordSalt, expected.length);
+  const expected = Buffer.from(user.password_hash, "base64");
+  const actual = await scrypt(String(password), user.password_salt, expected.length);
   return actual.length === expected.length && timingSafeEqual(actual, expected);
-}
-
-function nameConflict(users, name, exceptId = null) {
-  const normalized = name.toLocaleLowerCase();
-  return users.some((user) => user.id !== exceptId && user.name.toLocaleLowerCase() === normalized);
-}
-
-function loadSessions() {
-  if (sessionsCache !== null) {
-    return sessionsCache;
-  }
-  const sessions = new Map();
-  try {
-    const saved = JSON.parse(readFileSync(SESSIONS_FILE, "utf8"));
-    if (Array.isArray(saved)) {
-      const now = Date.now();
-      for (const item of saved) {
-        if (item !== null && typeof item === "object" && typeof item.tokenHash === "string"
-          && typeof item.userId === "string" && Number(item.expiresAt) > now) {
-          sessions.set(item.tokenHash, {
-            userId: item.userId,
-            expiresAt: Number(item.expiresAt),
-          });
-        }
-      }
-    }
-  } catch (error) {
-    if (error.code !== "ENOENT") {
-      throw error;
-    }
-  }
-  sessionsCache = sessions;
-  return sessions;
-}
-
-function persistSessions() {
-  const sessions = [...loadSessions()].map(([tokenHash, session]) => ({ tokenHash, ...session }));
-  writeChain = writeChain.then(async () => {
-    await mkdir(CONFIG_DIR, { recursive: true });
-    const temporary = `${SESSIONS_FILE}.tmp`;
-    await writeFile(temporary, `${JSON.stringify(sessions, null, 2)}\n`, "utf8");
-    await rename(temporary, SESSIONS_FILE);
-  });
-  return writeChain;
 }
 
 function tokenHash(token) {
@@ -233,17 +122,24 @@ export function sessionFromRequest(request) {
     return null;
   }
   const hash = tokenHash(token);
-  const sessions = loadSessions();
-  const session = sessions.get(hash);
-  if (session === undefined) {
+  const row = db().prepare(`
+    SELECT s.user_id AS user_id, s.expires_at AS expires_at, u.id AS id, u.name AS name
+    FROM sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.token_hash = ?
+  `).get(hash);
+  if (row === undefined) {
     return null;
   }
-  if (session.expiresAt <= Date.now()) {
-    sessions.delete(hash);
-    void persistSessions();
+  if (row.expires_at <= Date.now()) {
+    db().prepare("DELETE FROM sessions WHERE token_hash = ?").run(hash);
     return null;
   }
-  return { token, tokenHash: hash, session, user: userById(session.userId) };
+  return {
+    token,
+    tokenHash: hash,
+    session: { userId: row.user_id, expiresAt: row.expires_at },
+    user: { id: row.id, name: row.name },
+  };
 }
 
 export function scopeFromRequest(request) {
@@ -270,13 +166,13 @@ export function authView(request) {
   };
 }
 
-async function createSession(userId) {
+function createSession(userId) {
   const token = randomBytes(32).toString("base64url");
-  loadSessions().set(tokenHash(token), {
-    userId,
-    expiresAt: Date.now() + SESSION_TTL_MS,
-  });
-  await persistSessions();
+  const now = Date.now();
+  db().prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now);
+  db().prepare(
+    "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+  ).run(tokenHash(token), userId, now + SESSION_TTL_MS);
   return token;
 }
 
@@ -284,19 +180,25 @@ export async function setupAccount(name, password) {
   if (!setupRequired()) {
     throw new AuthError("账号已经初始化", 409);
   }
-  const registry = userRegistry();
-  const target = registry.users.find((user) => user.id === DEFAULT_USER_ID) ?? registry.users[0];
   const clean = cleanName(name, "账号");
-  if (nameConflict(registry.users, clean, target.id)) {
+  const target = db().prepare(
+    "SELECT id, name FROM users WHERE id = ?",
+  ).get(DEFAULT_USER_ID) ?? db().prepare("SELECT id, name FROM users ORDER BY created_at LIMIT 1").get();
+  if (target === undefined) {
+    throw new AuthError("账号初始化失败", 500);
+  }
+  if (nameTaken(clean, target.id)) {
     throw new AuthError("用户名已存在", 409);
   }
   const record = await passwordRecord(cleanPassword(password));
-  target.name = clean;
-  target.passwordSalt = record.salt;
-  target.passwordHash = record.hash;
-  await writeRegistry(registry);
-  const token = await createSession(target.id);
-  return { token, scope: target.id, user: publicUser(target) };
+  db().prepare(
+    "UPDATE users SET name = ?, name_key = ?, password_salt = ?, password_hash = ? WHERE id = ?",
+  ).run(clean, nameKey(clean), record.salt, record.hash, target.id);
+  return {
+    token: createSession(target.id),
+    scope: target.id,
+    user: { id: target.id, name: clean },
+  };
 }
 
 export async function registerAccount(name, password) {
@@ -306,39 +208,41 @@ export async function registerAccount(name, password) {
   if (setupRequired()) {
     throw new AuthError("请先完成首个账号初始化", 409);
   }
-  const registry = userRegistry();
   const clean = cleanName(name, "账号");
-  if (nameConflict(registry.users, clean)) {
+  if (nameTaken(clean)) {
     throw new AuthError("用户名已存在", 409);
   }
   const record = await passwordRecord(cleanPassword(password));
-  const user = {
-    id: `u-${randomUUID().slice(0, 8)}`,
-    name: clean,
-    passwordSalt: record.salt,
-    passwordHash: record.hash,
+  const id = `u-${randomUUID().slice(0, 8)}`;
+  db().prepare(
+    "INSERT INTO users (id, name, name_key, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+  ).run(id, clean, nameKey(clean), record.salt, record.hash, Date.now());
+  return {
+    token: createSession(id),
+    scope: id,
+    user: { id, name: clean },
   };
-  registry.users.push(user);
-  await writeRegistry(registry);
-  const token = await createSession(user.id);
-  return { token, scope: user.id, user: publicUser(user) };
 }
 
 export async function login(name, password) {
   const clean = cleanName(name, "账号");
-  const user = userRegistry().users.find((entry) => entry.name.toLocaleLowerCase() === clean.toLocaleLowerCase());
+  const user = db().prepare(
+    "SELECT id, name, password_salt, password_hash FROM users WHERE name_key = ?",
+  ).get(nameKey(clean));
   if (user === undefined || !(await verifyPassword(user, String(password ?? "")))) {
     throw new AuthError("用户名或密码不正确", 401);
   }
-  const token = await createSession(user.id);
-  return { token, scope: user.id, user: publicUser(user) };
+  return {
+    token: createSession(user.id),
+    scope: user.id,
+    user: publicUser(user),
+  };
 }
 
 export async function logout(request) {
   const current = sessionFromRequest(request);
   if (current !== null) {
-    loadSessions().delete(current.tokenHash);
-    await persistSessions();
+    db().prepare("DELETE FROM sessions WHERE token_hash = ?").run(current.tokenHash);
   }
 }
 

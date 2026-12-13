@@ -3,21 +3,19 @@
 // 所有下载都经过这里：LoRA 站点文件、推理引擎发行包与 VigenFlow 权重准备。
 // 文件传输细节在 transfer.mjs，进程任务与 HTTP 下载共用同一队列。
 //
-// 任务历史写入项目 .tmp/downloads.json。带续传信息的下载任务在服务重启后恢复为
-// 暂停状态，继续时从 .part 文件续传；不支持续传的任务标记为已中断。
-// 令牌与请求头从不写入磁盘。
+// 任务历史保存在 SQLite。带续传信息的下载任务在服务重启后恢复为暂停状态，
+// 继续时从 .part 文件续传；不支持续传的任务标记为已中断。
+// 令牌与请求头从不写入数据库。
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import path from "node:path";
-import { ROOT } from "../core/paths.mjs";
+import { db, transaction } from "../core/database.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
 import { downloadFromMirrors } from "./transfer.mjs";
 
-const STORE_DIR = path.join(ROOT, ".tmp");
-const STORE_FILE = path.join(STORE_DIR, "downloads.json");
 const MAX_NETWORK = Math.max(1, Number(process.env.DOWNLOAD_NETWORK_CONCURRENCY ?? 2));
 const MAX_PROCESS = 1;
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
@@ -28,7 +26,6 @@ const tasks = new Map();
 let activeNetwork = 0;
 let activeProcess = 0;
 let persistTimer = null;
-let persistRunning = false;
 
 function isActive(status) {
   return status === "queued" || status === "running";
@@ -101,26 +98,48 @@ function schedulePersist() {
   }
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    void persist();
+    persist();
   }, 250);
 }
 
-async function persist() {
-  if (persistRunning) {
-    schedulePersist();
-    return;
+function parseJson(text, fallback) {
+  if (typeof text !== "string") {
+    return fallback;
   }
-  persistRunning = true;
   try {
-    await mkdir(STORE_DIR, { recursive: true });
-    const payload = [...tasks.values()].map(serializable);
-    const temporary = `${STORE_FILE}.tmp`;
-    await writeFile(temporary, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
-    await rename(temporary, STORE_FILE);
+    return JSON.parse(text);
+  } catch {
+    return fallback;
+  }
+}
+
+function persist() {
+  const payload = [...tasks.values()].map(serializable);
+  try {
+    const insert = db().prepare(`
+      INSERT INTO downloads (
+        id, kind, subject, label, source, target, detail, phase, status,
+        received, total, error, created_at, started_at, finished_at,
+        meta, retry, result, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    transaction((database) => {
+      database.prepare("DELETE FROM downloads").run();
+      const now = Date.now();
+      for (const task of payload) {
+        insert.run(
+          task.id, task.kind, task.subject, task.label, task.source, task.target,
+          task.detail, task.phase, task.status, task.received, task.total, task.error,
+          task.createdAt, task.startedAt, task.finishedAt,
+          JSON.stringify(task.meta ?? {}),
+          task.retry === null ? null : JSON.stringify(task.retry),
+          task.result === null ? null : JSON.stringify(task.result),
+          now,
+        );
+      }
+    });
   } catch (error) {
     console.error(`下载任务状态写入失败：${error.message}`);
-  } finally {
-    persistRunning = false;
   }
 }
 
@@ -148,22 +167,8 @@ function retryRunner(task) {
 }
 
 function restore() {
-  if (!existsSync(STORE_FILE)) {
-    return;
-  }
-  let saved;
-  try {
-    saved = JSON.parse(readFileSync(STORE_FILE, "utf8"));
-  } catch {
-    return;
-  }
-  if (!Array.isArray(saved)) {
-    return;
-  }
-  for (const item of saved.slice(-200)) {
-    if (item === null || typeof item !== "object" || typeof item.id !== "string") {
-      continue;
-    }
+  const rows = db().prepare("SELECT * FROM downloads ORDER BY created_at DESC LIMIT 200").all().reverse();
+  for (const item of rows) {
     const interrupted = RESUME_META.has(item.status);
     const stale = item.status === "failed" && item.error === STALE_INTERRUPTION;
     const resumable = item.status === "failed"
@@ -186,12 +191,12 @@ function restore() {
       speed: 0,
       etaSeconds: null,
       error: interrupted ? STALE_INTERRUPTION : (item.error ?? null),
-      createdAt: Number(item.createdAt ?? Date.now()),
-      startedAt: item.startedAt ?? null,
-      finishedAt: interrupted ? Date.now() : (item.finishedAt ?? null),
-      meta: item.meta ?? {},
-      retry: item.retry ?? null,
-      result: item.result ?? null,
+      createdAt: Number(item.created_at ?? Date.now()),
+      startedAt: item.started_at ?? null,
+      finishedAt: interrupted ? Date.now() : (item.finished_at ?? null),
+      meta: parseJson(item.meta, {}),
+      retry: parseJson(item.retry, null),
+      result: parseJson(item.result, null),
       runner: null,
       network: item.kind !== "prepare",
       pausable: false,
@@ -251,7 +256,6 @@ function restore() {
     schedulePersist();
   }
 }
-
 restore();
 
 function createContext(task) {

@@ -1,14 +1,14 @@
 // 推理引擎注册表与安装位置解析。
 //
 // 工作台自管引擎：每个引擎在 engines 目录下的同名子目录里，
-// 找不到时依次看配置文件、环境变量与已知的外部安装目录。
-// 引擎是工作台的一部分，缺什么就装什么，路径可以写进 engines.json。
+// 找不到时依次看本机设置、环境变量与已知的外部安装目录。
+// 引擎是工作台的一部分，缺什么就装什么，路径保存在 SQLite 的本机设置中。
 
-import { existsSync, readFileSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ENGINES_DIR, ROOT } from "../core/paths.mjs";
+import { ENGINES_DIR } from "../core/paths.mjs";
+import { readMachineSetting, writeMachineSetting } from "../core/machine-settings.mjs";
 import { engineCompatible as hardwareEngineCompatible, hardwareProfile } from "../core/hardware.mjs";
 import { resolveSdCppInstall, resolveVigenflowInstall } from "./releases.mjs";
 import { resolveThennoiseInstall } from "./thenoise-release.mjs";
@@ -66,7 +66,7 @@ export const ENGINES = [
       label: "TheNoise 官方 Windows 发行包",
       resolve: resolveThennoiseInstall,
     },
-    installHint: "按显卡选择 TheNoise 官方 Windows 包：NVIDIA 用 CUDA，AMD 用 gfx；也可以在 engines.json 指定已有运行时",
+    installHint: "按显卡选择 TheNoise 官方 Windows 包：NVIDIA 用 CUDA，AMD 用 gfx；也可以在引擎面板指定已有运行时",
   },
   {
     id: "sd-cpp",
@@ -155,20 +155,16 @@ export function enginesDir() {
   return ENGINES_DIR;
 }
 
-// 配置文件：{"thenoise": "D:\\engines\\thenoise", "vigenflow": {"path": "D:\\engines\\vigenflow\\runtime"}}
+// 本机设置：{"thenoise": "D:\\engines\\thenoise", "vigenflow": "D:\\engines\\vigenflow\\runtime"}
 function configuredPaths() {
-  const file = path.join(ROOT, "engines.json");
-  if (!existsSync(file)) {
-    return {};
-  }
-  const parsed = JSON.parse(readFileSync(file, "utf8"));
-  if (typeof parsed !== "object" || parsed === null) {
-    throw new Error("engines.json 的内容必须是对象");
+  const parsed = readMachineSetting("engines", {});
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("引擎路径设置格式不正确");
   }
   return parsed;
 }
 
-// 将引擎目录写入本机 engines.json。保留其他引擎的配置，只更新当前项。
+// 将引擎目录写入本机设置。保留其他引擎的配置，只更新当前项。
 export async function configureEnginePath(engine, rawPath) {
   const value = typeof rawPath === "string" ? rawPath.trim().replace(/^"(.*)"$/, "$1") : "";
   if (value === "") {
@@ -178,17 +174,9 @@ export async function configureEnginePath(engine, rawPath) {
   if (!existsSync(path.join(directory, engine.marker))) {
     throw new Error(`目录中缺少 ${engine.marker}：${directory}`);
   }
-  const file = path.join(ROOT, "engines.json");
-  let config = {};
-  if (existsSync(file)) {
-    const parsed = JSON.parse(readFileSync(file, "utf8"));
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error("engines.json 的内容必须是对象");
-    }
-    config = parsed;
-  }
+  const config = configuredPaths();
   config[engine.id] = directory;
-  await writeFile(file, `${JSON.stringify(config, null, 2)}\n`, "utf8");
+  writeMachineSetting("engines", config);
   return { directory };
 }
 
@@ -264,7 +252,7 @@ export function requireEngine(id) {
   const location = locateEngine(engine);
   if (location === null) {
     throw new Error(
-      `${engine.label} 未安装：把运行时放到 ${path.join(ENGINES_DIR, id)}，或在 engines.json 里指定路径`,
+      `${engine.label} 未安装：把运行时放到 ${path.join(ENGINES_DIR, id)}，或在引擎面板中指定路径`,
     );
   }
   return location.directory;

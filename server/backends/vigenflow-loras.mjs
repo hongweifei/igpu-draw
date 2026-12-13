@@ -6,10 +6,10 @@
 // 同版本条目存在但权重缺失时，注册会把条目的文件路径更新到本次下载的文件。
 
 import { existsSync, statSync } from "node:fs";
-import { readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { engineHome } from "../engines/registry.mjs";
-import { LORA_DIR } from "../core/paths.mjs";
+import { listLoraMetadata } from "../loras/metadata.mjs";
 import { weightsDirectory } from "./vigenflow.mjs";
 
 function manifestPath(model) {
@@ -18,7 +18,7 @@ function manifestPath(model) {
   return path.join(home, "server_running", "exe_models", directory, "loras.jsonc");
 }
 
-const SIDECAR_SUFFIX = ".igpu-draw.json";
+
 
 // Civitai 版本标识；清单里的 source 通常带 ?modelVersionId=。
 function sourceVersionId(source) {
@@ -520,44 +520,20 @@ export function unregisterLora(entry) {
   return operation;
 }
 
-async function listSidecars(directory) {
-  const sidecars = [];
-  let entries;
-  try {
-    entries = await readdir(directory, { withFileTypes: true });
-  } catch {
-    return sidecars;
-  }
-  for (const entry of entries) {
-    const full = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      sidecars.push(...(await listSidecars(full)));
-    } else if (entry.isFile() && entry.name.endsWith(SIDECAR_SUFFIX)) {
-      sidecars.push(full);
-    }
-  }
-  return sidecars;
-}
-
-// 引擎重装会替换运行时目录，iGPU Draw 自己注册的条目需要从 LoRA sidecar 恢复。
+// 引擎重装会替换运行时目录，iGPU Draw 自己注册的条目需要从数据库恢复。
 export async function restoreVigenflowLoras() {
   if (!existsSync(engineHome("vigenflow"))) {
     return;
   }
-  for (const sidecar of await listSidecars(LORA_DIR)) {
-    let metadata;
-    try {
-      metadata = JSON.parse(await readFile(sidecar, "utf8"));
-    } catch {
-      continue;
-    }
+  for (const item of listLoraMetadata()) {
+    const metadata = item.data;
     const models = Array.isArray(metadata.vigenflowModels)
       ? [...new Set(metadata.vigenflowModels.filter((model) => typeof model === "string" && model !== ""))]
       : [];
     if (models.length === 0) {
       continue;
     }
-    const target = sidecar.slice(0, -SIDECAR_SUFFIX.length);
+    const target = item.path;
     if (!existsSync(target)) {
       continue;
     }

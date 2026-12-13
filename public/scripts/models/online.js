@@ -314,7 +314,7 @@ export async function saveOnlineModels() {
     document.dispatchEvent(new CustomEvent("online-models-changed", { detail: view }));
     statusText(`已保存 ${view.summary.providers} 个供应商 · ${view.summary.models} 个模型`);
     setStatus("在线模型已保存", `${view.summary.providers} 个供应商 · ${view.summary.models} 个模型`);
-    showToast("在线模型已保存", { detail: "配置已写入 config/online-models.json", kind: "success" });
+    showToast("在线模型已保存", { detail: "配置已保存到本地数据库", kind: "success" });
   } catch (error) {
     statusText(`保存失败：${error.message}`);
     setStatus("在线模型保存失败", error.message);

@@ -3,8 +3,9 @@
 /results/
 /config/
 /tunableop_results*.csv
-/engines.json
 /dist/
+*.sqlite
+*.sqlite-*
 
 __pycache__/
 *.pyc

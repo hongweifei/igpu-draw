@@ -6,15 +6,15 @@
 // safetensors 头部，然后在旁边写一份 iGPU Draw 元数据。当前通道是 VigenFlow
 // 时，清单里权重齐全的版本直接复用；清单条目缺权重时作为可下载版本返回，
 // 下载完成后更新该条目的文件路径；新的兼容版本注册到该模型的 loras.jsonc；
-// 不兼容版本只保存到本地；注册结果与所在模型写入 sidecar，供重启和引擎
+// 不兼容版本只保存到本地；注册结果与所在模型写入数据库，供重启和引擎
 // 重装后恢复。
 //
 // 密钥只随下载请求发送，并且只放在 Authorization 请求头；默认只允许直连
 // civitai.com，用户显式允许后才经 civitai.red 镜像转发。预览图默认经公开
 // 图片代理加载，可以关闭；NSFW 预览由前端默认遮盖。
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { existsSync, statSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import {
   CONTENT_VALUES,
@@ -33,9 +33,9 @@ import { siteBaseModelsForModel } from "../models/catalog.mjs";
 import { downloadFile, enqueue, listTasks, taskBySubject } from "../downloads/index.mjs";
 import { LORA_DIR } from "../core/paths.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
+import { listLoraMetadata, readLoraMetadata, writeLoraMetadata } from "./metadata.mjs";
 
 const DOWNLOAD_SUBDIR = "civitai";
-const SIDECAR_SUFFIX = ".igpu-draw.json";
 const MAX_DESCRIPTION = 800;
 
 const modelInfoCache = new Map();
@@ -83,55 +83,25 @@ function isLoraFile(file) {
   return format === "SafeTensor" || (typeof file.name === "string" && file.name.toLowerCase().endsWith(".safetensors"));
 }
 
-function readSidecar(file) {
-  try {
-    return JSON.parse(readFileSync(`${file}${SIDECAR_SUFFIX}`, "utf8"));
-  } catch {
-    return null;
-  }
-}
-
 function installedIndex() {
   const versions = new Map();
-  const walk = (directory) => {
-    let entries;
-    try {
-      entries = readdirSync(directory, { withFileTypes: true });
-    } catch {
-      return;
+  for (const item of listLoraMetadata()) {
+    if (!existsSync(item.path)) {
+      continue;
     }
-    for (const entry of entries) {
-      const full = path.join(directory, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-        continue;
-      }
-      if (!entry.name.endsWith(SIDECAR_SUFFIX)) {
-        continue;
-      }
-      const meta = readSidecar(full.slice(0, -SIDECAR_SUFFIX.length));
-      if (meta === null) {
-        continue;
-      }
-      const target = full.slice(0, -SIDECAR_SUFFIX.length);
-      if (!existsSync(target)) {
-        continue;
-      }
-      const versionId = Number(meta.versionId);
-      if (!Number.isSafeInteger(versionId)) {
-        continue;
-      }
-      const relative = path.relative(LORA_DIR, target).replace(/\\/g, "/");
-      const fileName = typeof meta.fileName === "string" && meta.fileName !== "" ? meta.fileName : "*";
-      let record = versions.get(versionId);
-      if (record === undefined) {
-        record = { any: relative, files: new Map() };
-        versions.set(versionId, record);
-      }
-      record.files.set(fileName, relative);
+    const versionId = Number(item.data.versionId);
+    if (!Number.isSafeInteger(versionId)) {
+      continue;
     }
-  };
-  walk(LORA_DIR);
+    const relative = path.relative(LORA_DIR, item.path).replace(/\\/g, "/");
+    const fileName = typeof item.data.fileName === "string" && item.data.fileName !== "" ? item.data.fileName : "*";
+    let record = versions.get(versionId);
+    if (record === undefined) {
+      record = { any: relative, files: new Map() };
+      versions.set(versionId, record);
+    }
+    record.files.set(fileName, relative);
+  }
   return versions;
 }
 
@@ -290,7 +260,7 @@ function chooseTarget(directory, fileName, versionId) {
   if (!existsSync(target)) {
     return { target, existing: false, meta: null };
   }
-  const meta = readSidecar(target);
+  const meta = readLoraMetadata(target);
   if (meta !== null && Number(meta.versionId) === Number(versionId) && meta.fileName === fileName) {
     if (!sameFile(meta, versionId, fileName) || statSync(target).size !== Number(meta.bytes)) {
       throw new Error("同名 LoRA 文件已存在，但记录的大小或校验信息不一致，请先处理该文件");
@@ -303,7 +273,7 @@ function chooseTarget(directory, fileName, versionId) {
   if (!existsSync(alternate)) {
     return { target: alternate, existing: false, meta: null };
   }
-  const alternateMeta = readSidecar(alternate);
+  const alternateMeta = readLoraMetadata(alternate);
   if (sameFile(alternateMeta, versionId, fileName) && statSync(alternate).size === Number(alternateMeta.bytes)) {
     return { target: alternate, existing: true, meta: alternateMeta };
   }
@@ -379,18 +349,6 @@ async function registerInVigenflow(state, meta) {
     }
   } catch (error) {
     state.warning = `已保存，但未注册到 VigenFlow：${error.message}`;
-  }
-}
-
-async function writeSidecar(target, metadata) {
-  const sidecar = `${target}${SIDECAR_SUFFIX}`;
-  const temporary = `${sidecar}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(metadata, null, 2)}\n`, "utf8");
-  try {
-    await rename(temporary, sidecar);
-  } catch (error) {
-    await rm(temporary, { force: true }).catch(() => {});
-    throw error;
   }
 }
 
@@ -487,7 +445,7 @@ async function runLora(ctx, { versionId, fileName, token, allowMirror, channel, 
       validate: validateSafetensors,
       beforeFinalize: async (temporary) => {
         metadata = makeMetadata(statSync(temporary).size);
-        await writeSidecar(target, metadata);
+        writeLoraMetadata(target, metadata);
       },
     });
   } catch (error) {
@@ -504,7 +462,7 @@ async function runLora(ctx, { versionId, fileName, token, allowMirror, channel, 
   }
   if (metadata === null) {
     metadata = makeMetadata(result.bytes);
-    await writeSidecar(target, metadata);
+    writeLoraMetadata(target, metadata);
   }
 
   ctx.setPausable(false);
@@ -521,7 +479,7 @@ async function runLora(ctx, { versionId, fileName, token, allowMirror, channel, 
     const models = new Set(Array.isArray(metadata.vigenflowModels) ? metadata.vigenflowModels : []);
     models.add(registrationModel);
     metadata.vigenflowModels = [...models];
-    await writeSidecar(target, metadata);
+    writeLoraMetadata(target, metadata);
   }
   ctx.update({
     meta: {

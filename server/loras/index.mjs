@@ -11,7 +11,7 @@
 // models/loras 下建立一个指向 iGPU Draw LoRA 目录的目录联接；已有映射则不再建立，
 // 避免同一个文件以两个名称出现。
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { LORA_DIR } from "../core/paths.mjs";
 import { normalizeTrigger, readLoraMetadata } from "../core/safetensors.mjs";
@@ -20,16 +20,9 @@ import { configMapsLoraDir, ensureLoraLink, LORA_LINK_NAME } from "../backends/c
 import { ensure as ensureVigenflow, models as vigenflowModels } from "../backends/vigenflow.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { sleep } from "../core/util.mjs";
+import { readLoraMetadata as readStoredLoraMetadata } from "./metadata.mjs";
 
 const metadataCache = new Map();
-
-function readSidecar(file) {
-  try {
-    return JSON.parse(readFileSync(`${file}.igpu-draw.json`, "utf8"));
-  } catch {
-    return null;
-  }
-}
 
 function cachedMetadata(file, info) {
   const cached = metadataCache.get(file);
@@ -43,11 +36,11 @@ function cachedMetadata(file, info) {
     // 非 safetensors 或文件头损坏时保留空元数据，文件仍可列出。
   }
   if (metadata.trigger === "") {
-    const sidecar = readSidecar(file);
+    const stored = readStoredLoraMetadata(file);
     metadata = {
       ...metadata,
-      trigger: normalizeTrigger(sidecar?.trigger ?? sidecar?.trainedWords ?? ""),
-      baseModel: metadata.baseModel === "" ? String(sidecar?.baseModel ?? "") : metadata.baseModel,
+      trigger: normalizeTrigger(stored?.trigger ?? stored?.trainedWords ?? ""),
+      baseModel: metadata.baseModel === "" ? String(stored?.baseModel ?? "") : metadata.baseModel,
     };
   }
   metadataCache.set(file, { size: info.size, mtimeMs: info.mtimeMs, metadata });

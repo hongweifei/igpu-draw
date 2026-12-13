@@ -4,10 +4,11 @@
 // 已带 meta 的工作流按原绑定保存。界面工作流格式（nodes/links）不在此处解析。
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { workflowsDir } from "../core/scopes.mjs";
+import { deleteDocument, documentExists, listDocuments, readDocument, writeDocument } from "../core/documents.mjs";
 import { WORKFLOW_DIR } from "../core/paths.mjs";
+
+const DOCUMENT_KIND = "workflow";
 
 function workflowName(value, label = "工作流") {
   const text = typeof value === "string" ? value.trim() : "";
@@ -23,7 +24,7 @@ function readJson(file) {
 
 export function workflowExists(name) {
   const file = workflowName(name);
-  return existsSync(path.join(WORKFLOW_DIR, file)) || existsSync(path.join(workflowsDir(), file));
+  return existsSync(path.join(WORKFLOW_DIR, file)) || documentExists(DOCUMENT_KIND, file);
 }
 
 function summarizeMeta(meta) {
@@ -42,23 +43,11 @@ function summarizeMeta(meta) {
   };
 }
 
-function inspectFile(name, source, file) {
-  let info;
-  try {
-    info = statSync(file);
-  } catch {
-    return { name, source, valid: false, error: "文件不存在", bytes: 0, updatedAt: null, nodes: 0 };
-  }
-  let raw;
-  try {
-    raw = readJson(file);
-  } catch (error) {
-    return { name, source, valid: false, error: error.message, bytes: info.size, updatedAt: info.mtime.toISOString(), nodes: 0 };
-  }
+function inspectRaw(name, source, raw, bytes, updatedAt) {
   const workflow = raw?.workflow;
   const meta = raw?.meta;
   if (workflow === null || typeof workflow !== "object" || Array.isArray(workflow)) {
-    return { name, source, valid: false, error: "工作流格式不正确", bytes: info.size, updatedAt: info.mtime.toISOString(), nodes: 0 };
+    return { name, source, valid: false, error: "工作流格式不正确", bytes, updatedAt, nodes: 0 };
   }
   let error = null;
   try {
@@ -72,33 +61,57 @@ function inspectFile(name, source, file) {
     source,
     valid: error === null,
     error,
-    bytes: info.size,
-    updatedAt: info.mtime.toISOString(),
+    bytes,
+    updatedAt,
     nodes: Object.keys(workflow).length,
     bindings: summarizeMeta(meta ?? {}),
   };
 }
 
+function inspectFile(name, source, file) {
+  let info;
+  try {
+    info = statSync(file);
+  } catch {
+    return { name, source, valid: false, error: "文件不存在", bytes: 0, updatedAt: null, nodes: 0 };
+  }
+  let raw;
+  try {
+    raw = readJson(file);
+  } catch (error) {
+    return { name, source, valid: false, error: error.message, bytes: info.size, updatedAt: info.mtime.toISOString(), nodes: 0 };
+  }
+  return inspectRaw(name, source, raw, info.size, info.mtime.toISOString());
+}
+
+function inspectDocument(item) {
+  const bytes = Buffer.byteLength(JSON.stringify(item.data), "utf8");
+  return inspectRaw(item.name, "user", item.data, bytes, new Date(item.updatedAt).toISOString());
+}
+
 function workflowFiles() {
   const items = new Map();
-  for (const [directory, source] of [[WORKFLOW_DIR, "builtin"], [workflowsDir(), "user"]]) {
-    let names;
-    try {
-      names = readdirSync(directory).filter((name) => name.endsWith(".json")).sort();
-    } catch {
-      continue;
-    }
-    for (const name of names) {
-      if (!items.has(name)) {
-        items.set(name, { name, source, file: path.join(directory, name) });
-      }
+  let names;
+  try {
+    names = readdirSync(WORKFLOW_DIR).filter((name) => name.endsWith(".json")).sort();
+  } catch {
+    names = [];
+  }
+  for (const name of names) {
+    items.set(name, { name, source: "builtin" });
+  }
+  for (const item of listDocuments(DOCUMENT_KIND)) {
+    if (!items.has(item.name)) {
+      items.set(item.name, { name: item.name, source: "user", document: item });
     }
   }
   return [...items.values()];
 }
 
 export function listWorkflows() {
-  return workflowFiles().map((item) => inspectFile(item.name, item.source, item.file));
+  return workflowFiles().map((item) => item.source === "builtin"
+    ? inspectFile(item.name, "builtin", path.join(WORKFLOW_DIR, item.name))
+    : inspectDocument(item.document));
 }
 
 export function workflowDetail(name) {
@@ -107,21 +120,23 @@ export function workflowDetail(name) {
   if (entry === undefined) {
     throw new Error(`工作流不存在：${file}`);
   }
-  const item = inspectFile(entry.name, entry.source, entry.file);
-  const raw = readJson(entry.file);
+  const raw = entry.source === "builtin"
+    ? readJson(path.join(WORKFLOW_DIR, entry.name))
+    : entry.document.data;
+  const item = entry.source === "builtin"
+    ? inspectFile(entry.name, "builtin", path.join(WORKFLOW_DIR, entry.name))
+    : inspectDocument(entry.document);
   return { ...item, meta: raw?.meta ?? {}, workflow: raw?.workflow ?? {} };
 }
 
 export function loadWorkflow(name) {
   const file = workflowName(name);
   const builtin = path.join(WORKFLOW_DIR, file);
-  const user = path.join(workflowsDir(), file);
-  const target = existsSync(builtin) ? builtin : existsSync(user) ? user : null;
-  if (target === null) {
+  const raw = existsSync(builtin) ? readJson(builtin) : readDocument(DOCUMENT_KIND, file);
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error(`工作流不存在：${file}`);
   }
-  const raw = readJson(target);
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw) || typeof raw.workflow !== "object" || raw.workflow === null) {
+  if (typeof raw.workflow !== "object" || raw.workflow === null) {
     throw new Error(`工作流格式不正确：${file}`);
   }
   return { meta: raw.meta ?? {}, workflow: raw.workflow };
@@ -266,12 +281,8 @@ function validateMeta(meta, workflow = null) {
   }
 }
 
-async function writeUserWorkflow(file, bindings, workflow) {
-  await mkdir(workflowsDir(), { recursive: true });
-  const target = path.join(workflowsDir(), file);
-  const temporary = `${target}.tmp`;
-  await writeFile(temporary, `${JSON.stringify({ meta: bindings, workflow }, null, 2)}\n`, "utf8");
-  await rename(temporary, target);
+function writeUserWorkflow(file, bindings, workflow) {
+  writeDocument(DOCUMENT_KIND, file, { meta: bindings, workflow });
 }
 
 export async function importWorkflow({ name, workflow, meta = null, replace = false }) {
@@ -279,7 +290,7 @@ export async function importWorkflow({ name, workflow, meta = null, replace = fa
   if (existsSync(path.join(WORKFLOW_DIR, file))) {
     throw new Error(`内置工作流不能覆盖：${file}`);
   }
-  if (existsSync(path.join(workflowsDir(), file)) && replace !== true) {
+  if (documentExists(DOCUMENT_KIND, file) && replace !== true) {
     throw new Error(`工作流已存在：${file}`);
   }
   if (workflow === null || typeof workflow !== "object" || Array.isArray(workflow)) {
@@ -291,8 +302,8 @@ export async function importWorkflow({ name, workflow, meta = null, replace = fa
   validateWorkflow(workflow);
   const bindings = meta !== null && typeof meta === "object" ? meta : derivedMeta(workflow);
   validateMeta(bindings, workflow);
-  await writeUserWorkflow(file, bindings, workflow);
-  return inspectFile(file, "user", path.join(workflowsDir(), file));
+  writeUserWorkflow(file, bindings, workflow);
+  return inspectDocument({ name: file, data: { meta: bindings, workflow }, updatedAt: Date.now() });
 }
 
 export async function copyWorkflow(name) {
@@ -305,16 +316,14 @@ export async function copyWorkflow(name) {
     candidate = `${stem}-copy-${index}.json`;
     index += 1;
   }
-  await writeUserWorkflow(candidate, body.meta, body.workflow);
-  return inspectFile(candidate, "user", path.join(workflowsDir(), candidate));
+  writeUserWorkflow(candidate, body.meta, body.workflow);
+  return inspectDocument({ name: candidate, data: { meta: body.meta, workflow: body.workflow }, updatedAt: Date.now() });
 }
 
 export async function deleteUserWorkflow(name) {
   const file = workflowName(name);
-  const target = path.join(workflowsDir(), file);
-  if (!existsSync(target)) {
+  if (!deleteDocument(DOCUMENT_KIND, file)) {
     throw new Error("内置工作流不能删除");
   }
-  await rm(target);
   return { name: file, deleted: true };
 }

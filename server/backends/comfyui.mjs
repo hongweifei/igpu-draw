@@ -13,10 +13,11 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import { hardwareProfile } from "../core/hardware.mjs";
-import { CONFIG_DIR, ROOT } from "../core/paths.mjs";
+import { ROOT } from "../core/paths.mjs";
+import { readMachineSetting } from "../core/machine-settings.mjs";
 import { loadWorkflow } from "../workflows/index.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { sleep } from "../core/util.mjs";
@@ -36,11 +37,9 @@ const LOG_FILE = path.join(ROOT, ".tmp", "comfyui.log");
 const ATTENTION_MODES = new Set(["pytorch", "ck", "auto"]);
 
 function readLaunchConfig() {
-  let saved = {};
-  try {
-    saved = JSON.parse(readFileSync(path.join(CONFIG_DIR, "comfyui.json"), "utf8"));
-  } catch {
-    saved = {};
+  const saved = readMachineSetting("comfyui", {});
+  if (saved === null || typeof saved !== "object" || Array.isArray(saved)) {
+    throw new Error("ComfyUI 启动设置格式不正确");
   }
   const attention = String(process.env.COMFYUI_ATTENTION ?? saved.attention ?? "auto").toLowerCase();
   const savedCache = saved.easyCache !== null && typeof saved.easyCache === "object" ? saved.easyCache : {};

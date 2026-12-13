@@ -41,7 +41,7 @@ function option(name, fallback = null) {
 if (ARGS.includes("--help") || ARGS.includes("-h")) {
   console.log(`用法：node tools/build-dist.mjs [选项]
 
-  --slim           不附带 Node.js，要求目标机器已安装 Node.js 20+
+  --slim           不附带 Node.js，要求目标机器已安装 Node.js 24+
   --with-node      附带构建机当前的 Node.js（默认）
   --node <path>    指定要打包的 Node.js 可执行文件
   --target <os>    win32、linux 或 darwin，默认当前系统
@@ -63,8 +63,8 @@ const makeZip = !ARGS.includes("--no-zip");
 if (withNode && targetOS !== process.platform) {
   throw new Error("跨平台构建不能附带当前系统的 Node.js，请使用 --slim");
 }
-if (process.versions.node.split(".").map(Number)[0] < 20) {
-  throw new Error("构建需要 Node.js 20 或更新版本");
+if (process.versions.node.split(".").map(Number)[0] < 24) {
+  throw new Error("构建需要 Node.js 24 或更新版本");
 }
 
 const isWindows = targetOS === "win32";
@@ -111,7 +111,7 @@ const batch = [
   "if not exist \"%~dp0node.exe\" (",
   "  where node >nul 2>nul",
   "  if errorlevel 1 (",
-  "    echo Node.js 20 or newer is required. Install Node.js or use the portable build.",
+  "    echo Node.js 24 or newer is required. Install Node.js or use the portable build.",
   "    pause",
   "    exit /b 1",
   "  )",
@@ -131,7 +131,7 @@ function writeQuickstart() {
     "3. 引擎放在 engines/；也可以在引擎面板安装。",
     "4. 首次启动后打开 http://127.0.0.1:8765。",
     "",
-    withNode ? "本包附带 Node.js，无需另装。" : "本包要求系统已安装 Node.js 20 或更新版本。",
+    withNode ? "本包附带 Node.js，无需另装。" : "本包要求系统已安装 Node.js 24 或更新版本。",
     "模型权重、引擎运行时不包含在分发包内。",
     "",
   ].join("\r\n"));

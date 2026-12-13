@@ -4,7 +4,7 @@
 // 避免留下指向不存在文件的无效注册。VigenFlow 没有运行时只展示本地清单，
 // 管理接口不会为了刷新页面而拉起引擎。
 
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { allPresets } from "../models/catalog.mjs";
@@ -12,8 +12,7 @@ import { LORA_DIR } from "../core/paths.mjs";
 import { unregisterLora } from "../backends/vigenflow-loras.mjs";
 import { models as vigenflowModels } from "../backends/vigenflow.mjs";
 import { localLoras } from "./index.mjs";
-
-const SIDECAR_SUFFIX = ".igpu-draw.json";
+import { deleteLoraMetadata, readLoraMetadata } from "./metadata.mjs";
 
 function safeLoraPath(value) {
   if (typeof value !== "string" || value.trim() === "") {
@@ -32,14 +31,6 @@ function safeLoraPath(value) {
     throw new Error("LoRA 路径必须位于 LoRA 目录内");
   }
   return { relative: normalized, target };
-}
-
-function readSidecar(target) {
-  try {
-    return JSON.parse(readFileSync(`${target}${SIDECAR_SUFFIX}`, "utf8"));
-  } catch {
-    return null;
-  }
 }
 
 function vigenflowModelIds() {
@@ -84,19 +75,18 @@ async function vigenflowView() {
 export async function loraManagerView() {
   const items = localLoras().map((item) => {
     const target = path.join(LORA_DIR, item.path);
-    const sidecar = readSidecar(target);
+    const metadata = readLoraMetadata(target);
     return {
       ...item,
-      source: typeof sidecar?.source === "string" ? sidecar.source : "",
+      source: typeof metadata?.source === "string" ? metadata.source : "",
       pageUrl:
-        typeof sidecar?.versionPageUrl === "string"
-          ? sidecar.versionPageUrl
-          : (typeof sidecar?.pageUrl === "string" ? sidecar.pageUrl : ""),
-      license: typeof sidecar?.licenseText === "string" ? sidecar.licenseText : "",
-      vigenflowModels: Array.isArray(sidecar?.vigenflowModels)
-        ? sidecar.vigenflowModels.filter((model) => typeof model === "string")
+        typeof metadata?.versionPageUrl === "string"
+          ? metadata.versionPageUrl
+          : (typeof metadata?.pageUrl === "string" ? metadata.pageUrl : ""),
+      license: typeof metadata?.licenseText === "string" ? metadata.licenseText : "",
+      vigenflowModels: Array.isArray(metadata?.vigenflowModels)
+        ? metadata.vigenflowModels.filter((model) => typeof model === "string")
         : [],
-      sidecar: sidecar !== null,
     };
   });
   return {
@@ -130,7 +120,7 @@ export async function deleteLora(relative) {
 
   try {
     await rm(target);
-    await rm(`${target}${SIDECAR_SUFFIX}`, { force: true });
+    deleteLoraMetadata(target);
   } catch (error) {
     throw new Error(`删除 LoRA 失败：${error.message}。如果正在使用，请先切换模型或停止引擎。`);
   }

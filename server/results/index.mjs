@@ -1,26 +1,23 @@
 // 生成结果的持久化、清单与详情。
 //
-// 每次生成写入 results/<id>/：图片文件与 result.json。图片通过独立接口读取，
-// 清单和详情只传输文本元数据。结果目录按创建时间倒序，收藏状态保存在
-// result.json 的 favorite 字段中。
+// 图片与视频文件保存在 results/users/<账号>/<id>/，结果元数据与媒体索引保存在
+// SQLite。清单和详情只传输文本元数据，图片通过独立接口读取。
 
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { db, transaction } from "../core/database.mjs";
 import { channelLabel } from "../models/catalog.mjs";
 import { detectNsfw } from "./nsfw.mjs";
-import { currentScope, resultsDir, scopeKey as cacheScopeKey } from "../core/scopes.mjs";
+import { currentScope, resultsDir, scopeKey } from "../core/scopes.mjs";
 
-const RESULT_FILE = "result.json";
 const MODE_LABELS = {
   generations: "文生图",
   edits: "图生图",
   inpaint: "局部重绘",
 };
 const ID_PATTERN = /^[a-f0-9-]{36}$/i;
-const metadataCache = new Map();
-let writeChain = Promise.resolve();
 
 function resultDirectory(id, scope = currentScope()) {
   if (typeof id !== "string" || !ID_PATTERN.test(id)) {
@@ -29,16 +26,8 @@ function resultDirectory(id, scope = currentScope()) {
   return path.join(resultsDir(scope), id);
 }
 
-function cacheKey(id, scope) {
-  return `${cacheScopeKey(scope)}:${id}`;
-}
-
 function imageMime(buffer) {
-  if (
-    buffer.length >= 8 &&
-    buffer[0] === 0x89 &&
-    buffer.toString("ascii", 1, 4) === "PNG"
-  ) {
+  if (buffer.length >= 8 && buffer[0] === 0x89 && buffer.toString("ascii", 1, 4) === "PNG") {
     return { ext: ".png", mime: "image/png" };
   }
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
@@ -198,15 +187,90 @@ export function resultView(result) {
   };
 }
 
-async function writeJsonAtomic(file, value) {
-  const temporary = `${file}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, "utf8");
-  try {
-    await rename(temporary, file);
-  } catch (error) {
-    await rm(temporary, { force: true }).catch(() => {});
-    throw error;
+function rowToResult(row, media) {
+  const images = [];
+  const videos = [];
+  for (const item of media) {
+    const value = {
+      kind: item.kind,
+      file: item.file,
+      mime: item.mime,
+      width: item.width,
+      height: item.height,
+      bytes: item.bytes,
+      sha256: item.sha256,
+    };
+    if (item.kind === "video") {
+      videos.push(value);
+    } else {
+      images.push(value);
+    }
   }
+  return {
+    id: row.id,
+    createdAt: row.created_at,
+    finishedAt: row.finished_at,
+    durationMs: row.duration_ms,
+    channel: row.channel,
+    channelLabel: row.channel_label,
+    presetId: row.preset_id,
+    presetLabel: row.preset_label,
+    recipe: row.recipe,
+    mode: row.mode,
+    modeLabel: row.mode_label,
+    prompt: row.prompt,
+    negativePrompt: row.negative_prompt,
+    width: row.width,
+    height: row.height,
+    steps: row.steps,
+    cfgScale: row.cfg_scale,
+    seed: row.seed,
+    seedMode: row.seed_mode,
+    sampler: row.sampler,
+    scheduler: row.scheduler,
+    batchSize: row.batch_size,
+    strength: row.strength,
+    referenceCount: row.reference_count,
+    hasMask: row.has_mask === 1,
+    loras: JSON.parse(row.loras),
+    favorite: row.favorite === 1,
+    nsfw: row.nsfw === 1,
+    private: row.private === 1,
+    images,
+    videos,
+  };
+}
+
+function insertResult(result, scope) {
+  const insert = db().prepare(`
+    INSERT INTO results (
+      id, scope_id, created_at, finished_at, duration_ms, channel, channel_label,
+      preset_id, preset_label, recipe, mode, mode_label, prompt, negative_prompt,
+      width, height, steps, cfg_scale, seed, seed_mode, sampler, scheduler, batch_size,
+      strength, reference_count, has_mask, loras, favorite, nsfw, private
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insertMedia = db().prepare(`
+    INSERT INTO result_media (result_id, kind, position, file, mime, width, height, bytes, sha256)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  transaction(() => {
+    insert.run(
+      result.id, scopeKey(scope), result.createdAt, result.finishedAt, result.durationMs,
+      result.channel, result.channelLabel, result.presetId, result.presetLabel, result.recipe,
+      result.mode, result.modeLabel, result.prompt, result.negativePrompt,
+      result.width, result.height, result.steps, result.cfgScale, result.seed, result.seedMode,
+      result.sampler, result.scheduler, result.batchSize, result.strength, result.referenceCount,
+      result.hasMask ? 1 : 0, JSON.stringify(result.loras), result.favorite ? 1 : 0,
+      result.nsfw ? 1 : 0, result.private ? 1 : 0,
+    );
+    for (const [position, image] of result.images.entries()) {
+      insertMedia.run(result.id, "image", position, image.file, image.mime, image.width, image.height, image.bytes, image.sha256);
+    }
+    for (const [position, video] of result.videos.entries()) {
+      insertMedia.run(result.id, "video", position, video.file, video.mime, video.width, video.height, video.bytes, video.sha256);
+    }
+  });
 }
 
 export async function saveGeneration({ channel, preset, options, images, videos = [], started, finished }, scope = currentScope()) {
@@ -219,6 +283,7 @@ export async function saveGeneration({ channel, preset, options, images, videos 
   const staging = path.join(root, `.tmp-${id}`);
   await mkdir(root, { recursive: true });
   await mkdir(staging, { recursive: true });
+  let moved = false;
   try {
     const savedImages = [];
     for (const [index, base64] of images.entries()) {
@@ -255,7 +320,6 @@ export async function saveGeneration({ channel, preset, options, images, videos 
       ? detectNsfw({ prompt: normalized.prompt, loras: normalized.loras })
       : { nsfw: false, matches: [], reason: "disabled" };
     const result = {
-      version: 1,
       id,
       createdAt,
       finishedAt,
@@ -264,7 +328,7 @@ export async function saveGeneration({ channel, preset, options, images, videos 
       channelLabel: channelLabel(channel),
       presetId: preset.id,
       presetLabel: preset.label,
-      recipe: preset.recipe,
+      recipe: preset.recipe ?? "",
       mode: normalized.mode,
       modeLabel: preset.online?.output === "video"
         ? (normalized.mode === "edits" ? "图生视频" : "文生视频")
@@ -290,75 +354,54 @@ export async function saveGeneration({ channel, preset, options, images, videos 
       images: savedImages,
       videos: savedVideos,
     };
-    await writeFile(path.join(staging, RESULT_FILE), `${JSON.stringify(result, null, 2)}\n`, "utf8");
     await rename(staging, directory);
-    metadataCache.set(cacheKey(id, scope), result);
+    moved = true;
+    insertResult(result, scope);
     return resultView(result);
   } catch (error) {
-    await rm(staging, { recursive: true, force: true }).catch(() => {});
+    await rm(moved ? directory : staging, { recursive: true, force: true }).catch(() => {});
     throw error;
   }
 }
 
-async function readResult(id, scope = currentScope()) {
-  const directory = resultDirectory(id, scope);
-  const file = path.join(directory, RESULT_FILE);
-  let info;
-  try {
-    info = await stat(file);
-  } catch {
-    return null;
-  }
-  const cached = metadataCache.get(cacheKey(id, scope));
-  if (cached !== undefined && cached.finishedAt !== undefined) {
-    // 收藏状态变化后缓存由 setFavorite 更新；这里只按存在性使用。
-    const result = cached;
-    return result;
-  }
-  let text;
-  try {
-    text = await readFile(file, "utf8");
-  } catch {
-    return null;
-  }
-  let result;
-  try {
-    result = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (result === null || typeof result !== "object" || !Array.isArray(result.images)) {
-    return null;
-  }
-  if (!Array.isArray(result.videos)) {
-    result.videos = [];
-  }
-  if (typeof result.nsfw !== "boolean") {
-    result.nsfw = detectNsfw({ prompt: result.prompt, loras: result.loras }).nsfw;
-  }
-  metadataCache.set(cacheKey(id, scope), result);
-  return result;
+function readMedia(resultId) {
+  return db().prepare(`
+    SELECT kind, position, file, mime, width, height, bytes, sha256
+    FROM result_media WHERE result_id = ? ORDER BY kind, position
+  `).all(resultId);
 }
 
-async function allResults(scope = currentScope()) {
-  let entries;
-  try {
-    entries = await readdir(resultsDir(scope), { withFileTypes: true });
-  } catch {
+function readResult(id, scope = currentScope()) {
+  const row = db().prepare(
+    "SELECT * FROM results WHERE id = ? AND scope_id = ?",
+  ).get(id, scopeKey(scope));
+  return row === undefined ? null : rowToResult(row, readMedia(id));
+}
+
+function allResults(scope = currentScope()) {
+  const owner = scopeKey(scope);
+  const rows = db().prepare(
+    "SELECT * FROM results WHERE scope_id = ? ORDER BY created_at DESC",
+  ).all(owner);
+  if (rows.length === 0) {
     return [];
   }
-  const results = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith(".") || !ID_PATTERN.test(entry.name)) {
-      continue;
-    }
-    const result = await readResult(entry.name, scope);
-    if (result !== null) {
-      results.push(result);
+  const media = db().prepare(`
+    SELECT result_id, kind, position, file, mime, width, height, bytes, sha256
+    FROM result_media
+    WHERE result_id IN (SELECT id FROM results WHERE scope_id = ?)
+    ORDER BY result_id, kind, position
+  `).all(owner);
+  const byResult = new Map();
+  for (const item of media) {
+    const list = byResult.get(item.result_id);
+    if (list === undefined) {
+      byResult.set(item.result_id, [item]);
+    } else {
+      list.push(item);
     }
   }
-  results.sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime());
-  return results;
+  return rows.map((row) => rowToResult(row, byResult.get(row.id) ?? []));
 }
 
 export async function listResults({
@@ -376,7 +419,7 @@ export async function listResults({
   const start = Math.max(0, Number(offset) || 0);
   const keyword = String(q ?? "").trim().toLowerCase().slice(0, 120);
   const privateOnly = scope === "private";
-  const all = await allResults();
+  const all = allResults();
   const scoped = all.filter((item) => (item.private === true) === privateOnly);
   const favoriteOnly = favorite === true ? scoped.filter((item) => item.favorite === true) : scoped;
   const contentOnly = content === "sfw"
@@ -390,13 +433,8 @@ export async function listResults({
   let videoCount = 0;
   for (const result of contentOnly) {
     channelCounts.set(result.channel, (channelCounts.get(result.channel) ?? 0) + 1);
-    for (const item of result.images) {
-      if (item.kind === "video" || item.mime?.startsWith("video/")) {
-        videoCount += 1;
-      } else {
-        imageCount += 1;
-      }
-    }
+    imageCount += result.images.length;
+    videoCount += result.videos.length;
   }
 
   const searched = keyword === ""
@@ -414,9 +452,9 @@ export async function listResults({
         return text.includes(keyword);
       });
   const mediaOnly = media === "image"
-    ? searched.filter((result) => result.images.some((item) => item.kind !== "video" && !item.mime?.startsWith("video/")))
+    ? searched.filter((result) => result.images.length > 0)
     : media === "video"
-      ? searched.filter((result) => result.images.some((item) => item.kind === "video" || item.mime?.startsWith("video/")))
+      ? searched.filter((result) => result.videos.length > 0)
       : searched;
   const channelOnly = channel === "all" || channel === ""
     ? mediaOnly
@@ -437,7 +475,7 @@ export async function listResults({
     return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
   });
   const slice = sorted.slice(start, start + maximum);
-  const mediaTotal = sorted.reduce((sum, result) => sum + result.images.length, 0);
+  const mediaTotal = sorted.reduce((sum, result) => sum + result.images.length + result.videos.length, 0);
   return {
     items: slice.map(resultView),
     total: sorted.length,
@@ -455,12 +493,12 @@ export async function listResults({
 }
 
 export async function getResult(id) {
-  const result = await readResult(id);
+  const result = readResult(id);
   return result === null ? null : resultView(result);
 }
 
-async function resultMedia(id, index, key) {
-  const result = await readResult(id);
+function resultMedia(id, index, key) {
+  const result = readResult(id);
   const position = Number(index);
   const list = result === null ? [] : result[key];
   if (!Number.isInteger(position) || position < 0 || position >= list.length) {
@@ -475,11 +513,11 @@ async function resultMedia(id, index, key) {
 }
 
 export async function getResultImage(id, index) {
-  return await resultMedia(id, index, "images");
+  return resultMedia(id, index, "images");
 }
 
 export async function getResultVideo(id, index) {
-  return await resultMedia(id, index, "videos");
+  return resultMedia(id, index, "videos");
 }
 
 export function writeResultImage(response, image) {
@@ -492,61 +530,59 @@ export function writeResultImage(response, image) {
 }
 
 export async function setResultFlags(id, values) {
-  const result = await readResult(id);
+  const result = readResult(id);
   if (result === null) {
     return null;
   }
   if (typeof values.nsfw === "boolean") {
     result.nsfw = values.nsfw;
+    db().prepare("UPDATE results SET nsfw = ? WHERE id = ? AND scope_id = ?")
+      .run(values.nsfw ? 1 : 0, id, scopeKey(currentScope()));
   }
   if (typeof values.private === "boolean") {
     result.private = values.private;
+    db().prepare("UPDATE results SET private = ? WHERE id = ? AND scope_id = ?")
+      .run(values.private ? 1 : 0, id, scopeKey(currentScope()));
   }
-  await mkdir(resultsDir(), { recursive: true });
-  await writeJsonAtomic(path.join(resultDirectory(id), RESULT_FILE), result);
-  metadataCache.set(cacheKey(id, currentScope()), result);
   return resultView(result);
 }
 
 export async function reclassifyResult(id) {
-  const result = await readResult(id);
+  const result = readResult(id);
   if (result === null) {
     return null;
   }
   const detection = detectNsfw({ prompt: result.prompt, loras: result.loras });
   result.nsfw = detection.nsfw === true;
-  await mkdir(resultsDir(), { recursive: true });
-  await writeJsonAtomic(path.join(resultDirectory(id), RESULT_FILE), result);
-  metadataCache.set(cacheKey(id, currentScope()), result);
+  db().prepare("UPDATE results SET nsfw = ? WHERE id = ? AND scope_id = ?")
+    .run(result.nsfw ? 1 : 0, id, scopeKey(currentScope()));
   return resultView(result);
 }
 
 export async function setFavorite(id, favorite) {
-  const result = await readResult(id);
+  const result = readResult(id);
   if (result === null) {
     return null;
   }
   result.favorite = favorite === true;
-  await mkdir(resultsDir(), { recursive: true });
-  await writeJsonAtomic(path.join(resultDirectory(id), RESULT_FILE), result);
-  metadataCache.set(cacheKey(id, currentScope()), result);
+  db().prepare("UPDATE results SET favorite = ? WHERE id = ? AND scope_id = ?")
+    .run(result.favorite ? 1 : 0, id, scopeKey(currentScope()));
   return resultView(result);
 }
 
 export async function deleteResult(id, scope = currentScope()) {
-  const directory = resultDirectory(id, scope);
-  const result = await readResult(id, scope);
+  const result = readResult(id, scope);
   if (result === null) {
     return false;
   }
-  await rm(directory, { recursive: true, force: true });
-  metadataCache.delete(cacheKey(id, scope));
+  await rm(resultDirectory(id, scope), { recursive: true, force: true });
+  db().prepare("DELETE FROM results WHERE id = ? AND scope_id = ?").run(id, scopeKey(scope));
   return true;
 }
 
 export async function clearResults(scope = "all") {
   const active = currentScope();
-  const all = await allResults(active);
+  const all = allResults(active);
   const targets = all.filter((result) => {
     if (scope === "private") {
       return result.private === true;
@@ -556,18 +592,18 @@ export async function clearResults(scope = "all") {
     }
     return true;
   });
-  let removed = 0;
   for (const result of targets) {
     await rm(resultDirectory(result.id, active), { recursive: true, force: true });
-    metadataCache.delete(cacheKey(result.id, active));
-    removed += 1;
   }
-  return removed;
+  transaction((database) => {
+    const remove = database.prepare("DELETE FROM results WHERE id = ? AND scope_id = ?");
+    for (const result of targets) {
+      remove.run(result.id, scopeKey(active));
+    }
+  });
+  return targets.length;
 }
 
-// 供生成作业串行保存，避免同一进程内结果写入互相覆盖。
 export function queueSaveGeneration(entry, scope = currentScope()) {
-  const operation = writeChain.then(() => saveGeneration(entry, scope));
-  writeChain = operation.catch(() => {});
-  return operation;
+  return saveGeneration(entry, scope);
 }
