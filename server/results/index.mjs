@@ -418,75 +418,98 @@ export async function listResults({
   const maximum = Math.min(200, Math.max(1, Number(limit) || 60));
   const start = Math.max(0, Number(offset) || 0);
   const keyword = String(q ?? "").trim().toLowerCase().slice(0, 120);
-  const privateOnly = scope === "private";
-  const all = allResults();
-  const scoped = all.filter((item) => (item.private === true) === privateOnly);
-  const favoriteOnly = favorite === true ? scoped.filter((item) => item.favorite === true) : scoped;
-  const contentOnly = content === "sfw"
-    ? favoriteOnly.filter((item) => item.nsfw !== true)
-    : content === "nsfw"
-      ? favoriteOnly.filter((item) => item.nsfw === true)
-      : favoriteOnly;
+  const owner = scopeKey(currentScope());
+  const base = ["scope_id = ?"];
+  const baseParams = [owner];
+  base.push("private = ?");
+  baseParams.push(scope === "private" ? 1 : 0);
+  if (favorite === true) {
+    base.push("favorite = 1");
+  }
+  if (content === "sfw") {
+    base.push("nsfw = 0");
+  } else if (content === "nsfw") {
+    base.push("nsfw = 1");
+  }
+  const baseWhere = base.join(" AND ");
 
-  const channelCounts = new Map();
-  let imageCount = 0;
-  let videoCount = 0;
-  for (const result of contentOnly) {
-    channelCounts.set(result.channel, (channelCounts.get(result.channel) ?? 0) + 1);
-    imageCount += result.images.length;
-    videoCount += result.videos.length;
+  const channelRows = db().prepare(`
+    SELECT channel, COUNT(*) AS count FROM results WHERE ${baseWhere} GROUP BY channel
+  `).all(...baseParams);
+  const mediaRows = db().prepare(`
+    SELECT m.kind AS kind, COUNT(*) AS count
+    FROM result_media m JOIN results r ON r.id = m.result_id
+    WHERE ${baseWhere.replace(/\b(scope_id|private|favorite|nsfw)\b/g, "r.$1")}
+    GROUP BY m.kind
+  `).all(...baseParams);
+  const mediaCounts = Object.fromEntries(mediaRows.map((row) => [row.kind, row.count]));
+
+  const filtered = [...base];
+  const params = [...baseParams];
+  if (keyword !== "") {
+    filtered.push("(lower(prompt) LIKE ? OR lower(negative_prompt) LIKE ? OR lower(preset_id) LIKE ? OR lower(preset_label) LIKE ? OR lower(channel_label) LIKE ? OR lower(mode_label) LIKE ? OR lower(id) LIKE ?)");
+    const value = `%${keyword}%`;
+    params.push(value, value, value, value, value, value, value);
+  }
+  if (media === "image") {
+    filtered.push("EXISTS (SELECT 1 FROM result_media m WHERE m.result_id = id AND m.kind = 'image')");
+  } else if (media === "video") {
+    filtered.push("EXISTS (SELECT 1 FROM result_media m WHERE m.result_id = id AND m.kind = 'video')");
+  }
+  if (channel !== "all" && channel !== "") {
+    filtered.push("channel = ?");
+    params.push(channel);
+  }
+  const filteredWhere = filtered.join(" AND ");
+  const total = db().prepare(`SELECT COUNT(*) AS count FROM results WHERE ${filteredWhere}`).get(...params).count;
+  const mediaTotal = db().prepare(`
+    SELECT COUNT(*) AS count FROM result_media m JOIN results r ON r.id = m.result_id
+    WHERE ${filteredWhere.replace(/\b(scope_id|private|favorite|nsfw)\b/g, "r.$1")}
+  `).get(...params).count;
+  const order = sort === "oldest"
+    ? "created_at ASC"
+    : sort === "duration"
+      ? "duration_ms DESC, created_at DESC"
+      : sort === "resolution"
+        ? "(width * height) DESC, created_at DESC"
+        : "created_at DESC";
+  const rows = db().prepare(`
+    SELECT * FROM results WHERE ${filteredWhere}
+    ORDER BY ${order}
+    LIMIT ? OFFSET ?
+  `).all(...params, maximum, start);
+  const mediaByResult = new Map();
+  if (rows.length > 0) {
+    const placeholders = rows.map(() => "?").join(", ");
+    const items = db().prepare(`
+      SELECT result_id, kind, position, file, mime, width, height, bytes, sha256
+      FROM result_media WHERE result_id IN (${placeholders}) ORDER BY result_id, kind, position
+    `).all(...rows.map((row) => row.id));
+    for (const item of items) {
+      const list = mediaByResult.get(item.result_id);
+      if (list === undefined) {
+        mediaByResult.set(item.result_id, [item]);
+      } else {
+        list.push(item);
+      }
+    }
   }
 
-  const searched = keyword === ""
-    ? contentOnly
-    : contentOnly.filter((result) => {
-        const text = [
-          result.prompt,
-          result.negativePrompt,
-          result.presetLabel,
-          result.presetId,
-          result.channelLabel,
-          result.modeLabel,
-          result.id,
-        ].join(" ").toLowerCase();
-        return text.includes(keyword);
-      });
-  const mediaOnly = media === "image"
-    ? searched.filter((result) => result.images.length > 0)
-    : media === "video"
-      ? searched.filter((result) => result.videos.length > 0)
-      : searched;
-  const channelOnly = channel === "all" || channel === ""
-    ? mediaOnly
-    : mediaOnly.filter((result) => result.channel === channel);
-
-  const sorted = channelOnly.slice().sort((left, right) => {
-    if (sort === "oldest") {
-      return new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime();
-    }
-    if (sort === "duration") {
-      return (Number(right.durationMs) || 0) - (Number(left.durationMs) || 0);
-    }
-    if (sort === "resolution") {
-      const difference = (Number(right.width) || 0) * (Number(right.height) || 0)
-        - (Number(left.width) || 0) * (Number(left.height) || 0);
-      return difference !== 0 ? difference : new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
-    }
-    return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
-  });
-  const slice = sorted.slice(start, start + maximum);
-  const mediaTotal = sorted.reduce((sum, result) => sum + result.images.length + result.videos.length, 0);
   return {
-    items: slice.map(resultView),
-    total: sorted.length,
+    items: rows.map((row) => resultView(rowToResult(row, mediaByResult.get(row.id) ?? []))),
+    total,
     mediaTotal,
     offset: start,
     limit: maximum,
-    nextOffset: start + slice.length < sorted.length ? start + slice.length : null,
+    nextOffset: start + rows.length < total ? start + rows.length : null,
     facets: {
-      media: { all: imageCount + videoCount, image: imageCount, video: videoCount },
-      channels: [...channelCounts.entries()]
-        .map(([id, count]) => ({ id, label: channelLabel(id), count }))
+      media: {
+        all: (mediaCounts.image ?? 0) + (mediaCounts.video ?? 0),
+        image: mediaCounts.image ?? 0,
+        video: mediaCounts.video ?? 0,
+      },
+      channels: channelRows
+        .map((row) => ({ id: row.channel, label: channelLabel(row.channel), count: row.count }))
         .sort((left, right) => left.label.localeCompare(right.label)),
     },
   };

@@ -163,6 +163,7 @@ export const el = {
   loraSelectedCounter: document.getElementById("loraSelectedCounter"),
   clearLoras: document.getElementById("clearLoras"),
   loraList: document.getElementById("loraList"),
+  loraMore: document.getElementById("loraMore"),
   loraManage: document.getElementById("loraManage"),
   loraSiteOpen: document.getElementById("loraSiteOpen"),
   modelSiteOpen: document.getElementById("modelSiteOpen"),

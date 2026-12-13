@@ -370,7 +370,7 @@ export async function syncChannel() {
 // 强制重读当前通道的 LoRA 清单。
 export async function refreshLoras() {
   const channel = resolveChannel();
-  return loadLoras(channel, channel === "npu" ? channelModelId() : "");
+  return loadLoras(channel, channel === "npu" ? channelModelId() : "", { refresh: true });
 }
 
 // 参数变化后统一刷新尺寸高亮、提示与控件状态。

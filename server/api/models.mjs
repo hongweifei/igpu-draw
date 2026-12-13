@@ -9,7 +9,7 @@ import {
   installKnownModel,
   installRepositoryModel,
 } from "../models/install.mjs";
-import { deleteModel, modelView } from "../models/inventory.mjs";
+import { deleteModel, modelFilesView, modelView } from "../models/inventory.mjs";
 import { deleteOpenvinoModel, installOpenvinoModel } from "../models/openvino-install.mjs";
 import { enqueueOpenvinoConversion } from "../models/openvino-convert.mjs";
 import {
@@ -24,8 +24,11 @@ import { enqueueThenoiseRecipeSync } from "../models/thenoise-recipes.mjs";
 import { get, post, postJson } from "./define.mjs";
 
 export const routes = [
-  get(/^\/api\/models$/, async () => {
-    const [view, runtime] = await Promise.all([modelView(), runtimeStatus()]);
+  get(/^\/api\/models$/, async (match, request, url) => {
+    const [view, runtime] = await Promise.all([
+      modelView({ refresh: url.searchParams.get("refresh") === "1" }),
+      runtimeStatus(),
+    ]);
     return {
       ...view,
       ryzenai: ryzenAiModelView(),
@@ -33,6 +36,14 @@ export const routes = [
       engines: runtime.engines,
     };
   }),
+  get(/^\/api\/models\/files$/, (match, request, url) => modelFilesView({
+    rootId: url.searchParams.get("root") ?? "workbench",
+    offset: url.searchParams.get("offset") ?? "0",
+    limit: url.searchParams.get("limit") ?? "100",
+    q: url.searchParams.get("q") ?? "",
+    category: url.searchParams.get("category") ?? "",
+    usage: url.searchParams.get("usage") !== "0",
+  })),
   postJson(/^\/api\/models\/thenoise-recipes\/sync$/, () => enqueueThenoiseRecipeSync()),
   postJson(/^\/api\/models\/openvino\/install$/, (body) => installOpenvinoModel(body.id)),
   postJson(/^\/api\/models\/openvino\/delete$/, (body) => deleteOpenvinoModel(body.id)),

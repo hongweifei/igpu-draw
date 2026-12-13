@@ -270,28 +270,38 @@ async function quickAddCheckpoint(checkpoint, label) {
 }
 
 function buildQuickCheckpoints() {
-  const options = modelFileOptions("comfyui", "checkpoints", true);
   const used = new Set(
     (modelState.customView?.items ?? [])
       .filter((preset) => preset.channel === "comfyui" && preset.config.checkpoint !== undefined)
       .map((preset) => preset.config.checkpoint),
   );
-  const available = options.filter((option) => !used.has(option.value));
-  if (available.length === 0) {
-    return null;
-  }
   const section = create("section", "custom-quick");
   section.append(sectionTitle("快速接入 ComfyUI 检查点", "自动使用通用检查点工作流"));
   const list = create("div", "custom-quick-list");
-  for (const option of available.slice(0, 24)) {
-    const label = option.value.replace(/\.[^.]+$/, "");
-    const button = makeButton(`+ ${label}`, "ghost tiny", () => {
-      void quickAddCheckpoint(option.value, label);
-    });
-    button.title = option.label;
-    list.append(button);
-  }
   section.append(list);
+  void (async () => {
+    try {
+      const payload = await getJson("/api/models/files?root=comfyui&category=checkpoints&limit=100&usage=0");
+      const options = (payload.items ?? [])
+        .map((item) => ({
+          value: item.path.replace(/^checkpoints\//, ""),
+          label: item.path,
+        }))
+        .filter((option) => !used.has(option.value))
+        .slice(0, 24);
+      for (const option of options) {
+        const label = option.value.replace(/\.[^.]+$/, "");
+        const button = makeButton(`+ ${label}`, "ghost tiny", () => {
+          void quickAddCheckpoint(option.value, label);
+        });
+        button.title = option.label;
+        list.append(button);
+      }
+      section.hidden = options.length === 0;
+    } catch {
+      section.hidden = true;
+    }
+  })();
   return section;
 }
 

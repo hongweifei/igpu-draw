@@ -1,91 +1,54 @@
 // 本地 LoRA 目录的清单与通道视图。
 //
-// TheNoise、ComfyUI 与 stable-diffusion.cpp 共用模型目录下的 loras 子目录，
-// 直接读目录即可，不必等后端启动。VigenFlow 的 LoRA 由服务端公布，
-// 清单与当前装载的模型有关。
-//
-// safetensors 头部的 __metadata__ 可能带有触发词，读取后随清单返回；
-// 读取结果按文件大小与修改时间缓存，目录扫描不会重复解析未变动的文件。
+// TheNoise、ComfyUI 与 stable-diffusion.cpp 共用模型目录下的 loras 子目录。
+// 本地清单来自统一资源索引；VigenFlow 的 LoRA 由服务端公布，清单与当前
+// 装载的模型有关。通道清单按页返回，避免一次传输大量文件。
 //
 // ComfyUI 没有通过 extra_model_paths.yaml 指向 iGPU Draw 时，会自动在它的
 // models/loras 下建立一个指向 iGPU Draw LoRA 目录的目录联接；已有映射则不再建立，
 // 避免同一个文件以两个名称出现。
 
-import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { LORA_DIR } from "../core/paths.mjs";
-import { normalizeTrigger, readLoraMetadata } from "../core/safetensors.mjs";
 import { availableLoras as comfyuiLoras } from "../backends/comfyui.mjs";
 import { configMapsLoraDir, ensureLoraLink, LORA_LINK_NAME } from "../backends/comfyui-paths.mjs";
 import { ensure as ensureVigenflow, models as vigenflowModels } from "../backends/vigenflow.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { sleep } from "../core/util.mjs";
-import { readLoraMetadata as readStoredLoraMetadata } from "./metadata.mjs";
+import { allLoraFiles, loraFilePage, scanLoraResources } from "../resources/index.mjs";
 
-const metadataCache = new Map();
-
-function cachedMetadata(file, info) {
-  const cached = metadataCache.get(file);
-  if (cached !== undefined && cached.size === info.size && cached.mtimeMs === info.mtimeMs) {
-    return cached.metadata;
-  }
-  let metadata = { trigger: "", baseModel: "", title: "", architecture: "" };
-  try {
-    metadata = readLoraMetadata(file);
-  } catch {
-    // 非 safetensors 或文件头损坏时保留空元数据，文件仍可列出。
-  }
-  if (metadata.trigger === "") {
-    const stored = readStoredLoraMetadata(file);
-    metadata = {
-      ...metadata,
-      trigger: normalizeTrigger(stored?.trigger ?? stored?.trainedWords ?? ""),
-      baseModel: metadata.baseModel === "" ? String(stored?.baseModel ?? "") : metadata.baseModel,
-    };
-  }
-  metadataCache.set(file, { size: info.size, mtimeMs: info.mtimeMs, metadata });
-  return metadata;
-}
-
-function collect(directory, prefix, entries) {
-  let items;
-  try {
-    items = readdirSync(directory, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const item of items) {
-    const relative = prefix === "" ? item.name : `${prefix}/${item.name}`;
-    if (item.isDirectory()) {
-      collect(path.join(directory, item.name), relative, entries);
-      continue;
-    }
-    if (!item.name.endsWith(".safetensors")) {
-      continue;
-    }
-    const full = path.join(directory, item.name);
-    const info = statSync(full);
-    const metadata = cachedMetadata(full, info);
-    entries.push({
-      path: relative,
-      name: relative.replace(/\.safetensors$/, ""),
-      label: path.basename(relative, ".safetensors"),
-      bytes: info.size,
-      modified: info.mtimeMs,
-      trigger: metadata.trigger,
-      baseModel: metadata.baseModel,
-      title: metadata.title,
-      architecture: metadata.architecture,
-      status: "ok",
-    });
-  }
-}
 
 // 列出 LoRA 目录里的权重文件，路径相对于该目录。
 export function localLoras() {
-  const entries = [];
-  collect(LORA_DIR, "", entries);
-  return entries.sort((left, right) => left.path.localeCompare(right.path));
+  return allLoraFiles().map((item) => ({
+    path: item.path,
+    name: item.path.replace(/\.safetensors$/, ""),
+    label: path.basename(item.path, ".safetensors"),
+    bytes: item.bytes,
+    modified: item.modified,
+    trigger: item.trigger,
+    baseModel: item.baseModel,
+    title: item.title,
+    architecture: item.architecture,
+    status: "ok",
+  }));
+}
+
+function pageItems(items, { offset = 0, limit = 100, q = "" } = {}) {
+  const start = Math.max(0, Number(offset) || 0);
+  const size = Math.min(500, Math.max(1, Number(limit) || 100));
+  const keyword = String(q ?? "").trim().toLowerCase();
+  const matched = keyword === ""
+    ? items
+    : items.filter((item) => [item.label, item.file, item.path, item.trigger, item.name]
+      .some((value) => typeof value === "string" && value.toLowerCase().includes(keyword)));
+  return {
+    items: matched.slice(start, start + size),
+    total: matched.length,
+    offset: start,
+    limit: size,
+    nextOffset: start + size < matched.length ? start + size : null,
+  };
 }
 
 function normalizeName(value) {
@@ -175,13 +138,13 @@ async function comfyuiItems(local) {
   return remoteLoraItems(names, local);
 }
 
-export async function channelLoras(channel, model) {
+export async function channelLoras(channel, model, options = {}) {
   if (channel === "online" || channel === "ryzenai") {
-    return { items: [] };
+    return { items: [], total: 0, nextOffset: null };
   }
   if (channel === "npu") {
     if (model === "") {
-      return { items: [] };
+      return { items: [], total: 0, nextOffset: null };
     }
     let models = await vigenflowModels();
     if (models === null) {
@@ -193,14 +156,31 @@ export async function channelLoras(channel, model) {
       ...item,
       file: typeof item.file === "string" && item.file !== "" ? item.file : item.id,
     }));
-    return { items };
+    return pageItems(items, options);
+  }
+
+  await scanLoraResources({ force: options.refresh === true });
+  if (channel === "thenoise" || channel === "sd-cpp") {
+    const page = loraFilePage({ offset: options.offset, limit: options.limit, q: options.q });
+    return {
+      ...page,
+      items: page.items.map((item) => ({
+        id: channel === "thenoise" ? item.path.replace(/\.safetensors$/, "") : item.path,
+        label: item.label,
+        file: item.path,
+        weight: 1,
+        trigger: item.trigger,
+        license: "",
+        status: "ok",
+      })),
+    };
   }
 
   const local = localLoras();
   if (channel === "comfyui") {
     const items = await comfyuiItems(local);
     if (items !== null) {
-      return { items };
+      return pageItems(items, options);
     }
   }
 
@@ -213,5 +193,5 @@ export async function channelLoras(channel, model) {
     license: "",
     status: "ok",
   }));
-  return { items };
+  return pageItems(items, options);
 }

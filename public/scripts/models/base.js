@@ -29,6 +29,8 @@ import {
 } from "./shared.js";
 import { modelState } from "./state.js";
 
+const fileViews = new Map();
+
 document.addEventListener("model-base-stale", () => {
   if (isSettingsSection("model") && modelState.activeTab === "base") {
     void loadBase();
@@ -41,7 +43,7 @@ function buildModelRow(item, root) {
   const title = create("strong", "", item.label);
   copy.append(title);
   copy.append(create("code", "resource-path", item.path));
-  const meta = [formatBytes(item.bytes), item.format.toUpperCase(), item.architecture, item.title]
+  const meta = [item.categoryLabel ?? "", formatBytes(item.bytes), item.format.toUpperCase(), item.architecture, item.title]
     .filter((value) => typeof value === "string" && value !== "")
     .join(" · ");
   if (meta !== "") {
@@ -50,7 +52,7 @@ function buildModelRow(item, root) {
   if (item.extra === true) {
     copy.append(create("span", "resource-meta", `额外路径 · ${item.sourceDirectory ?? ""}`));
   }
-  if (item.usedBy.length > 0) {
+  if ((item.usedBy ?? []).length > 0) {
     const used = create("span", "resource-tags");
     for (const label of item.usedBy) {
       used.append(badge(label, "used"));
@@ -142,24 +144,91 @@ function buildRootSection(root) {
   if (!root.primaryExists) {
     section.append(create("p", "hint", "主模型目录不存在；额外搜索路径仍可提供模型，安装会创建主目录。"));
   }
-  if (root.categories.length === 0) {
+  if (root.count === 0) {
     section.append(create("p", "resource-empty", "这个模型目录为空。"));
     return section;
   }
-  for (const category of root.categories) {
-    const block = create("div", "resource-category");
-    const categoryHead = create("div", "resource-category-head");
-    categoryHead.append(create("strong", "", category.label));
-    categoryHead.append(create("span", "counter", String(category.items.length)));
-    block.append(categoryHead);
-    for (const item of category.items) {
-      block.append(buildModelRow(item, root));
-    }
-    section.append(block);
-  }
+
+  const state = fileViews.get(root.id) ?? {
+    q: "",
+    items: [],
+    offset: 0,
+    total: root.count,
+    nextOffset: 0,
+    ticket: 0,
+  };
+  fileViews.set(root.id, state);
+
+  const toolbar = create("div", "resource-file-toolbar");
+  const search = create("input");
+  search.type = "search";
+  search.className = "search";
+  search.placeholder = "搜索文件名、标题或架构";
+  search.value = state.q;
+  const count = create("span", "resource-meta", "");
+  toolbar.append(search, count);
+  section.append(toolbar);
+
+  const list = create("div", "resource-file-list");
+  section.append(list);
+  const more = makeButton("加载更多", "ghost small", () => {
+    void loadFilePage(root, state, list, more, count, false);
+  });
+  more.hidden = true;
+  section.append(more);
+
+  let timer = null;
+  search.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      state.q = search.value;
+      state.items = [];
+      state.offset = 0;
+      state.nextOffset = 0;
+      list.innerHTML = "";
+      void loadFilePage(root, state, list, more, count, true);
+    }, 250);
+  });
+
+  void loadFilePage(root, state, list, more, count, true);
   return section;
 }
 
+async function loadFilePage(root, state, list, more, count, reset) {
+  if (state.nextOffset === null) {
+    return;
+  }
+  const ticket = ++state.ticket;
+  more.disabled = true;
+  more.textContent = "正在读取…";
+  try {
+    const query = new URLSearchParams({
+      root: root.id,
+      offset: String(reset ? 0 : state.offset),
+      limit: "50",
+      q: state.q,
+    });
+    const payload = await getJson(`/api/models/files?${query.toString()}`);
+    if (ticket !== state.ticket) {
+      return;
+    }
+    state.items = reset ? payload.items : [...state.items, ...payload.items];
+    state.offset = payload.offset + payload.items.length;
+    state.total = payload.total;
+    state.nextOffset = payload.nextOffset;
+    list.innerHTML = "";
+    for (const item of state.items) {
+      list.append(buildModelRow(item, root));
+    }
+    count.textContent = `已加载 ${state.items.length} / ${state.total}`;
+    more.hidden = state.nextOffset === null;
+    more.textContent = "加载更多";
+  } catch (error) {
+    count.textContent = `读取失败：${error.message}`;
+  } finally {
+    more.disabled = false;
+  }
+}
 
 function sourceMap() {
   return new Map((modelState.baseView?.sources ?? []).map((source) => [source.id, source]));
@@ -481,11 +550,14 @@ document.addEventListener("model-section", (event) => {
 });
 
 
-export async function loadBase() {
+export async function loadBase(refresh = false) {
   const ticket = ++modelState.baseRequest;
   statusText("正在读取模型清单…");
   try {
-    const payload = await getJson("/api/models");
+    if (refresh) {
+      fileViews.clear();
+    }
+    const payload = await getJson(`/api/models${refresh ? "?refresh=1" : ""}`);
     if (ticket !== modelState.baseRequest) {
       return;
     }

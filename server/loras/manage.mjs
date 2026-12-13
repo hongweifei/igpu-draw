@@ -11,8 +11,8 @@ import { allPresets } from "../models/catalog.mjs";
 import { LORA_DIR } from "../core/paths.mjs";
 import { unregisterLora } from "../backends/vigenflow-loras.mjs";
 import { models as vigenflowModels } from "../backends/vigenflow.mjs";
-import { localLoras } from "./index.mjs";
 import { deleteLoraMetadata, readLoraMetadata } from "./metadata.mjs";
+import { deleteResourceFile, loraFilePage, loraStats, scanLoraResources } from "../resources/index.mjs";
 
 function safeLoraPath(value) {
   if (typeof value !== "string" || value.trim() === "") {
@@ -72,8 +72,10 @@ async function vigenflowView() {
   return { running: true, items };
 }
 
-export async function loraManagerView() {
-  const items = localLoras().map((item) => {
+export async function loraManagerView({ offset = 0, limit = 100, q = "", refresh = false } = {}) {
+  await scanLoraResources({ force: refresh === true });
+  const page = loraFilePage({ offset, limit, q });
+  const items = page.items.map((item) => {
     const target = path.join(LORA_DIR, item.path);
     const metadata = readLoraMetadata(target);
     return {
@@ -89,11 +91,14 @@ export async function loraManagerView() {
         : [],
     };
   });
+  const stats = loraStats();
   return {
     directory: LORA_DIR,
-    count: items.length,
-    totalBytes: items.reduce((sum, item) => sum + item.bytes, 0),
+    count: stats.count,
+    totalBytes: stats.totalBytes,
     items,
+    offset: page.offset,
+    nextOffset: page.nextOffset,
     vigenflow: await vigenflowView(),
   };
 }
@@ -121,6 +126,7 @@ export async function deleteLora(relative) {
   try {
     await rm(target);
     deleteLoraMetadata(target);
+    deleteResourceFile("loras", normalized);
   } catch (error) {
     throw new Error(`删除 LoRA 失败：${error.message}。如果正在使用，请先切换模型或停止引擎。`);
   }

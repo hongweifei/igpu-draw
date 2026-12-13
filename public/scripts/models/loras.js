@@ -83,8 +83,8 @@ function locateLoraItem(item) {
   revealTab("loras");
   setStatus("正在定位 LoRA", item.path);
   refreshLoras()
-    .then(() => {
-      if (!locateLora(item.path)) {
+    .then(async () => {
+      if (!(await locateLora(item.path))) {
         setStatus("LoRA 不在当前通道清单中", item.path);
       }
     })
@@ -203,10 +203,10 @@ function localGroups(items) {
   });
 }
 
-function buildLocalSection(all, visible) {
+function buildLocalSection(all, visible, total = all.length) {
   const section = create("section", "resource-lora-section");
-  section.append(sectionTitle("本地 LoRA", `${all.length} 个 · ${formatBytes(all.reduce((sum, item) => sum + item.bytes, 0))}`));
-  if (all.length === 0) {
+  section.append(sectionTitle("本地 LoRA", `${total} 个 · ${formatBytes(all.reduce((sum, item) => sum + item.bytes, 0))}`));
+  if (total === 0) {
     section.append(create("p", "resource-empty", "本地 LoRA 目录为空，打开 LoRA 站点下载。"));
     return section;
   }
@@ -372,16 +372,18 @@ function currentData() {
   const localAll = modelState.loraView.items ?? [];
   const vigenflow = modelState.loraView.vigenflow ?? { running: false, items: [] };
   const vigenflowAll = vigenflow.items ?? [];
-  const total = localAll.length + vigenflowAll.length;
+  const localTotal = modelState.loraView?.count ?? localAll.length;
+  const total = localTotal + vigenflowAll.length;
   return {
     localAll,
+    localTotal,
     vigenflow,
     vigenflowAll,
     total,
-    ready: localAll.length + vigenflowAll.filter((item) => readyStatus(item.status)).length,
+    ready: localTotal + vigenflowAll.filter((item) => readyStatus(item.status)).length,
     missing: vigenflowAll.filter((item) => missingStatus(item.status)).length,
     enabled: vigenflowAll.filter((item) => item.enabled === true).length,
-    totalBytes: localAll.reduce((sum, item) => sum + item.bytes, 0),
+    totalBytes: modelState.loraView?.totalBytes ?? localAll.reduce((sum, item) => sum + item.bytes, 0),
   };
 }
 
@@ -392,11 +394,12 @@ export function renderLoras() {
     return;
   }
   const data = currentData();
-  const { localAll, vigenflowAll, total, ready, missing, enabled, totalBytes } = data;
+  const { localAll, localTotal, vigenflowAll, total, ready, missing, enabled, totalBytes } = data;
+  const localBytes = modelState.loraView.totalBytes ?? totalBytes;
 
   el.modelBody.append(
     summary(
-      `${localAll.length} 个本地 · ${formatBytes(totalBytes)}`,
+      `${localTotal} 个本地 · ${formatBytes(localBytes)}`,
       `VigenFlow ${vigenflowAll.length} 个 · ${missing} 个需下载 · ${enabled} 个已启用`,
     ),
   );
@@ -406,9 +409,14 @@ export function renderLoras() {
   search.type = "search";
   search.placeholder = "搜索本地与 VigenFlow 的名称、路径、触发词、基础模型";
   search.value = modelState.loraFilter;
+  let searchTimer = null;
   search.addEventListener("input", () => {
     modelState.loraFilter = search.value;
     renderResults();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      void loadLoras();
+    }, 250);
   });
   toolbar.append(search);
   toolbar.append(
@@ -422,7 +430,7 @@ export function renderLoras() {
   const filters = create("div", "resource-filters");
   const scopeOptions = [
     { id: "all", label: "全部", count: total },
-    { id: "local", label: "本地", count: localAll.length },
+    { id: "local", label: "本地", count: localTotal },
     { id: "vigenflow", label: "VigenFlow", count: vigenflowAll.length },
   ].map((option) => ({
     ...option,
@@ -453,6 +461,13 @@ export function renderLoras() {
   results.id = "loraResults";
   el.modelBody.append(results);
   renderResults();
+  if (modelState.loraView.nextOffset !== null) {
+    el.modelBody.append(
+      makeButton(`加载更多 · ${localAll.length} / ${localTotal}`, "ghost small", () => {
+        void loadLoras({ offset: modelState.loraView.nextOffset, append: true });
+      }),
+    );
+  }
 }
 
 // 搜索只更新结果区，输入框保持焦点与光标位置。
@@ -462,6 +477,7 @@ function renderResults() {
     return;
   }
   const { localAll, vigenflowAll } = currentData();
+  const localTotal = modelState.loraView?.count ?? localAll.length;
   const localVisible = localStatusMatches()
     ? localAll.filter((item) => loraMatches(item))
     : [];
@@ -475,7 +491,7 @@ function renderResults() {
     && modelState.loraScope !== "vigenflow"
     && (localAll.length > 0 || modelState.loraScope === "local");
   if (renderedLocal) {
-    results.append(buildLocalSection(localAll, localVisible));
+    results.append(buildLocalSection(localAll, localVisible, localTotal));
   }
   const renderedVigenflow = modelState.loraScope !== "local";
   if (renderedVigenflow) {
@@ -486,15 +502,27 @@ function renderResults() {
   }
 }
 
-export async function loadLoras() {
+export async function loadLoras({ offset = 0, append = false, refresh = false } = {}) {
   const ticket = ++modelState.loraRequest;
   statusText("正在读取 LoRA 清单…");
   try {
-    const payload = await getJson("/api/loras/manage");
+    const query = new URLSearchParams({
+      offset: String(offset),
+      limit: "100",
+      q: modelState.loraFilter,
+    });
+    if (refresh) {
+      query.set("refresh", "1");
+    }
+    const payload = await getJson(`/api/loras/manage?${query.toString()}`);
     if (ticket !== modelState.loraRequest) {
       return;
     }
-    modelState.loraView = payload;
+    const previous = append ? (modelState.loraView?.items ?? []) : [];
+    modelState.loraView = {
+      ...payload,
+      items: append ? [...previous, ...payload.items] : payload.items,
+    };
     if (modelState.activeTab === "loras") {
       renderLoras();
       statusText("LoRA 清单已更新");

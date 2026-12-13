@@ -18,8 +18,8 @@ const ENGINE_BY_CHANNEL = {
 
 // 选择器只展示当前机器能直接运行的运行方式；模型管理仍展示全部依赖状态。
 // 在线模型与按需模型不需要本地权重，其余运行方式按模型清单的就绪状态判断。
-function withReadiness(view) {
-  const inventory = modelView();
+async function withReadiness(view) {
+  const inventory = await modelView();
   const byId = new Map(inventory.presets.map((preset) => [preset.id, preset]));
   const ryzenById = new Map(ryzenAiModelView().items.map((item) => [item.id, item]));
   const installed = new Map();
@@ -59,6 +59,6 @@ function withReadiness(view) {
 }
 
 export const routes = [
-  get(/^\/api\/catalog$/, () => withReadiness(catalogView(sdPaths()))),
+  get(/^\/api\/catalog$/, async () => withReadiness(catalogView(sdPaths()))),
   get(/^\/api\/status$/, () => runtimeStatus()),
 ];

@@ -70,12 +70,12 @@ function appendTrigger(trigger) {
 // 请求序号：通道连续切换时，只有最后一次请求的结果可以写进面板。
 let requestId = 0;
 
-// 读取当前通道的 LoRA 清单，并剔除新清单里不存在的已选项。
-export async function loadLoras(channel, model) {
+// 读取当前通道的 LoRA 清单；分页追加时保留已选条目。
+export async function loadLoras(channel, model, { offset = 0, append = false, refresh = false } = {}) {
   const ticket = ++requestId;
   state.loraChannel = channel;
   if (channel === null) {
-    state.loraCatalog = { items: [] };
+    state.loraCatalog = { items: [], total: 0, nextOffset: null };
     renderLoras();
     return [];
   }
@@ -83,27 +83,45 @@ export async function loadLoras(channel, model) {
   el.loraSource.textContent = channel === "npu" ? `正在启动 ${label} 以读取清单…` : `正在读取 ${label} 的清单…`;
   renderLoras();
   try {
-    const payload = await getJson(`/api/loras?channel=${encodeURIComponent(channel)}&model=${encodeURIComponent(model)}`);
+    const query = new URLSearchParams({
+      channel,
+      model,
+      offset: String(offset),
+      limit: "100",
+      q: el.loraSearch.value.trim(),
+    });
+    if (refresh) {
+      query.set("refresh", "1");
+    }
+    const payload = await getJson(`/api/loras?${query.toString()}`);
     if (ticket !== requestId) {
       return [];
     }
     const items = payload.items ?? [];
     const before = snapshotLoras();
     const byId = new Map(items.map((item) => [item.id, item]));
-    state.loras = state.loras
-      .filter((entry) => byId.has(entry.id) && usable(byId.get(entry.id)))
-      .map((entry) => {
-        const item = byId.get(entry.id);
-        return {
-          ...entry,
-          label: item.label,
-          weight: channel === "npu" ? 1 : entry.weight,
-          file: typeof item.file === "string" && item.file !== "" ? item.file : entry.file ?? entry.id,
-          trigger: typeof item.trigger === "string" ? item.trigger : entry.trigger,
-        };
-      })
-      .slice(0, loraLimit());
-    state.loraCatalog = { items };
+    state.loras = state.loras.map((entry) => {
+      const item = byId.get(entry.id);
+      if (item === undefined) {
+        return entry;
+      }
+      if (!usable(item)) {
+        return null;
+      }
+      return {
+        ...entry,
+        label: item.label,
+        weight: channel === "npu" ? 1 : entry.weight,
+        file: typeof item.file === "string" && item.file !== "" ? item.file : entry.file ?? entry.id,
+        trigger: typeof item.trigger === "string" ? item.trigger : entry.trigger,
+      };
+    }).filter((entry) => entry !== null).slice(0, loraLimit());
+    const previous = append ? state.loraCatalog.items : [];
+    state.loraCatalog = {
+      items: append ? [...previous, ...items] : items,
+      total: payload.total ?? items.length,
+      nextOffset: payload.nextOffset ?? null,
+    };
     if (snapshotLoras() !== before) {
       writeSettings();
     }
@@ -114,7 +132,7 @@ export async function loadLoras(channel, model) {
     if (ticket !== requestId) {
       return [];
     }
-    state.loraCatalog = { items: [] };
+    state.loraCatalog = { items: [], total: 0, nextOffset: null };
     el.loraSource.textContent = `${label} 的清单读取失败：${error.message}`;
     renderLoras();
     return [];
@@ -238,6 +256,8 @@ function renderList() {
     );
   });
 
+  el.loraMore.hidden = state.loraCatalog.nextOffset === null;
+  el.loraMore.textContent = `加载更多 · ${state.loraCatalog.items.length} / ${state.loraCatalog.total}`;
   if (matched.length === 0) {
     const empty = create(
       "p",
@@ -301,13 +321,13 @@ function fileKey(value) {
 }
 
 // 清除过滤并滚动到指定文件；VigenFlow 只返回文件名，因此按基名匹配。
-export function locateLora(file) {
+export async function locateLora(file) {
   const wanted = fileKey(file);
   if (wanted === "") {
     return false;
   }
-  el.loraSearch.value = "";
-  renderLoras();
+  el.loraSearch.value = wanted.replace(/\.safetensors$/i, "");
+  await loadLoras(state.loraChannel, state.loraModel, { refresh: true });
   const target = [...el.loraList.querySelectorAll(".lora-item")].find(
     (button) => fileKey(button.dataset.file) === wanted,
   );
@@ -323,6 +343,6 @@ export function locateLora(file) {
 // 下载任务进入终态后重新读取当前通道，避免「已加入下载」一直留在按钮上。
 document.addEventListener("loras-changed", () => {
   if (state.loraChannel !== "") {
-    void loadLoras(state.loraChannel, state.loraModel);
+    void loadLoras(state.loraChannel, state.loraModel, { refresh: true });
   }
 });

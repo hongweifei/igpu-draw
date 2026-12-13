@@ -1,5 +1,6 @@
 // 模型管理器共享的格式化、摘要与表单字段。
 
+import { getJson } from "../core/api.js";
 import { el } from "../core/dom.js";
 import { create } from "../core/ui.js";
 import { modelState } from "./state.js";
@@ -181,15 +182,34 @@ export function selectorField(label, name, value, values) {
 
 
 export function modelFileOptions(rootId, category, stripCategory = false) {
-  const aliases = {
-    diffusion_models: ["diffusion_models", "unet"],
-    text_encoders: ["text_encoders", "clip"],
-    upscale_models: ["upscale_models", "upscalers"],
-  }[category] ?? [category];
-  const root = modelState.baseView?.roots?.find((item) => item.id === rootId);
-  const items = aliases.flatMap((name) =>
-    root?.categories?.find((item) => item.id === name)?.items ?? []);
-  return items.map((item) => {
+  return { remote: { rootId, category, stripCategory } };
+}
+
+const CATEGORY_ALIASES = {
+  diffusion_models: ["diffusion_models", "unet"],
+  text_encoders: ["text_encoders", "clip"],
+  upscale_models: ["upscale_models", "upscalers"],
+};
+
+export async function fetchModelFileOptions(rootId, category, { q = "", limit = 50, stripCategory = false } = {}) {
+  const categories = CATEGORY_ALIASES[category] ?? [category];
+  const payloads = await Promise.all(categories.map((name) => {
+    const query = new URLSearchParams({
+      root: rootId,
+      category: name,
+      q,
+      limit: String(limit),
+      usage: "0",
+    });
+    return getJson(`/api/models/files?${query.toString()}`);
+  }));
+  const found = new Map();
+  for (const payload of payloads) {
+    for (const item of payload.items ?? []) {
+      found.set(item.path, item);
+    }
+  }
+  return [...found.values()].slice(0, limit).map((item) => {
     const prefix = `${item.path.split("/")[0]}/`;
     const value = stripCategory && item.path.startsWith(prefix)
       ? item.path.slice(prefix.length)
@@ -210,11 +230,41 @@ export function fileField(label, name, value, options, placeholder = "") {
   input.setAttribute("list", listId);
   const list = create("datalist");
   list.id = listId;
-  for (const option of options) {
-    const node = create("option");
-    node.value = option.value;
-    node.label = option.label ?? option.value;
-    list.append(node);
+  const fill = (values) => {
+    list.replaceChildren();
+    for (const option of values) {
+      const node = create("option");
+      node.value = option.value;
+      node.label = option.label ?? option.value;
+      list.append(node);
+    }
+  };
+  if (Array.isArray(options)) {
+    fill(options);
+  } else {
+    const remote = options.remote;
+    let timer = null;
+    let ticket = 0;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const current = ++ticket;
+        try {
+          const values = await fetchModelFileOptions(remote.rootId, remote.category, {
+            q: input.value.trim(),
+            limit: 50,
+            stripCategory: remote.stripCategory,
+          });
+          if (current === ticket) {
+            fill(values);
+          }
+        } catch {
+          // 搜索失败时保留输入值，用户可以继续手写路径。
+        }
+      }, 200);
+    };
+    input.addEventListener("input", refresh);
+    input.addEventListener("focus", refresh);
   }
   field.append(input, list);
   return field;

@@ -24,7 +24,7 @@ export const state = {
   maskBase64: "",
   maskPainted: false,
   loras: [],
-  loraCatalog: { items: [] },
+  loraCatalog: { items: [], total: 0, nextOffset: null },
   loraChannel: "",
   loraModel: "",
   samplers: [],

@@ -6,7 +6,7 @@ import { checkEngineVersions, refreshEngines } from "../engines/index.js";
 import { cancelCurrent, generate } from "../generation/generator.js";
 import { clearResults } from "../results/gallery.js";
 import { anyInspectorDrawerOpen, closeInspectorDrawer, revealTab } from "./layout.js";
-import { clearLoras, renderLoras } from "../loras/index.js";
+import { clearLoras, loadLoras, renderLoras } from "../loras/index.js";
 import { closeLoraSite } from "../sites/lora-site.js";
 import { applyMask, bindMaskCanvas, clearMask, closeMaskEditor, openMaskEditor } from "../generation/mask.js";
 import { startMetrics, stopMetrics } from "./metrics.js";
@@ -266,10 +266,22 @@ function bindStage() {
 }
 
 function bindLoras() {
+  let searchTimer = null;
   el.loraRefresh.addEventListener("click", () => {
     void refreshLoras();
   });
-  el.loraSearch.addEventListener("input", renderLoras);
+  el.loraSearch.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      void loadLoras(state.loraChannel, state.loraModel);
+    }, 250);
+  });
+  el.loraMore.addEventListener("click", () => {
+    void loadLoras(state.loraChannel, state.loraModel, {
+      offset: state.loraCatalog.nextOffset ?? 0,
+      append: true,
+    });
+  });
   el.clearLoras.addEventListener("click", clearLoras);
 }
 

@@ -118,8 +118,33 @@ const SCHEMA = `
     data TEXT NOT NULL,
     updated_at INTEGER NOT NULL
   ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS resource_files (
+    root_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    path TEXT NOT NULL,
+    category TEXT NOT NULL,
+    extra INTEGER NOT NULL,
+    source_directory TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    modified_ms INTEGER NOT NULL,
+    format TEXT NOT NULL,
+    metadata TEXT NOT NULL,
+    scanned_at INTEGER NOT NULL,
+    PRIMARY KEY (root_id, path)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS resource_files_kind_root_nocase ON resource_files(kind, root_id, path COLLATE NOCASE);
+  CREATE INDEX IF NOT EXISTS resource_files_kind_category_nocase ON resource_files(kind, root_id, category, path COLLATE NOCASE);
+
+  CREATE TABLE IF NOT EXISTS resource_scans (
+    kind TEXT NOT NULL,
+    key TEXT NOT NULL,
+    scanned_at INTEGER NOT NULL,
+    PRIMARY KEY (kind, key)
+  ) STRICT;
 `;
 
+const SCHEMA_VERSION = 2;
 let connection = null;
 let transactionDepth = 0;
 
@@ -141,8 +166,15 @@ function open() {
   mkdirSync(path.dirname(DB_PATH), { recursive: true });
   const database = new DatabaseSync(DB_PATH);
   const version = database.prepare("PRAGMA user_version").get().user_version;
-  if (version > 1) {
-    throw new Error(`数据库版本 ${version} 高于当前服务支持的版本 1`);
+  if (version > SCHEMA_VERSION) {
+    throw new Error(`数据库版本 ${version} 高于当前服务支持的版本 ${SCHEMA_VERSION}`);
+  }
+  if (version < 2) {
+    database.exec(`
+      DROP INDEX IF EXISTS resource_files_kind_root;
+      DROP INDEX IF EXISTS resource_files_kind_category;
+      DROP INDEX IF EXISTS resource_files_search;
+    `);
   }
   database.exec("PRAGMA journal_mode = WAL");
   database.exec("PRAGMA synchronous = NORMAL");
@@ -150,7 +182,7 @@ function open() {
   database.exec("PRAGMA busy_timeout = 5000");
   database.exec(SCHEMA);
   ensureDefaultUser(database);
-  database.exec("PRAGMA user_version = 1");
+  database.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   connection = database;
   return connection;
 }

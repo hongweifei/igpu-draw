@@ -8,8 +8,19 @@ export const routes = [
   get(/^\/api\/loras$/, (match, request, url) => channelLoras(
     url.searchParams.get("channel") ?? "comfyui",
     url.searchParams.get("model") ?? "",
+    {
+      offset: url.searchParams.get("offset") ?? "0",
+      limit: url.searchParams.get("limit") ?? "100",
+      q: url.searchParams.get("q") ?? "",
+      refresh: url.searchParams.get("refresh") === "1",
+    },
   )),
-  get(/^\/api\/loras\/manage$/, () => loraManagerView()),
+  get(/^\/api\/loras\/manage$/, (match, request, url) => loraManagerView({
+    offset: url.searchParams.get("offset") ?? "0",
+    limit: url.searchParams.get("limit") ?? "100",
+    q: url.searchParams.get("q") ?? "",
+    refresh: url.searchParams.get("refresh") === "1",
+  })),
   postJson(/^\/api\/loras\/delete$/, (body) => deleteLora(body.path)),
   get(/^\/api\/loras\/site\/search$/, (match, request, url) => searchLoras({
     query: url.searchParams.get("query") ?? "",

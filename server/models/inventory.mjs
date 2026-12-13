@@ -1,17 +1,20 @@
 // 模型清单位于两类根目录：工作台模型目录与 ComfyUI 自己的 models。
 //
 // 预设依赖按通道解析到对应根目录；ComfyUI 预设不再拿工作台同名文件冒充
-// ComfyUI 模型。清单只扫描文件系统，safetensors 元数据按文件大小与修改时间
-// 缓存，面板刷新不会反复读取几 GB 权重的文件头。
+// ComfyUI 模型。文件清单来自统一资源索引，按根目录统计，文件内容分页读取。
 
 import { compareByChannel, hardwareProfile } from "../core/hardware.mjs";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import path from "node:path";
 import { weightsReady } from "../backends/vigenflow.mjs";
 import { allPresets, channelLabel, presetLoraLimit, presetModelId, presetModelLabel, presetReferenceLimit } from "./catalog.mjs";
-import { readModelMetadata } from "../core/safetensors.mjs";
-import { MODEL_EXTENSIONS, findModelInRoot, modelRoots, rootById, rootForPreset, safeModelPath } from "./roots.mjs";
+import { findModelInRoot, modelRoots, rootById, rootForPreset, safeModelPath } from "./roots.mjs";
+import {
+  deleteResourceFile,
+  modelFilePage,
+  modelRootStats,
+  scanModelResources,
+} from "../resources/index.mjs";
 import { openvinoModelReady } from "./presets/openvino.mjs";
 import { MODEL_SOURCES, findCachedSource, sourceForPath, sourceUrl } from "./sources.mjs";
 
@@ -27,166 +30,6 @@ const CATEGORY_LABELS = {
   controlnet: "控制模型",
   embeddings: "嵌入",
 };
-
-const metadataCache = new Map();
-
-function formatOf(file) {
-  return path.extname(file).toLowerCase();
-}
-
-function readableLabel(relative) {
-  return path.basename(relative, path.extname(relative));
-}
-
-function cachedMetadata(file, info) {
-  const cached = metadataCache.get(file);
-  if (cached !== undefined && cached.size === info.size && cached.mtimeMs === info.mtimeMs) {
-    return cached.metadata;
-  }
-  let metadata = { title: "", architecture: "", baseModel: "" };
-  if (formatOf(file) === ".safetensors") {
-    try {
-      metadata = readModelMetadata(file);
-    } catch {
-      // 文件头损坏时仍然列出文件，由使用者决定是否删除。
-    }
-  }
-  metadataCache.set(file, { size: info.size, mtimeMs: info.mtimeMs, metadata });
-  return metadata;
-}
-
-function collect(directory, prefix, entries, extra = null) {
-  let items;
-  try {
-    items = readdirSync(directory, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const item of items) {
-    const relative = prefix === "" ? item.name : `${prefix}/${item.name}`;
-    const full = path.join(directory, item.name);
-    if (item.isDirectory()) {
-      collect(full, relative, entries, extra);
-      continue;
-    }
-    if (!item.isFile() || !MODEL_EXTENSIONS.has(formatOf(item.name))) {
-      continue;
-    }
-    let info;
-    try {
-      info = statSync(full);
-    } catch {
-      continue;
-    }
-    const metadata = cachedMetadata(full, info);
-    const entry = {
-      path: relative,
-      label: readableLabel(relative),
-      bytes: info.size,
-      modified: info.mtimeMs,
-      format: formatOf(item.name).slice(1),
-      title: metadata.title,
-      architecture: metadata.architecture,
-      baseModel: metadata.baseModel,
-    };
-    if (extra !== null) {
-      entry.extra = true;
-      entry.sourceDirectory = extra.directory;
-    }
-    entries.push(entry);
-  }
-}
-
-function categoryView(items) {
-  const categories = new Map();
-  for (const item of items) {
-    const [first] = item.path.split("/");
-    const id = item.path.includes("/") ? first : "";
-    const label = id === "" ? "模型目录根" : (CATEGORY_LABELS[id] ?? id);
-    let category = categories.get(id);
-    if (category === undefined) {
-      category = { id, label, items: [] };
-      categories.set(id, category);
-    }
-    category.items.push(item);
-  }
-  return [...categories.values()].sort((left, right) => left.label.localeCompare(right.label));
-}
-
-function scanRoot(root) {
-  const items = [];
-  if (root.available && root.id !== "openvino") {
-    let top = [];
-    try {
-      top = readdirSync(root.directory, { withFileTypes: true });
-    } catch {
-      top = [];
-    }
-    for (const entry of top) {
-      if (entry.isDirectory()) {
-        if (entry.name === "loras") {
-          continue;
-        }
-        collect(path.join(root.directory, entry.name), entry.name, items);
-      } else if (entry.isFile() && MODEL_EXTENSIONS.has(formatOf(entry.name))) {
-        const full = path.join(root.directory, entry.name);
-        let info;
-        try {
-          info = statSync(full);
-        } catch {
-          continue;
-        }
-        const metadata = cachedMetadata(full, info);
-        items.push({
-          path: entry.name,
-          label: readableLabel(entry.name),
-          bytes: info.size,
-          modified: info.mtimeMs,
-          format: formatOf(entry.name).slice(1),
-          title: metadata.title,
-          architecture: metadata.architecture,
-          baseModel: metadata.baseModel,
-        });
-      }
-    }
-  }
-
-  // ComfyUI 的 extra_model_paths.yaml 可能把模型放在共享目录；这些文件同样
-  // 出现在模型文件与自定义模型下拉框中，但删除操作只针对主模型目录。
-  const seen = new Set(items.map((item) => item.path));
-  for (const extra of root.extraPaths ?? []) {
-    if (!existsSync(extra.directory) || extra.category === "loras") {
-      continue;
-    }
-    const before = items.length;
-    collect(extra.directory, extra.category, items, extra);
-    for (let index = before; index < items.length; index += 1) {
-      if (seen.has(items[index].path)) {
-        items.splice(index, 1);
-        index -= 1;
-      } else {
-        seen.add(items[index].path);
-      }
-    }
-  }
-
-  for (const item of items) {
-    item.root = root.id;
-  }
-  return {
-    id: root.id,
-    label: root.label,
-    directory: root.directory,
-    owner: root.owner,
-    available: root.available,
-    primaryExists: root.primaryExists,
-    extraPaths: root.extraPaths ?? [],
-    count: items.length,
-    totalBytes: items.reduce((sum, item) => sum + item.bytes, 0),
-    categories: categoryView(items),
-    items,
-  };
-}
 
 function requirement(role, relative, root) {
   let present = false;
@@ -361,30 +204,15 @@ function presetView(preset, roots) {
   };
 }
 
-export function modelView() {
+export async function modelView({ refresh = false } = {}) {
+  await scanModelResources({ force: refresh });
   const roots = modelRoots();
-  const scans = roots.map(scanRoot);
-  const scanById = new Map(scans.map((scan) => [scan.id, scan]));
+  const scans = modelRootStats(roots);
   const hardware = hardwareProfile();
   const presets = allPresets()
     .filter((preset) => preset.channel !== "online" && preset.onDemand !== true)
     .sort((left, right) => compareByChannel(left, right, hardware))
     .map((preset) => presetView(preset, new Map(roots.map((root) => [root.id, root]))));
-
-  const usage = new Map();
-  for (const preset of presets) {
-    for (const item of preset.requirements) {
-      const key = `${item.root}:${item.path}`;
-      const labels = usage.get(key) ?? [];
-      labels.push(preset.label);
-      usage.set(key, labels);
-    }
-  }
-  for (const scan of scans) {
-    for (const item of scan.items) {
-      item.usedBy = usage.get(`${scan.id}:${item.path}`) ?? [];
-    }
-  }
 
   const sources = MODEL_SOURCES.map((source) => ({
     id: source.id,
@@ -400,9 +228,43 @@ export function modelView() {
   }));
 
   return {
-    roots: scans.map(({ items, ...scan }) => scan),
+    roots: scans.map((scan) => ({
+      ...scan,
+      categories: scan.categories.map((category) => ({
+        ...category,
+        label: category.id === "" ? "模型目录根" : (CATEGORY_LABELS[category.id] ?? category.id),
+      })),
+    })),
     presets,
     sources,
+  };
+}
+
+export async function modelFilesView({ rootId, offset = 0, limit = 100, q = "", category = "", usage = true }) {
+  await scanModelResources();
+  const root = rootById(rootId);
+  const page = modelFilePage({ rootId: root.id, offset, limit, q, category });
+  let usageMap = null;
+  if (usage) {
+    const roots = modelRoots();
+    const rootsById = new Map(roots.map((item) => [item.id, item]));
+    usageMap = new Map();
+    for (const preset of allPresets()) {
+      for (const item of presetRequirements(preset, rootsById)) {
+        const key = `${item.root}:${item.path}`;
+        const labels = usageMap.get(key) ?? [];
+        labels.push(preset.label);
+        usageMap.set(key, labels);
+      }
+    }
+  }
+  return {
+    ...page,
+    items: page.items.map((item) => ({
+      ...item,
+      categoryLabel: item.category === "" ? "模型目录根" : (CATEGORY_LABELS[item.category] ?? item.category),
+      usedBy: usageMap === null ? [] : (usageMap.get(`${root.id}:${item.path}`) ?? []),
+    })),
   };
 }
 
@@ -423,6 +285,6 @@ export async function deleteModel(rootId, relative) {
   } catch (error) {
     throw new Error(`删除模型失败：${error.message}。如果模型正在使用，请先卸载。`);
   }
-  metadataCache.delete(target);
+  deleteResourceFile(root.id, normalized);
   return { root: root.id, path: normalized };
 }

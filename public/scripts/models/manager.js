@@ -26,7 +26,7 @@ function setTab(tab) {
   } else if (tab === "online") {
     void loadOnlineModels();
   } else {
-    void loadBase();
+    void loadBase(true);
   }
 }
 
@@ -50,11 +50,11 @@ export function closeModelManager() {
 
 function refreshModelManager() {
   if (modelState.activeTab === "loras") {
-    void loadLoras();
+    void loadLoras({ refresh: true });
   } else if (modelState.activeTab === "online") {
     void loadOnlineModels(true);
   } else {
-    void loadBase();
+    void loadBase(true);
   }
 }
 
@@ -87,12 +87,12 @@ export function startModels() {
   });
   document.addEventListener("model-files-changed", () => {
     if (isSettingsSection("model") && modelState.activeTab === "base") {
-      void loadBase();
+      void loadBase(true);
     }
   });
   document.addEventListener("loras-changed", () => {
     if (isSettingsSection("model") && modelState.activeTab === "loras") {
-      void loadLoras();
+      void loadLoras({ refresh: true });
     }
   });
   registerSettingsSection("model", refreshModelManager);

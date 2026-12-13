@@ -648,7 +648,7 @@ async function viewDownload(entry) {
   revealTab("loras");
   setStatus("正在定位 LoRA", file);
   await refreshLoras();
-  if (locateLora(file)) {
+  if (await locateLora(file)) {
     setStatus("已定位 LoRA", file);
   } else {
     setStatus("LoRA 已下载", "当前通道清单中没有这个文件，请刷新引擎后重试");
