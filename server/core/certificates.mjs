@@ -1,12 +1,10 @@
 // Node 默认只信任内置根证书；Windows 系统代理与补充根证书需要合并进默认 CA。
-//
-// Node 22.15+ 提供 setDefaultCACertificates；较旧版本没有这个接口时保持默认行为。
 import tls from "node:tls";
 
 let installed = false;
 
 export function installSystemCAs() {
-  if (installed || typeof tls.setDefaultCACertificates !== "function") {
+  if (installed) {
     return;
   }
   installed = true;
