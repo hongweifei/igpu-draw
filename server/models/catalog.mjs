@@ -200,6 +200,16 @@ export function requestRejection(preset, options) {
   if (mask && references === 0) {
     return "局部重绘需要一张参考图";
   }
+  if (options.mode === "edits" && references === 0) {
+    return "图生图需要一张参考图";
+  }
+  const batchSize = Number(options.batchSize ?? 1);
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 8) {
+    return "图片数量需要是 1 到 8 的整数";
+  }
+  if (preset.fixedBatch === true && batchSize !== 1) {
+    return "每次只生成一张图片";
+  }
   if (preset.upscale === true && Number(options.width) !== Number(options.height)) {
     return "放大输出需要是正方形";
   }
@@ -253,6 +263,7 @@ export function catalogView(backend) {
       siteBaseModels: preset.siteBaseModels ?? [],
       channelLabel: channelLabel(preset.channel),
       referenceLimit: presetReferenceLimit(preset),
+      referenceTokenLimit: Number(preset.referenceTokenLimit) || 0,
       requiresReference: preset.requiresReference === true,
       promptRequired: preset.promptRequired !== false,
       upscale: preset.upscale === true,

@@ -16,7 +16,10 @@ export const VIGENFLOW_PRESETS = [
     sizeMultiple: 16,
     maxSize: 2048,
     stepsOptions: [4],
+    referenceLimit: 4,
+    referenceTokenLimit: 65536,
     channel: "npu",
+    fixedBatch: true,
     siteBaseModels: ["Flux.2 Klein 4B-base", "Flux.2 Klein 4B"],
     config: {
       model: "flux2-klein-4B",
@@ -40,6 +43,7 @@ export const VIGENFLOW_PRESETS = [
     maxSize: 2048,
     stepsOptions: [4, 8],
     channel: "npu",
+    fixedBatch: true,
     siteBaseModels: ["Z-Image Turbo", "Z-Image"],
     config: {
       model: "z-image-turbo",
@@ -61,6 +65,7 @@ export const VIGENFLOW_PRESETS = [
     maxSize: 2048,
     stepsOptions: [4],
     channel: "npu",
+    fixedBatch: true,
     siteBaseModels: ["Flux.1 S"],
     config: {
       model: "flux1-schnell",
@@ -82,6 +87,7 @@ export const VIGENFLOW_PRESETS = [
     maxSize: 2048,
     stepsOptions: [8],
     channel: "npu",
+    fixedBatch: true,
     siteBaseModels: ["Krea 2 Turbo"],
     config: {
       model: "krea2-turbo",
@@ -102,7 +108,10 @@ export const VIGENFLOW_PRESETS = [
     sizeMultiple: 16,
     maxSize: 2048,
     stepsOptions: [8],
+    referenceLimit: 10,
+    referenceTokenLimit: 16384,
     channel: "npu",
+    fixedBatch: true,
     siteBaseModels: ["Qwen 2.1", "Qwen"],
     config: {
       model: "qwen-image-2.1-turbo",
@@ -126,6 +135,7 @@ export const VIGENFLOW_PRESETS = [
     maxSize: 2048,
     stepsOptions: [16],
     channel: "npu",
+    fixedBatch: true,
     siteBaseModels: ["Flux.3 Klein", "Flux.3 Image Klein"],
     config: {
       model: "flux3-image-klein",
@@ -150,6 +160,7 @@ export const VIGENFLOW_PRESETS = [
     maxSize: 2048,
     stepsOptions: [4, 6, 8, 25, 50],
     channel: "npu",
+    fixedBatch: true,
     siteBaseModels: ["MOSS Image"],
     config: {
       model: "moss-image-sft",

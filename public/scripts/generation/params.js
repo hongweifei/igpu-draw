@@ -71,11 +71,21 @@ export async function buildRequest() {
       throw new Error("请在底图上涂抹需要重绘的区域");
     }
   }
+  if (state.mode === "edits" && references.length === 0) {
+    throw new Error("图生图需要先添加一张参考图");
+  }
 
   const size = readSize();
   const seed = readSeed();
   state.seedUsed = seed;
   el.seed.value = String(seed);
+  const batchSize = Number(el.count.value);
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 8) {
+    throw new Error("图片数量需要是 1 到 8 的整数");
+  }
+  if (preset.fixedBatch === true && batchSize !== 1) {
+    throw new Error(`${preset.label} 每次只生成一张图片`);
+  }
   const options = {
     prompt,
     negativePrompt: el.negativePrompt.value.trim(),
@@ -86,7 +96,7 @@ export async function buildRequest() {
     seed,
     sampler: el.samplerSelect.value,
     scheduler: el.schedulerSelect.value,
-    batchSize: Number(el.count.value),
+    batchSize,
     strength: Number(el.denoisingStrength.value),
     preview: el.previewEnabled.checked,
     autoNsfw: el.autoNsfw.checked,

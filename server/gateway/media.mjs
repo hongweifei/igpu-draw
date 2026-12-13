@@ -95,6 +95,12 @@ async function runOnlineTarget(target, request, output) {
   if (output === "video" && request.references.some((item) => mediaKind(item) === "video")) {
     throw new GatewayError(400, "视频生成只接受图片参考");
   }
+  const imageCount = request.references.filter((item) => mediaKind(item) === "image").length;
+  const configuredLimit = resolved.model.referenceLimit ?? (resolved.model.input.includes("image") ? 1 : 0);
+  const referenceLimit = output === "video" ? Math.min(1, configuredLimit) : configuredLimit;
+  if (imageCount > referenceLimit) {
+    throw new GatewayError(400, `在线模型 ${resolved.model.label} 最多接收 ${referenceLimit} 张参考图`, "invalid_request_error");
+  }
   const width = Number(request.width) || 1024;
   const height = Number(request.height) || 1024;
   const started = Date.now();

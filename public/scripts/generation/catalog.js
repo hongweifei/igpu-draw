@@ -15,8 +15,9 @@ import { applyModelProfile } from "../models/profiles.js";
 // 本次请求在通道上的特征。
 function requestFeatures() {
   const mask = state.mode === "inpaint";
+  const edits = state.mode === "edits";
   const references = state.mode === "generations" ? 0 : state.references.length;
-  return { references, mask };
+  return { references, mask, edits };
 }
 
 // 当前模型生效的通道。
@@ -42,6 +43,9 @@ function channelRejection(preset, features) {
   }
   if (preset.requiresReference === true && features.references === 0) {
     return "需要一张参考图";
+  }
+  if (features.edits === true && features.references === 0) {
+    return "图生图需要一张参考图";
   }
   if (features.references === 0) {
     return "";
@@ -182,8 +186,12 @@ export function applyPresetDefaults() {
   if (preset === null) {
     return;
   }
-  if (preset.requiresReference === true && state.mode === "generations") {
+  if (preset.requiresReference === true) {
     state.mode = "edits";
+  } else if ((preset.referenceLimit ?? 0) === 0 && state.mode !== "generations") {
+    state.mode = "generations";
+  } else if (state.mode === "inpaint" && preset.mask !== true) {
+    state.mode = "generations";
   }
   el.width.value = preset.width;
   el.height.value = preset.height;
@@ -236,6 +244,9 @@ function renderNotice() {
   }
   if (features.references > 0) {
     messages.push(`本次以 ${features.references} 张参考图参与生成。`);
+    if (Number(preset.referenceTokenLimit) > 0) {
+      messages.push("参考图会按模型预算自动缩放。");
+    }
   }
   if (features.mask) {
     messages.push("局部重绘只使用第一张参考图。");
@@ -326,11 +337,20 @@ export function syncControls() {
 
   for (const button of el.modes.querySelectorAll(".mode-card")) {
     const active = button.dataset.mode === state.mode;
-    const needsReference = preset?.requiresReference === true && button.dataset.mode === "generations";
+    const mode = button.dataset.mode;
+    const needsReference = preset?.requiresReference === true && mode === "generations";
+    const noReferenceInput = (preset?.referenceLimit ?? 0) === 0 && mode === "edits";
+    const noMask = preset?.mask !== true && mode === "inpaint";
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
-    button.disabled = needsReference;
-    button.title = needsReference ? "该模型需要一张参考图" : "";
+    button.disabled = needsReference || noReferenceInput || noMask;
+    button.title = needsReference
+      ? "该模型需要一张参考图"
+      : noReferenceInput
+        ? "该模型不支持参考图"
+        : noMask
+          ? "该模型不支持局部重绘"
+          : "";
   }
 
   el.creationMeta.textContent = preset === null
@@ -371,13 +391,18 @@ export function syncControls() {
       ? `${preset?.channelLabel ?? "当前通道"} 不接收参考图。`
       : preset?.upscale === true
         ? "选择一张需要放大的图片，输出为正方形。"
-        : `当前通道最多接收 ${limit} 张；点击缩略图可设为主图。`;
+        : state.references.length === 0
+          ? "添加一张参考图作为图生图底图；第一张就是主图。"
+          : `当前通道最多接收 ${limit} 张；点击缩略图设为主图，拖动可排序。`;
   const promptRequired = preset?.promptRequired !== false;
   el.prompt.disabled = !promptRequired;
   el.negativePrompt.disabled = !promptRequired;
   el.prompt.placeholder = promptRequired ? "英文提示词，可由 AI 帮画生成后继续修改" : "该模型不需要提示词";
 
   el.maskEdit.hidden = !(state.mode === "inpaint" && state.references.length > 0 && preset?.mask === true);
+  el.referenceMatch.hidden = state.references.length === 0
+    || preset?.upscale === true
+    || preset?.fixedSize === true;
   el.clearReferences.hidden = state.references.length === 0;
 
   const fixedSize = preset?.fixedSize === true;
@@ -406,6 +431,7 @@ export function syncControls() {
   el.steps.disabled = online || noPrompt;
   el.cfg.disabled = online || noPrompt;
   el.count.disabled = online || preset?.fixedBatch === true;
+  el.count.title = preset?.fixedBatch === true ? "当前模型每次只生成一张图片" : "每次生成的图片数量";
   el.denoisingStrength.disabled = online;
   el.randomSeedMode.disabled = online;
   el.randomSeed.disabled = online || randomSeed;

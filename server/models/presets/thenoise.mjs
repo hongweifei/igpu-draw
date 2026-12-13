@@ -188,6 +188,7 @@ export function thenoisePresets() {
       sizeMultiple: 8,
       maxSize: Math.max(1024, config.width, config.height),
       channel: "thenoise",
+      fixedBatch: true,
       siteBaseModels: [],
       config,
     };

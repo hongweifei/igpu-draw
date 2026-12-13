@@ -482,6 +482,9 @@ function applyToolCall(result, call, options = {}) {
     applyImagePreset(preset);
     setStatus("AI 已切换到选定模型", preset.label);
   }
+  if (preset.fixedBatch === true) {
+    el.count.value = "1";
+  }
   if (!call.referencesApplied && Array.isArray(args.referenceIndices) && args.referenceIndices.length > 0) {
     const chosen = args.referenceIndices
       .map((index) => result.candidateImages?.[index])
@@ -499,7 +502,7 @@ function applyToolCall(result, call, options = {}) {
   if (Number.isInteger(args.height) && args.height >= 64) {
     el.height.value = String(args.height);
   }
-  if (Number.isInteger(args.count) && args.count >= 1) {
+  if (preset.fixedBatch !== true && Number.isInteger(args.count) && args.count >= 1 && args.count <= 8) {
     el.count.value = String(args.count);
   }
   writeSettings();

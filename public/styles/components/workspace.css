@@ -35,6 +35,14 @@
   box-shadow: var(--shadow-1);
 }
 
+.mode-card:disabled,
+.mode-card:disabled:hover {
+  background: transparent;
+  color: var(--text-3);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .mode-title {
   font-size: var(--text-base);
   font-weight: 650;
@@ -152,6 +160,19 @@
 .reference-card.primary {
   border-color: var(--accent-border);
   box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.reference-card[draggable="true"] {
+  cursor: grab;
+}
+
+.reference-card.dragging {
+  opacity: 0.45;
+}
+
+.reference-card.drop-target {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .reference-card img {

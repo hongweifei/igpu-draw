@@ -13,7 +13,7 @@ import { startMetrics, stopMetrics } from "./metrics.js";
 import { MAX_SEED, randomSeedValue } from "../generation/params.js";
 import { closeModelEditor } from "../models/shared.js";
 import { closeAiDraw } from "../assistant/ai-draw.js";
-import { addReferences, clearReferences, renderReferences } from "../generation/references.js";
+import { addReferences, clearReferences, matchReferenceSize, renderReferences } from "../generation/references.js";
 import { writeSettings } from "./settings.js";
 import { closeSettings, registerSettingsSection } from "../settings/index.js";
 import { cycleTheme } from "./theme.js";
@@ -138,6 +138,7 @@ function bindParameters() {
 }
 
 function bindMask() {
+  el.referenceMatch.addEventListener("click", matchReferenceSize);
   el.clearReferences.addEventListener("click", clearReferences);
   el.maskEdit.addEventListener("click", openMaskEditor);
   el.maskClose.addEventListener("click", closeMaskEditor);

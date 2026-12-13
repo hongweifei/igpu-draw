@@ -31,6 +31,7 @@ function cloneDraft(view) {
       label: model.label,
       input: [...model.input],
       output: [...model.output],
+      referenceLimit: model.referenceLimit ?? 1,
       reasoning: model.reasoning ?? "default",
       reasoningStyle: model.reasoningStyle ?? "openai",
       contextWindow: model.contextWindow ?? 32768,
@@ -162,6 +163,7 @@ function providerCard(provider) {
       label: "",
       input: ["text"],
       output: ["text"],
+      referenceLimit: 1,
       reasoning: "default",
       reasoningStyle: "openai",
       contextWindow: 32768,
@@ -197,6 +199,10 @@ function providerCard(provider) {
         modelTitle.textContent = value === "" ? "未命名模型" : value;
       }, { placeholder: "例如 GPT-4o mini" }),
       field("模型标识", model.name, (value) => { model.name = value; }, { placeholder: "例如 gpt-4o-mini" }),
+      field("参考图上限", String(model.referenceLimit ?? 1), (value) => {
+        const limit = Number(value);
+        model.referenceLimit = Number.isFinite(limit) ? Math.max(0, Math.min(10, Math.round(limit))) : 1;
+      }, { type: "number", min: 0, max: 10, step: 1, placeholder: "1" }),
     );
     item.append(modelFields);
 

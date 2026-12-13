@@ -77,13 +77,22 @@ function cleanModel(item, providerIds) {
   if (name === "") {
     throw new Error("请填写模型标识");
   }
+  const input = cleanModalities(item.input, "输入");
+  const output = cleanModalities(item.output, "输出");
+  const rawReferenceLimit = Number(item.referenceLimit);
+  const referenceLimit = input.includes("image")
+    ? Number.isFinite(rawReferenceLimit)
+      ? Math.max(0, Math.min(10, Math.round(rawReferenceLimit)))
+      : 1
+    : 0;
   return {
     id: cleanId(item.id, "模型"),
     providerId,
     name,
     label: cleanText(item.label, 120) || name,
-    input: cleanModalities(item.input, "输入"),
-    output: cleanModalities(item.output, "输出"),
+    input,
+    output,
+    referenceLimit,
     reasoning: REASONING.includes(item.reasoning) ? item.reasoning : "default",
     reasoningStyle: REASONING_STYLES.includes(item.reasoningStyle) ? item.reasoningStyle : "openai",
     contextWindow: Number.isFinite(Number(item.contextWindow))

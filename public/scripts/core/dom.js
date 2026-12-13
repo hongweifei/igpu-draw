@@ -115,6 +115,7 @@ export const el = {
   referenceGrid: document.getElementById("referenceGrid"),
   referenceCount: document.getElementById("referenceCount"),
   referenceHint: document.getElementById("referenceHint"),
+  referenceMatch: document.getElementById("referenceMatch"),
   clearReferences: document.getElementById("clearReferences"),
   maskEdit: document.getElementById("maskEdit"),
 

@@ -163,9 +163,11 @@ async function imageRequest(provider, model, prompt, media, size) {
     form.append("size", size);
     form.append("n", "1");
     form.append("response_format", "b64_json");
-    const image = images[0];
-    const buffer = Buffer.from(image.data, "base64");
-    form.append("image", new Blob([buffer], { type: image.mime }), "input.png");
+    const field = images.length === 1 ? "image" : "image[]";
+    for (const [index, image] of images.entries()) {
+      const buffer = Buffer.from(image.data, "base64");
+      form.append(field, new Blob([buffer], { type: image.mime }), `input-${index}.png`);
+    }
     return {
       url: joinUrl(provider.baseUrl, "images/edits"),
       options: {
@@ -401,6 +403,12 @@ export async function generateOnlineModel(payload) {
     if (!model.input.includes(mediaKind(item))) {
       throw new Error(`该在线模型不接受${mediaKind(item) === "image" ? "图片" : "视频"}输入`);
     }
+  }
+  const imageCount = media.filter((item) => mediaKind(item) === "image").length;
+  const configuredLimit = model.referenceLimit ?? (model.input.includes("image") ? 1 : 0);
+  const referenceLimit = output === "video" ? Math.min(1, configuredLimit) : configuredLimit;
+  if (output !== "text" && imageCount > referenceLimit) {
+    throw new Error(`该在线模型最多接收 ${referenceLimit} 张参考图`);
   }
   if (prompt === "" && media.length === 0) {
     throw new Error("请填写提示词或添加输入附件");

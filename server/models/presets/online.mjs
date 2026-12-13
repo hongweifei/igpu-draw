@@ -9,7 +9,10 @@ export function onlineGenerationPresets() {
     .filter((model) => model.input.includes("text") && (model.output.includes("image") || model.output.includes("video")))
     .map((model) => {
       const output = model.output.includes("image") ? "image" : "video";
-      const referenceLimit = model.input.includes("image") ? 1 : 0;
+      const configuredReferenceLimit = Number.isInteger(model.referenceLimit) ? model.referenceLimit : 1;
+      const referenceLimit = model.input.includes("image")
+        ? output === "video" ? Math.min(1, configuredReferenceLimit) : configuredReferenceLimit
+        : 0;
       const inputs = [model.input.includes("text") ? "文本" : "", model.input.includes("image") ? "图片" : ""]
         .filter((item) => item !== "")
         .join("、");
