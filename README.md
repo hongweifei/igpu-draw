@@ -46,7 +46,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。
 - **用户与环境**：顶栏切换本机用户与环境。内容库、用户工作流、自定义模型、外部模型配置和界面设置按范围隔离，模型权重、推理引擎与下载管理器共享。所有用户都使用统一的用户/环境目录，不区分默认范围。
 - **外部模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力；配置按用户保存。外部图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
-- **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。
+- **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。Hugging Face 模型文件按 `HF_ENDPOINT`、`HF_MIRROR` 与官方地址依次尝试，镜像失败不影响后续回退；OpenVINO 权重与转换同样使用镜像候选。
 - **AI 帮画**：以多模态对话理解创作意图并流式回复；助手从统一外部模型配置中选择模型，按该模型的输入能力发送文本、图片或视频。需要创作时，助手通过原生工具把英文提示词、负向词、运行方式与参考图填入画布，并决定立即绘图还是只准备提示词。附件被接口拒绝时自动改用纯文本。
 - **创作画布**：创作页直接显示最近结果，支持缩放、拖动、图片切换与详情侧栏；生成进度与实时预览叠加在画布内，集成图生图、局部重绘、复用参数、收藏与下载。当前模型不支持的能力会禁用并说明原因。
 - **内容库**：持久化图片与视频结果，支持提示词、模型与通道搜索，按时间、耗时或尺寸排序，按媒体类型与通道筛选；显示总数与分页，并支持批量收藏、移入或移出私密空间与删除。详情查看、NSFW 标记与创作画布共用同一套媒体舞台。
@@ -252,7 +252,8 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
 | `IGPU_DRAW_RESULTS` | `./results` | 生成结果目录 |
 | `CIVITAI_HOST` | `civitai.red`，回退 `civitai.com` | Civitai 接口首选主机 |
 | `DOWNLOAD_NETWORK_CONCURRENCY` | `2` | 同时进行的网络下载数 |
-| `HF_ENDPOINT` | `https://huggingface.co` | Hugging Face 镜像或代理地址 |
+| `HF_ENDPOINT` | 未设置 | 显式指定时优先使用的 Hugging Face 端点或镜像 |
+| `HF_MIRROR` | `https://hf-mirror.com` | Hugging Face 备用镜像，模型下载自动回落 |
 | `MODEL_CACHE` | 用户缓存目录 | 模型缓存位置 |
 | `IGPU_DRAW_GPU_VENDOR` | 自动检测 | 覆盖 GPU 厂商：`amd`、`nvidia`、`intel` 或 `apple` |
 | `IGPU_DRAW_CPU_VENDOR` | 自动检测 | 覆盖 CPU 厂商，用于判断 AMD NPU 引擎 |
@@ -368,7 +369,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 - **Model management**: the Models tab is split into the model library, model files, and import/install sections; the library filters by all, local, each inference engine, and custom models, runtimes in the same family stay together, and weight downloads and local files remain separate.
 - **Users and environments**: the top bar switches between local users and environments. The content library, user workflows, custom models, external model configuration, and UI settings are isolated per scope; model weights, inference engines, and the download manager are shared. Every user uses the same scoped directories, with no special path for the default user.
 - **External models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities. The configuration is stored per user. External image and video models join the model picker and share the creation, job, result, and library structure with local models.
-- **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions.
+- **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions. Hugging Face model files try `HF_ENDPOINT`, `HF_MIRROR`, and the official endpoint in order, so a failing mirror falls back without losing partial progress. OpenVINO weights and conversion use the same mirror candidates.
 - **AI drawing assistant**: multimodal chat answers in a stream. The assistant selects a model from the unified external model configuration and sends text, images, or video according to that model's input capabilities. When creation is needed, it fills English prompts, negative prompts, a runnable preset, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Attachments fall back to text-only when the endpoint rejects them.
 - **Content library**: persistent image and video results with prompt, model, and channel search; sorting by time, duration, or size; media and channel filters; total counts and pagination; and bulk favorite, private-space, and delete actions. The detail viewer, NSFW flags, and creation canvas share the same media stage.
 - **Engine management**: installation, path resolution, version detection, latest-release checks, updates, status probing, model load and unload, and VigenFlow weight preparation. ComfyUI shows its local version and is updated through ComfyUI Desktop; Ryzen AI detects the AMD installation and runs on demand.
@@ -550,7 +551,8 @@ Individual paths may also be set with `IGPU_DRAW_ENGINE_<ID>`, such as `IGPU_DRA
 | `IGPU_DRAW_RESULTS` | `./results` | Generated result directory |
 | `CIVITAI_HOST` | `civitai.red`, then `civitai.com` | Preferred Civitai API host |
 | `DOWNLOAD_NETWORK_CONCURRENCY` | `2` | Concurrent network downloads |
-| `HF_ENDPOINT` | `https://huggingface.co` | Hugging Face mirror or proxy |
+| `HF_ENDPOINT` | unset | Preferred Hugging Face endpoint or mirror when set |
+| `HF_MIRROR` | `https://hf-mirror.com` | Hugging Face fallback mirror used automatically |
 | `MODEL_CACHE` | user cache directory | Model cache location |
 | `IGPU_DRAW_GPU_VENDOR` | auto-detected | Override the GPU vendor: `amd`, `nvidia`, `intel`, or `apple` |
 | `IGPU_DRAW_CPU_VENDOR` | auto-detected | Override the CPU vendor for AMD NPU engine matching |

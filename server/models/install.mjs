@@ -9,10 +9,10 @@ import { link, mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { downloadFile, enqueue } from "../downloads/index.mjs";
+import { downloadFromMirrors, enqueue } from "../downloads/index.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
 import { findModelInRoot, modelRoots, rootById, safeModelPath } from "./roots.mjs";
-import { findCachedSource, repositoryUrl, sourceById, sourceUrl } from "./sources.mjs";
+import { findCachedSource, repositoryUrls, sourceById, sourceUrl, sourceUrls } from "./sources.mjs";
 
 function providerLabel(source) {
   return source.provider === "huggingface" ? "Hugging Face" : "ModelScope";
@@ -127,7 +127,7 @@ async function runKnown(ctx, source, root) {
   ctx.setPausable(true);
   ctx.report({ phase: "下载模型", detail: "" });
   await downloadModel(ctx, {
-    url: sourceUrl(source),
+    urls: sourceUrls(source),
     target,
     expectedSha256: source.sha256,
     expectedBytes: source.bytes,
@@ -136,8 +136,8 @@ async function runKnown(ctx, source, root) {
 }
 
 async function downloadModel(ctx, options) {
-  const result = await downloadFile(ctx, {
-    url: options.url,
+  const result = await downloadFromMirrors(ctx, {
+    urls: options.urls ?? (options.url === undefined ? [] : [options.url]),
     target: options.target,
     expectedSha256: options.expectedSha256,
     expectedBytes: options.expectedBytes,
@@ -241,6 +241,7 @@ export function installKnownModel(id, rootId = "workbench") {
     {
       kind: "download",
       url: sourceUrl(source),
+      urls: sourceUrls(source),
       sha256: source.sha256,
       bytes: source.bytes,
       result: { root: root.id, path: relative, source: providerLabel(source) },
@@ -300,7 +301,8 @@ export function installRepositoryModel(body) {
     throw new Error(`模型文件已存在：${relative}`);
   }
   ensureNotShadowed(root, relative);
-  const url = repositoryUrl(provider, repo, revision, file);
+  const urls = repositoryUrls(provider, repo, revision, file);
+  const url = urls[0];
   const label = provider === "modelscope" ? "ModelScope" : "Hugging Face";
   return taskFor(
     root,
@@ -312,13 +314,14 @@ export function installRepositoryModel(body) {
     async (ctx) => {
       ctx.setPausable(true);
       ctx.report({ phase: "下载模型", detail: repo });
-      await downloadModel(ctx, { url, target, expectedSha256: null, expectedBytes: 0 });
+      await downloadModel(ctx, { urls, target, expectedSha256: null, expectedBytes: 0 });
       return { root: root.id, path: relative, source: label };
     },
     true,
     {
       kind: "download",
       url,
+      urls,
       sha256: "",
       bytes: 0,
       result: { root: root.id, path: relative, source: label },

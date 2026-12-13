@@ -14,7 +14,7 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ROOT } from "../core/paths.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
-import { downloadFile } from "./transfer.mjs";
+import { downloadFromMirrors } from "./transfer.mjs";
 
 const STORE_DIR = path.join(ROOT, ".tmp");
 const STORE_FILE = path.join(STORE_DIR, "downloads.json");
@@ -135,8 +135,8 @@ function retryRunner(task) {
     ctx.setRetryable(true);
     ctx.report({ phase: "下载模型", detail: task.detail === "" ? retry.url : task.detail });
     const validate = path.extname(task.target).toLowerCase() === ".safetensors" ? validateSafetensors : null;
-    await downloadFile(ctx, {
-      url: retry.url,
+    await downloadFromMirrors(ctx, {
+      urls: Array.isArray(retry.urls) && retry.urls.length > 0 ? retry.urls : [retry.url],
       target: task.target,
       expectedSha256: typeof retry.sha256 === "string" && retry.sha256 !== "" ? retry.sha256 : null,
       expectedBytes: Number(retry.bytes) || 0,

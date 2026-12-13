@@ -9,6 +9,7 @@ import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { enqueue } from "../downloads/index.mjs";
 import { engineHome, findEngine } from "../engines/registry.mjs";
+import { huggingFaceEndpoints } from "./sources.mjs";
 import { killTree } from "../engines/processes.mjs";
 import {
   invalidateOpenvinoCache,
@@ -55,12 +56,13 @@ function exportDependenciesReady(python) {
   return spawnSync(python, ["-c", script], { windowsHide: true, stdio: "ignore" }).status === 0;
 }
 
-function streamProcess(ctx, command, args, cwd, phase = "转换模型", onLine = null) {
+function streamProcess(ctx, command, args, cwd, phase = "转换模型", onLine = null, env = undefined) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
+      env: env ?? process.env,
     });
     let stderr = "";
     let buffer = "";
@@ -178,6 +180,10 @@ function runConversion(ctx, model, output) {
     engineHome("openvino"),
     "转换模型",
     (line) => conversionProgress(ctx, line),
+    {
+      ...process.env,
+      HF_ENDPOINT: process.env.HF_ENDPOINT ?? huggingFaceEndpoints()[0],
+    },
   );
 }
 

@@ -50,6 +50,34 @@ export function sourceUrl(source) {
   return repositoryUrl(provider, source.repo, revision, source.file);
 }
 
+export function huggingFaceEndpoints() {
+  const configured = String(process.env.HF_ENDPOINT ?? "").trim().replace(/\/+$/, "");
+  const mirror = String(process.env.HF_MIRROR ?? "https://hf-mirror.com").trim().replace(/\/+$/, "");
+  return [...new Set([configured, mirror, "https://huggingface.co"].filter((value) => value !== ""))];
+}
+
+// 同一仓库文件的候选地址：先使用配置的端点和镜像，最后回落到官方地址。
+export function repositoryUrls(provider, repo, revision, file) {
+  if (provider !== "huggingface") {
+    return [repositoryUrl(provider, repo, revision, file)];
+  }
+  const cleanRevision = String(revision ?? "").trim() || "main";
+  return huggingFaceEndpoints().map((endpoint) => {
+    const cleanRepo = String(repo ?? "").trim().replace(/^\/+|\/+$/g, "");
+    const cleanFile = String(file ?? "").trim().replace(/^\/+/, "");
+    if (cleanRepo === "" || cleanFile === "") {
+      throw new Error("仓库名称与文件路径不能为空");
+    }
+    return `${endpoint}/${encodePath(cleanRepo)}/resolve/${encodeURIComponent(cleanRevision)}/${encodePath(cleanFile)}`;
+  });
+}
+
+export function sourceUrls(source) {
+  const provider = source.provider === "huggingface" ? "huggingface" : "modelscope";
+  const revision = source.revision ?? (provider === "huggingface" ? "main" : "master");
+  return repositoryUrls(provider, source.repo, revision, source.file);
+}
+
 function cacheRoots() {
   const roots = [
     process.env.MODEL_CACHE,

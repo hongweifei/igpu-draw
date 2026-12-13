@@ -5,13 +5,14 @@
 
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
-import { downloadFile, enqueue } from "../downloads/index.mjs";
+import { downloadFromMirrors, enqueue } from "../downloads/index.mjs";
 import {
   invalidateOpenvinoCache,
   isOpenvinoModelDirectory,
   openvinoModelRoot,
 } from "./presets/openvino.mjs";
 import { openvinoCatalogModel } from "./presets/openvino-catalog.mjs";
+import { huggingFaceEndpoints, repositoryUrls } from "./sources.mjs";
 import { enqueueOpenvinoConversion } from "./openvino-convert.mjs";
 
 const FETCH_TIMEOUT_MS = 30000;
@@ -23,24 +24,33 @@ function fetchSignal(signal) {
 }
 
 async function modelFiles(repo, signal) {
-  const url = `https://huggingface.co/api/models/${repo}/tree/main?recursive=true`;
-  const response = await fetch(url, {
-    headers: { "user-agent": "iGPU Draw" },
-    signal: fetchSignal(signal),
-  });
-  if (!response.ok) {
-    throw new Error(`读取 Hugging Face 模型清单失败：HTTP ${response.status}`);
+  let lastError = null;
+  for (const endpoint of huggingFaceEndpoints()) {
+    try {
+      const response = await fetch(`${endpoint}/api/models/${repo}/tree/main?recursive=true`, {
+        headers: { "user-agent": "iGPU Draw" },
+        signal: fetchSignal(signal),
+      });
+      if (!response.ok) {
+        lastError = new Error(`读取 Hugging Face 模型清单失败：HTTP ${response.status}`);
+        continue;
+      }
+      const entries = await response.json();
+      if (!Array.isArray(entries)) {
+        lastError = new Error("Hugging Face 返回的模型清单格式不正确");
+        continue;
+      }
+      return entries
+        .filter((entry) => entry.type === "file" && typeof entry.path === "string")
+        .map((entry) => ({
+          path: entry.path,
+          bytes: Math.max(0, Number(entry.size) || 0),
+        }));
+    } catch (error) {
+      lastError = error;
+    }
   }
-  const entries = await response.json();
-  if (!Array.isArray(entries)) {
-    throw new Error("Hugging Face 返回的模型清单格式不正确");
-  }
-  return entries
-    .filter((entry) => entry.type === "file" && typeof entry.path === "string")
-    .map((entry) => ({
-      path: entry.path,
-      bytes: Math.max(0, Number(entry.size) || 0),
-    }));
+  throw lastError ?? new Error("无法读取 Hugging Face 模型清单");
 }
 
 function safeSegments(relative) {
@@ -105,8 +115,8 @@ async function runInstall(ctx, model) {
       throw new Error(`模型文件路径不合法：${file.path}`);
     }
     const destination = path.join(partial, ...segments);
-    const result = await downloadFile(fileContext(ctx, completed, total, file.path), {
-      url: `https://huggingface.co/${model.repo}/resolve/main/${file.path.split("/").map(encodeURIComponent).join("/")}`,
+    const result = await downloadFromMirrors(fileContext(ctx, completed, total, file.path), {
+      urls: repositoryUrls("huggingface", model.repo, "main", file.path),
       target: destination,
       expectedBytes: file.bytes,
       allowResume: true,

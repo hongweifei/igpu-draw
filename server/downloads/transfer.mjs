@@ -275,3 +275,30 @@ export async function downloadFile(ctx, options) {
     clearTimeout(idleTimer);
   }
 }
+// 依次尝试同一文件的候选地址。镜像失败时保留 .part，下一个地址可以继续。
+export async function downloadFromMirrors(ctx, options) {
+  const urls = [...new Set((Array.isArray(options.urls) ? options.urls : [options.url])
+    .filter((url) => typeof url === "string" && url !== ""))];
+  if (urls.length === 0) {
+    throw new Error("没有可用的下载地址");
+  }
+  let lastError = null;
+  for (const url of urls) {
+    if (ctx.cancelled || ctx.paused || ctx.signal.aborted) {
+      throw abortError();
+    }
+    try {
+      const label = new URL(url).host;
+      if (options.detail !== false) {
+        ctx.report({ detail: label });
+      }
+      return await downloadFile(ctx, { ...options, urls: undefined, url });
+    } catch (error) {
+      if (ctx.cancelled || ctx.paused || error.name === "AbortError") {
+        throw error;
+      }
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error("所有下载地址均不可用");
+}
