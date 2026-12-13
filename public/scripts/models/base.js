@@ -43,7 +43,7 @@ function buildModelRow(item, root) {
   const title = create("strong", "", item.label);
   copy.append(title);
   copy.append(create("code", "resource-path", item.path));
-  const meta = [item.categoryLabel ?? "", formatBytes(item.bytes), item.format.toUpperCase(), item.architecture, item.title]
+  const meta = [formatBytes(item.bytes), item.format.toUpperCase(), item.architecture, item.title]
     .filter((value) => typeof value === "string" && value !== "")
     .join(" · ");
   if (meta !== "") {
@@ -226,6 +226,27 @@ function buildRootSection(root) {
   return section;
 }
 
+function renderFileItems(list, items, root) {
+  list.innerHTML = "";
+  const groups = new Map();
+  for (const item of items) {
+    const label = item.categoryLabel ?? "其他";
+    const group = groups.get(label) ?? [];
+    group.push(item);
+    groups.set(label, group);
+  }
+  for (const [label, groupItems] of groups) {
+    const group = create("div", "resource-category");
+    const head = create("div", "resource-category-head");
+    head.append(create("strong", "", label), create("span", "counter", String(groupItems.length)));
+    group.append(head);
+    for (const item of groupItems) {
+      group.append(buildModelRow(item, root));
+    }
+    list.append(group);
+  }
+}
+
 async function loadFilePage(root, state, list, more, count, reset) {
   if (state.nextOffset === null) {
     return;
@@ -249,10 +270,7 @@ async function loadFilePage(root, state, list, more, count, reset) {
     state.offset = payload.offset + payload.items.length;
     state.total = payload.total;
     state.nextOffset = payload.nextOffset;
-    list.innerHTML = "";
-    for (const item of state.items) {
-      list.append(buildModelRow(item, root));
-    }
+    renderFileItems(list, state.items, root);
     count.textContent = `已加载 ${state.items.length} / ${state.total}`;
     more.hidden = state.nextOffset === null;
     more.textContent = "加载更多";

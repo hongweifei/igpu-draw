@@ -95,6 +95,7 @@ function remoteLoraItems(names, local) {
       file: name,
       weight: 1,
       trigger: metadata?.trigger ?? "",
+      baseModel: metadata?.baseModel ?? "",
       license: "",
       status: "ok",
     });
@@ -170,6 +171,7 @@ export async function channelLoras(channel, model, options = {}) {
         file: item.path,
         weight: 1,
         trigger: item.trigger,
+        baseModel: item.baseModel,
         license: "",
         status: "ok",
       })),
@@ -190,6 +192,7 @@ export async function channelLoras(channel, model, options = {}) {
     file: item.path,
     weight: 1,
     trigger: item.trigger,
+    baseModel: item.baseModel,
     license: "",
     status: "ok",
   }));

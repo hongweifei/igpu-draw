@@ -43,7 +43,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **LoRA 管理**：本地 LoRA 清单、触发词、详情、按通道筛选、VigenFlow 清单注册。
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器；完成的模型可以直接接入为运行方式。
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
-- **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。模型与 LoRA 文件由统一资源索引扫描并保存在 SQLite，列表支持服务端搜索与分页，适合大量文件。
+- **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。模型与 LoRA 文件由统一资源索引扫描并保存在 SQLite，模型文件按类别分组并提供分类筛选，列表支持服务端搜索与分页，适合大量文件。
 - **账号**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、在线模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时为本地内容设置首个账号密码；之后可以创建独立账号，也可以关闭自助注册。
 - **在线模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力；文本模型可以设置思考强度、思考参数（OpenAI `reasoning_effort` 或 OpenRouter `reasoning`）与上下文窗口；响应中的 `reasoning_content`、`reasoning`、`thinking` 等内容会单独显示。配置按账号保存。在线图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。Hugging Face 模型会对 `HF_ENDPOINT`、`HF_MIRROR` 与官方地址并发测速，按实际下载速度选择镜像并自动回退；OpenVINO 权重下载使用同一套测速，转换使用配置的 Hugging Face 镜像端点。
@@ -291,7 +291,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 
 运行时目录 `engines/`、`data/` 和 `tunableop_results*.csv` 不进入版本库。
 
-账号、会话、在线模型、联网搜索、自定义模型、用户工作流、生成结果元数据、下载历史、LoRA 元数据以及模型与 LoRA 文件索引统一保存在 `data/igpu-draw.sqlite`，使用 Node 内置的 SQLite。密码以 scrypt 加盐哈希保存；登录会话只保存 SHA-256 摘要，Cookie 只携带随机令牌。首次启动时设置首个账号密码。生成结果中的图片与视频保存在 `data/results/users/<账号>/<年>/<月>/<日>/<结果ID>/`，外部配方与 Ryzen AI 权重也在 `data/` 下。设置 `IGPU_DRAW_DATA` 可以改变数据目录；`data/` 不进入版本库。自助注册默认开启，设置 `IGPU_DRAW_ALLOW_REGISTRATION=false` 可以关闭；服务默认只监听本机回环地址。
+账号、会话、在线模型、联网搜索、自定义模型、用户工作流、生成结果元数据、下载历史、LoRA 元数据以及模型与 LoRA 文件索引统一保存在 `data/igpu-draw.sqlite`，使用 Node 内置的 SQLite。密码以 scrypt 加盐哈希保存；登录会话只保存 SHA-256 摘要，Cookie 只携带随机令牌。首次启动时设置首个账号密码。下载的 Civitai 模型按类别与基础模型放在 `models/<类别>/civitai/<基础模型>/`，LoRA 放在 `models/loras/civitai/<基础模型>/`；生成结果中的图片与视频保存在 `data/results/users/<账号>/<年>/<月>/<日>/<结果ID>/`，外部配方与 Ryzen AI 权重也在 `data/` 下。设置 `IGPU_DRAW_DATA` 可以改变数据目录；`data/` 不进入版本库。自助注册默认开启，设置 `IGPU_DRAW_ALLOW_REGISTRATION=false` 可以关闭；服务默认只监听本机回环地址。
 
 ### 主要接口
 
@@ -366,7 +366,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 - **Live preview**: channels that expose preview frames stream the first frame and later progress during generation.
 - **LoRA management**: local LoRA inventory, trigger words, details, channel filtering, and VigenFlow manifest registration.
 - **Model and LoRA sites**: search Civitai, inspect details, choose versions and files, and send downloads to the unified download manager.
-- **Model management**: the Models tab is split into the model library, model files, and import/install sections; the library filters by all, local, each inference engine, and custom models, runtimes in the same family stay together, and weight downloads and local files remain separate. Model and LoRA files are indexed in SQLite with server-side search and pagination for large collections.
+- **Model management**: the Models tab is split into the model library, model files, and import/install sections; the library filters by all, local, each inference engine, and custom models, runtimes in the same family stay together, and weight downloads and local files remain separate. Model and LoRA files are indexed in SQLite; model files are grouped by category with category filters, and lists use server-side search and pagination for large collections.
 - **Accounts**: password login, with an independent content scope per account. The content library, account workflows, custom models, online model configuration, and UI settings are isolated per account; model weights, inference engines, and the download manager are shared. First launch sets the first account password; additional accounts can register, or self-registration can be turned off.
 - **Online models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities. Text models can choose a reasoning effort, parameter style (OpenAI `reasoning_effort` or OpenRouter `reasoning`), and context window; `reasoning_content`, `reasoning`, and `thinking` fields are shown separately. The configuration is stored per account. Online image and video models join the model picker and share the creation, job, result, and library structure with local models.
 - **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions. Hugging Face models benchmark `HF_ENDPOINT`, `HF_MIRROR`, and the official endpoint concurrently, choose the fastest mirror, and fall back automatically without losing partial progress. OpenVINO weight downloads use the same benchmark, while conversion uses the configured Hugging Face mirror endpoint.
@@ -589,7 +589,7 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 
 `engines/`, `data/`, and `tunableop_results*.csv` are local runtime data and are excluded from version control.
 
-Accounts, sessions, online models, web search, custom models, user workflows, result metadata, download history, LoRA metadata, and the model/LoRA file index share `data/igpu-draw.sqlite`, backed by Node's built-in SQLite. Passwords are stored as salted scrypt hashes; login sessions keep only SHA-256 digests, with random tokens in cookies. First launch sets the first account password. Generated images and videos live under `data/results/users/<account>/<year>/<month>/<day>/<result-id>/`, and external recipes and Ryzen AI weights also live under `data/`. Set `IGPU_DRAW_DATA` to change the data directory; `data/` is excluded from version control. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the server continues to listen only on the loopback address.
+Accounts, sessions, online models, web search, custom models, user workflows, result metadata, download history, LoRA metadata, and the model/LoRA file index share `data/igpu-draw.sqlite`, backed by Node's built-in SQLite. Passwords are stored as salted scrypt hashes; login sessions keep only SHA-256 digests, with random tokens in cookies. First launch sets the first account password. Civitai models are grouped by category and base model under `models/<category>/civitai/<base-model>/`, while LoRAs live under `models/loras/civitai/<base-model>/`. Generated images and videos live under `data/results/users/<account>/<year>/<month>/<day>/<result-id>/`, and external recipes and Ryzen AI weights also live under `data/`. Set `IGPU_DRAW_DATA` to change the data directory; `data/` is excluded from version control. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the server continues to listen only on the loopback address.
 
 ### Core API
 

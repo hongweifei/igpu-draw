@@ -386,7 +386,12 @@ async function runLora(ctx, { versionId, fileName, token, allowMirror, channel, 
   }
 
   const info = await resolveModelInfo(version);
-  const directory = path.join(LORA_DIR, DOWNLOAD_SUBDIR);
+  const base = (typeof version.baseModel === "string" ? version.baseModel : "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60) || "unknown";
+  const directory = path.join(LORA_DIR, DOWNLOAD_SUBDIR, base);
   await mkdir(directory, { recursive: true });
   const { target } = chooseTarget(directory, file.name, versionId);
   const relative = path.relative(LORA_DIR, target).replace(/\\/g, "/");

@@ -19,7 +19,7 @@ import {
   proxyImage,
 } from "../integrations/civitai.mjs";
 import { downloadFile, enqueue, listTasks, taskBySubject } from "../downloads/index.mjs";
-import { findModelInRoot, modelRoots, rootById, safeModelPath } from "./roots.mjs";
+import { modelRoots, rootById, safeModelPath } from "./roots.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
 
 const MODEL_CATEGORIES = new Set([
@@ -59,14 +59,7 @@ function modelFile(file) {
 }
 
 function installedFileName(fileName) {
-  for (const root of modelRoots()) {
-    for (const category of MODEL_CATEGORIES) {
-      if (findModelInRoot(root, `${category}/${fileName}`) !== null) {
-        return true;
-      }
-    }
-  }
-  return false;
+  return modelFileNamed(fileName);
 }
 
 function normalizeVersion(version, proxy) {
@@ -142,6 +135,7 @@ function rootsView() {
 }
 
 export async function searchModels(params = {}, token = "") {
+  await scanModelResources();
   const query = typeof params.query === "string" ? params.query.trim().slice(0, 120) : "";
   const sort = SORT_VALUES.has(params.sort) ? params.sort : "Most Downloaded";
   const period = PERIOD_VALUES.has(params.period) ? params.period : "AllTime";
@@ -221,7 +215,12 @@ async function runDownload(ctx, { versionId, fileName, token, allowMirror, rootI
     throw new Error("该版本没有指定的模型文件");
   }
   const root = rootById(rootId);
-  const { relative: requested } = safeModelPath(root, `${category}/${safeFileName(file.name)}`);
+  const base = (typeof version.baseModel === "string" ? version.baseModel : "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60) || "unknown";
+  const { relative: requested } = safeModelPath(root, `${category}/civitai/${base}/${safeFileName(file.name)}`);
   const directory = path.dirname(path.resolve(root.directory, requested));
   await mkdir(directory, { recursive: true });
   const target = chooseTarget(directory, file.name, versionId);
@@ -276,6 +275,7 @@ function siteState(task) {
 }
 
 export async function modelDetail(id, token = "", params = {}) {
+  await scanModelResources();
   const modelId = Number(id);
   if (!Number.isInteger(modelId) || modelId <= 0) {
     throw new Error("无效的模型编号");

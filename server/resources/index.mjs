@@ -432,6 +432,15 @@ export function loraStats() {
   return { count: row.count, totalBytes: row.total };
 }
 
+export function modelFileNamed(fileName) {
+  const row = db().prepare(`
+    SELECT 1 AS present FROM resource_files
+    WHERE kind = 'model' AND (path = ? COLLATE NOCASE OR path LIKE ? COLLATE NOCASE)
+    LIMIT 1
+  `).get(fileName, `%/${fileName}`);
+  return row !== undefined;
+}
+
 export function deleteResourceFile(rootId, relative) {
   db().prepare("DELETE FROM resource_files WHERE root_id = ? AND path = ?").run(rootId, relative);
 }

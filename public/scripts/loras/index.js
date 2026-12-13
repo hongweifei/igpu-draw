@@ -293,6 +293,9 @@ function renderList() {
     const check = create("span", "lora-check", "✓");
     const text = create("span", "lora-text");
     text.append(create("span", "lora-name", item.label));
+    if (item.baseModel !== "" && item.baseModel !== undefined) {
+      text.append(create("span", "lora-trigger", `基础模型 ${item.baseModel}`));
+    }
     if (item.trigger !== "" && item.trigger !== undefined) {
       text.append(create("span", "lora-trigger", `触发词 ${item.trigger}`));
     }
