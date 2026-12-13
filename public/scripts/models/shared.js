@@ -121,6 +121,15 @@ export function pathFromAddress(value) {
   return name === "" ? "" : `diffusion_models/${name}`;
 }
 
+export const MODEL_CATEGORIES = [
+  ["diffusion_models", "扩散模型"],
+  ["text_encoders", "文本编码器"],
+  ["vae", "VAE"],
+  ["checkpoints", "检查点"],
+  ["upscale_models", "放大模型"],
+  ["controlnet", "控制模型"],
+];
+
 export function badge(text, kind = "", title = "") {
   const node = create("span", `resource-badge ${kind}`, text);
   if (title !== "") {
@@ -147,6 +156,33 @@ export function sectionTitle(text, note = "") {
   return row;
 }
 
+
+export function inputField(label, name, {
+  type = "text",
+  value = "",
+  placeholder = "",
+  required = false,
+  min = null,
+  step = null,
+  wide = false,
+} = {}) {
+  const field = create("label", wide ? "field wide" : "field");
+  field.append(create("span", "field-label", label));
+  const input = create("input");
+  input.type = type;
+  input.name = name;
+  input.value = value;
+  input.placeholder = placeholder;
+  input.required = required;
+  if (min !== null) {
+    input.min = String(min);
+  }
+  if (step !== null) {
+    input.step = String(step);
+  }
+  field.append(input);
+  return field;
+}
 
 export function numericField(label, name, value, options) {
   const field = create("label", "field");

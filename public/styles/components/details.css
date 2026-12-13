@@ -449,14 +449,10 @@
     padding-right: 13px;
   }
 
-  .lora-site-toolbar,
+  .site-toolbar,
   .site-token {
     padding-left: 13px;
     padding-right: 13px;
-  }
-
-  .lora-site-toolbar .primary {
-    margin-left: 0;
   }
 
 }
@@ -472,7 +468,7 @@
     min-height: 0;
   }
 
-  .lora-site-toolbar select {
+  .site-filters select {
     flex: 1 1 120px;
   }
 }

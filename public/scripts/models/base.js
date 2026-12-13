@@ -286,11 +286,11 @@ function sourceMap() {
 }
 
 function buildSectionTabs(sections) {
-  const tabs = create("div", "resource-tabs resource-subtabs");
+  const tabs = create("div", "tab-strip resource-tabs resource-subtabs");
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", "模型管理分区");
   for (const section of sections) {
-    const button = create("button", "resource-tab", section.label);
+    const button = create("button", "tab-pill resource-tab", section.label);
     button.type = "button";
     button.dataset.section = section.id;
     button.setAttribute("role", "tab");

@@ -164,6 +164,46 @@
   box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
+/* 分段导航 -------------------------------------------------------------- */
+
+.tab-strip,
+.resource-tabs,
+.download-filters {
+  display: flex;
+  gap: 3px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.tab-pill,
+.resource-tab,
+.download-filter {
+  padding: 5px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.tab-pill:hover,
+.resource-tab:hover,
+.download-filter:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.tab-pill.active,
+.resource-tab.active,
+.download-filter.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 /* 表单 ------------------------------------------------------------------ */
 
 .field {
@@ -282,9 +322,9 @@
 }
 
 .result-filter button.active {
-  background: var(--bg-surface);
-  color: var(--text);
-  box-shadow: var(--shadow-1);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 650;
 }
 
 .result-filter button:focus-visible {

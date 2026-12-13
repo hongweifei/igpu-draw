@@ -6,6 +6,7 @@
 import { getJson, postJson } from "../core/api.js";
 import { el } from "../core/dom.js";
 import { attachModelFile } from "../models/attach.js";
+import { MODEL_CATEGORIES } from "../models/shared.js";
 import { create } from "../core/ui.js";
 
 import {
@@ -23,14 +24,6 @@ import {
 } from "./common.js";
 
 const CONTENT_KEY = "igpu-draw-model-site-content";
-const CATEGORIES = [
-  ["checkpoints", "检查点"],
-  ["diffusion_models", "扩散模型"],
-  ["text_encoders", "文本编码器"],
-  ["vae", "VAE"],
-  ["upscale_models", "放大模型"],
-  ["controlnet", "控制模型"],
-];
 
 let cards = [];
 let currentPage = 1;
@@ -286,7 +279,7 @@ function buildCard(model) {
   root.value = defaultRoot();
   const category = create("select");
   category.setAttribute("aria-label", "模型类别");
-  for (const [value, label] of CATEGORIES) {
+  for (const [value, label] of MODEL_CATEGORIES) {
     const option = create("option", "", label);
     option.value = value;
     category.append(option);

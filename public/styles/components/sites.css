@@ -1,37 +1,46 @@
-/* LoRA 站点 ------------------------------------------------------------- */
+/* Civitai 站点 ----------------------------------------------------------- */
 
-.lora-site-modal {
+.site-modal {
   width: min(1000px, 96vw);
 }
 
-.lora-site-toolbar {
+.site-toolbar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px 18px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border);
 }
 
-.lora-site-toolbar .lora-site-query {
-  flex: 1 1 240px;
+.site-search-row,
+.site-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.site-filters {
+  flex-wrap: wrap;
+}
+
+.site-query {
+  flex: 1 1 auto;
   width: auto;
   min-width: 0;
 }
 
-.lora-site-toolbar select {
+.site-search-row .primary {
+  flex: 0 0 auto;
+}
+
+.site-filters select {
   flex: 0 1 auto;
   width: auto;
   min-width: 92px;
-  font-size: var(--text-sm);
   padding-top: 6px;
   padding-bottom: 6px;
-}
-
-.lora-site-toolbar .primary {
-  flex: 0 0 auto;
-  margin-left: auto;
+  font-size: var(--text-sm);
 }
 
 .site-nsfw {
@@ -69,7 +78,7 @@
   gap: 5px;
 }
 
-.modal-body.lora-site-results {
+.modal-body.site-results {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
@@ -292,7 +301,7 @@
 }
 
 @media (max-width: 860px) {
-  .modal-body.lora-site-results {
+  .modal-body.site-results {
     grid-template-columns: minmax(0, 1fr);
   }
 }

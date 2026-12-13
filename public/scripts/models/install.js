@@ -9,19 +9,13 @@ import {
   fileNameFromAddress,
   formatBytes,
   inferRepositoryRelative,
+  inputField,
+  MODEL_CATEGORIES,
   pathFromAddress,
   roots,
   statusText,
 } from "./shared.js";
 
-const MODEL_CATEGORIES = [
-  ["diffusion_models", "扩散模型"],
-  ["text_encoders", "文本编码器"],
-  ["vae", "VAE"],
-  ["checkpoints", "检查点"],
-  ["upscale_models", "放大模型"],
-  ["controlnet", "控制模型"],
-];
 const MODEL_FILE_PATTERN = /\.(safetensors|ckpt|pt|pth|gguf|bin)$/i;
 
 export function focusInstall(kind) {
@@ -457,19 +451,12 @@ export function buildCustomInstall(roots) {
     ["bytes", "字节数（可选）", "number", "文件总大小", false],
   ];
   for (const [name, label, type, placeholder, required] of fields) {
-    const field = create("label", "field");
-    field.append(create("span", "field-label", label));
-    const input = create("input");
-    input.type = type;
-    input.name = name;
-    input.placeholder = placeholder;
-    input.required = required;
-    if (type === "number") {
-      input.min = "1";
-      input.step = "1";
-    }
-    field.append(input);
-    form.append(field);
+    form.append(inputField(label, name, {
+      type,
+      placeholder,
+      required,
+      ...(type === "number" ? { min: 1, step: 1 } : {}),
+    }));
   }
   const urlInput = form.querySelector("[name=url]");
   const pathInput = form.querySelector("[name=path]");
@@ -525,15 +512,7 @@ export function buildRepositoryInstall(roots) {
     ["path", "目标路径", "text", "diffusion_models/model.safetensors", true],
   ];
   for (const [name, label, type, placeholder, required] of fields) {
-    const field = create("label", "field");
-    field.append(create("span", "field-label", label));
-    const input = create("input");
-    input.type = type;
-    input.name = name;
-    input.placeholder = placeholder;
-    input.required = required;
-    field.append(input);
-    form.append(field);
+    form.append(inputField(label, name, { type, placeholder, required }));
   }
   const repoFileInput = form.querySelector("[name=repoFile]");
   const pathInput = form.querySelector("[name=path]");
@@ -577,18 +556,12 @@ export function buildOpenvinoConvert() {
     ["task", "转换任务", "text", "stable-diffusion", true],
   ];
   for (const [name, label, type, placeholder, required] of fields) {
-    const field = create("label", "field");
-    field.append(create("span", "field-label", label));
-    const input = create("input");
-    input.type = type;
-    input.name = name;
-    input.placeholder = placeholder;
-    input.required = required;
-    if (name === "task") {
-      input.value = "stable-diffusion";
-    }
-    field.append(input);
-    form.append(field);
+    form.append(inputField(label, name, {
+      type,
+      placeholder,
+      required,
+      value: name === "task" ? "stable-diffusion" : "",
+    }));
   }
 
   const formatField = create("label", "field");

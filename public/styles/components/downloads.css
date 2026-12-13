@@ -26,34 +26,6 @@
   line-height: 1;
 }
 
-.download-filters {
-  display: flex;
-  gap: 3px;
-  padding: 8px 18px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-surface);
-}
-
-.download-filter {
-  padding: 5px 12px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--text-3);
-  font-size: var(--text-sm);
-}
-
-.download-filter:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-.download-filter.active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent-border);
-}
-
 .modal-body.download-list {
   display: flex;
   flex-direction: column;

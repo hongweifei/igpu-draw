@@ -528,10 +528,10 @@
               <button class="icon-button" id="modelRefresh" type="button" title="刷新清单" aria-label="刷新清单">↻</button>
             </div>
           </header>
-          <div class="resource-tabs" id="modelTabs" role="tablist" aria-label="资源类型">
-            <button class="resource-tab active" data-tab="base" role="tab" aria-selected="true" type="button">模型</button>
-            <button class="resource-tab" data-tab="loras" role="tab" aria-selected="false" type="button">LoRA</button>
-            <button class="resource-tab" data-tab="online" role="tab" aria-selected="false" type="button">在线模型</button>
+          <div class="tab-strip resource-tabs" id="modelTabs" role="tablist" aria-label="资源类型">
+            <button class="tab-pill resource-tab active" data-tab="base" role="tab" aria-selected="true" type="button">模型</button>
+            <button class="tab-pill resource-tab" data-tab="loras" role="tab" aria-selected="false" type="button">LoRA</button>
+            <button class="tab-pill resource-tab" data-tab="online" role="tab" aria-selected="false" type="button">在线模型</button>
           </div>
           <div class="modal-body resource-body settings-pane-body" id="modelBody"></div>
           <footer class="modal-foot settings-pane-foot">
@@ -669,10 +669,10 @@
               <button class="ghost small" id="downloadClear" type="button">清除已结束</button>
             </div>
           </header>
-          <div class="download-filters" id="downloadFilters" role="tablist" aria-label="下载筛选">
-            <button class="download-filter active" data-filter="active" role="tab" aria-selected="true" type="button">进行中</button>
-            <button class="download-filter" data-filter="finished" role="tab" aria-selected="false" type="button">已结束</button>
-            <button class="download-filter" data-filter="all" role="tab" aria-selected="false" type="button">全部</button>
+          <div class="tab-strip download-filters" id="downloadFilters" role="tablist" aria-label="下载筛选">
+            <button class="tab-pill download-filter active" data-filter="active" role="tab" aria-selected="true" type="button">进行中</button>
+            <button class="tab-pill download-filter" data-filter="finished" role="tab" aria-selected="false" type="button">已结束</button>
+            <button class="tab-pill download-filter" data-filter="all" role="tab" aria-selected="false" type="button">全部</button>
           </div>
           <div class="modal-body download-list settings-pane-body" id="downloadList"></div>
           <footer class="modal-foot settings-pane-foot">
@@ -689,7 +689,7 @@
   </div>
 </div>
 <div class="overlay" id="loraSiteOverlay" hidden>
-  <div class="modal lora-site-modal" role="dialog" aria-modal="true" aria-labelledby="loraSiteTitle">
+  <div class="modal site-modal" role="dialog" aria-modal="true" aria-labelledby="loraSiteTitle">
     <header class="modal-head">
       <div>
         <h3 id="loraSiteTitle">LoRA 站点</h3>
@@ -701,9 +701,13 @@
       </div>
     </header>
 
-    <div class="lora-site-toolbar">
-      <input class="search lora-site-query" id="loraSiteQuery" type="search" placeholder="搜索名称、角色或风格">
-      <select id="loraSiteBase" aria-label="基础模型">
+    <div class="site-toolbar">
+      <div class="site-search-row">
+        <input class="search site-query" id="loraSiteQuery" type="search" placeholder="搜索名称、角色或风格">
+        <button class="primary small" id="loraSiteSearch" type="button">搜索</button>
+      </div>
+      <div class="site-filters">
+        <select id="loraSiteBase" aria-label="基础模型">
         <option value="">全部基础模型</option>
         <option value="Anima">Anima</option>
         <option value="Flux.1 D">Flux.1 D</option>
@@ -745,8 +749,8 @@
         <option value="manual" selected>NSFW 预览：手动</option>
         <option value="direct">NSFW 预览：直接显示</option>
       </select>
-      <label class="site-nsfw" title="预览图经 images.weserv.nl 公开代理加载；关闭后直接访问 Civitai 图片主机"><input id="loraSiteProxy" type="checkbox" checked> 代理预览</label>
-      <button class="primary small" id="loraSiteSearch" type="button">搜索</button>
+        <label class="site-nsfw" title="预览图经 images.weserv.nl 公开代理加载；关闭后直接访问 Civitai 图片主机"><input id="loraSiteProxy" type="checkbox" checked> 代理预览</label>
+      </div>
     </div>
 
     <details class="site-token" id="loraSiteTokenDetails">
@@ -769,7 +773,7 @@
       </div>
     </details>
 
-    <div class="modal-body lora-site-results" id="loraSiteResults"></div>
+    <div class="modal-body site-results" id="loraSiteResults"></div>
 
     <footer class="modal-foot">
       <span class="hint" id="loraSiteStatus" role="status">输入关键词开始搜索</span>
@@ -787,7 +791,7 @@
 </div>
 
 <div class="overlay" id="modelSiteOverlay" hidden>
-  <div class="modal lora-site-modal" role="dialog" aria-modal="true" aria-labelledby="modelSiteTitle">
+  <div class="modal site-modal" role="dialog" aria-modal="true" aria-labelledby="modelSiteTitle">
     <header class="modal-head">
       <div>
         <h3 id="modelSiteTitle">模型站点</h3>
@@ -798,9 +802,13 @@
       </div>
     </header>
 
-    <div class="lora-site-toolbar">
-      <input class="search lora-site-query" id="modelSiteQuery" type="search" placeholder="搜索模型名称、作者或风格">
-      <select id="modelSiteBase" aria-label="基础模型">
+    <div class="site-toolbar">
+      <div class="site-search-row">
+        <input class="search site-query" id="modelSiteQuery" type="search" placeholder="搜索模型名称、作者或风格">
+        <button class="primary small" id="modelSiteSearch" type="button">搜索</button>
+      </div>
+      <div class="site-filters">
+        <select id="modelSiteBase" aria-label="基础模型">
         <option value="">全部基础模型</option>
         <option value="Anima">Anima</option>
         <option value="Flux.1 D">Flux.1 D</option>
@@ -842,8 +850,8 @@
         <option value="manual" selected>NSFW 预览：手动</option>
         <option value="direct">NSFW 预览：直接显示</option>
       </select>
-      <label class="site-nsfw" title="预览图经 images.weserv.nl 公开代理加载；关闭后直接访问 Civitai 图片主机"><input id="modelSiteProxy" type="checkbox" checked> 代理预览</label>
-      <button class="primary small" id="modelSiteSearch" type="button">搜索</button>
+        <label class="site-nsfw" title="预览图经 images.weserv.nl 公开代理加载；关闭后直接访问 Civitai 图片主机"><input id="modelSiteProxy" type="checkbox" checked> 代理预览</label>
+      </div>
     </div>
 
     <details class="site-token" id="modelSiteTokenDetails">
@@ -864,7 +872,7 @@
       </div>
     </details>
 
-    <div class="modal-body lora-site-results" id="modelSiteResults"></div>
+    <div class="modal-body site-results" id="modelSiteResults"></div>
 
     <footer class="modal-foot">
       <span class="hint" id="modelSiteStatus" role="status">输入关键词开始搜索</span>

@@ -19,34 +19,6 @@
   width: min(980px, 96vw);
 }
 
-.resource-tabs {
-  display: flex;
-  gap: 3px;
-  padding: 8px 18px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-surface);
-}
-
-.resource-tab {
-  padding: 5px 14px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--text-3);
-  font-size: var(--text-sm);
-}
-
-.resource-tab:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-.resource-tab.active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent-border);
-}
-
 .resource-subtabs {
   flex-wrap: wrap;
   padding: 0 0 7px;
