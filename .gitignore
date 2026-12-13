@@ -1,7 +1,6 @@
 /.tmp/
 /engines/
-/results/
-/config/
+/data/
 /tunableop_results*.csv
 /dist/
 *.sqlite

@@ -1,6 +1,6 @@
 // Ryzen AI 官方权重卡片：与本地运行方式放在同一个模型分组里。
 //
-// 权重由 GenAI-SD 下载到工作台的 config/ryzenai-models；卡片只更新自己的状态，
+// 权重由 GenAI-SD 下载到工作台的 data/ryzenai-models；卡片只更新自己的状态，
 // 下载期间不重建模型管理器的其他分区。
 
 import { getJson, postJson } from "../core/api.js";

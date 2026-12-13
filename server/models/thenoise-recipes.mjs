@@ -6,10 +6,10 @@
 import { readFileSync } from "node:fs";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { CONFIG_DIR } from "../core/paths.mjs";
+import { THENOISE_RECIPES_DIR } from "../core/paths.mjs";
 import { enqueue } from "../downloads/index.mjs";
 
-const CACHE_DIR = path.join(CONFIG_DIR, "thenoise-recipes");
+const CACHE_DIR = THENOISE_RECIPES_DIR;
 const MANIFEST = path.join(CACHE_DIR, "index.json");
 const RECIPE_REPO = "lemonade-sdk/thenoise";
 const RECIPE_BRANCH = "main";

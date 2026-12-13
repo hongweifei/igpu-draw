@@ -5,15 +5,14 @@ cd "$(dirname "$0")"
 export PORT="${PORT:-8765}"
 export MODEL_DIR="${MODEL_DIR:-$PWD/models}"
 export IGPU_DRAW_ENGINES="${IGPU_DRAW_ENGINES:-$PWD/engines}"
-export IGPU_DRAW_RESULTS="${IGPU_DRAW_RESULTS:-$PWD/results}"
-export IGPU_DRAW_CONFIG="${IGPU_DRAW_CONFIG:-$PWD/config}"
+export IGPU_DRAW_DATA="${IGPU_DRAW_DATA:-$PWD/data}"
 
 NODE=./node
 if [ ! -x "$NODE" ]; then
   NODE=node
 fi
 if ! command -v "$NODE" >/dev/null 2>&1; then
-  echo "Node.js 20 or newer is required. Install Node.js or use the portable build." >&2
+  echo "Node.js 24 or newer is required. Install Node.js or use the portable build." >&2
   exit 1
 fi
 

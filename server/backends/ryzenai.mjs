@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONFIG_DIR, ROOT } from "../core/paths.mjs";
+import { DATA_DIR, RYZENAI_CA_PATH, RYZENAI_MODELS_DIR, TMP_DIR } from "../core/paths.mjs";
 import { requireEngine } from "../engines/registry.mjs";
 import { ryzenAiEnvironment } from "../engines/ryzenai.mjs";
 import { killTree } from "../engines/processes.mjs";
@@ -22,9 +22,9 @@ import * as vigenflow from "./vigenflow.mjs";
 export const channel = "ryzenai";
 export const engineId = "ryzenai";
 
-const TMP_ROOT = path.join(ROOT, ".tmp", "ryzenai");
-const MODELS_ROOT = process.env.IGPU_DRAW_RYZENAI_MODELS ?? path.join(CONFIG_DIR, "ryzenai-models");
-const CA_BUNDLE = path.join(CONFIG_DIR, "ryzenai-ca.pem");
+const TMP_ROOT = path.join(TMP_DIR, "ryzenai");
+const MODELS_ROOT = RYZENAI_MODELS_DIR;
+const CA_BUNDLE = RYZENAI_CA_PATH;
 const CA_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 const LOG_LIMIT = 12000;
@@ -100,7 +100,7 @@ function windowsCaBundle() {
   } catch {
     // 没有缓存时重新导出一份。
   }
-  mkdirSync(CONFIG_DIR, { recursive: true });
+  mkdirSync(DATA_DIR, { recursive: true });
   const escaped = CA_BUNDLE.replace(/'/g, "''");
   const script = [
     "$builder = [System.Text.StringBuilder]::new()",

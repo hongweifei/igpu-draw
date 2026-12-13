@@ -94,7 +94,7 @@ flowchart LR
 
 ComfyUI 可以独立安装；Windows 上工作台会从 ComfyUI Desktop 的常见位置发现它，Linux 与 macOS 可以用 `COMFYUI_DIR` 指向安装目录，或放在 `~/ComfyUI`、`~/Documents/ComfyUI`。OpenVINO GenAI 在引擎面板内安装；stable-diffusion.cpp、TheNoise 与 VigenFlow 可以在界面内安装或指定已有运行时；后三者的官方运行时目前只提供 Windows 版本。stable-diffusion.cpp 按需启动，不再随工作台启动。
 
-Ryzen AI 使用 AMD 官方安装的 GenAI-SD 与 `ryzen-ai-<版本>` Python 环境，工作台自动识别 `C:\Program Files\RyzenAI` 下的版本目录。生成时启动一次性进程，结束后释放 NPU 内存；官方权重缓存在 `config/ryzenai-models`，也可以用 `IGPU_DRAW_RYZENAI_MODELS` 指向其他目录。
+Ryzen AI 使用 AMD 官方安装的 GenAI-SD 与 `ryzen-ai-<版本>` Python 环境，工作台自动识别 `C:\Program Files\RyzenAI` 下的版本目录。生成时启动一次性进程，结束后释放 NPU 内存；官方权重缓存在 `data/ryzenai-models`，也可以用 `IGPU_DRAW_RYZENAI_MODELS` 指向其他目录。
 
 ### 快速开始
 
@@ -116,7 +116,7 @@ chmod +x start.sh
 ./start.sh
 ```
 
-`start.sh` 默认使用项目内的 `models/`、`engines/`、`config/` 与 `results/`，并支持 `MODEL_DIR`、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_RESULTS`、`IGPU_DRAW_CONFIG`、`PORT` 覆盖。
+`start.sh` 默认使用项目内的 `models/`、`engines/` 与 `data/`，并支持 `MODEL_DIR`、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA`、`PORT` 覆盖。
 
 然后访问 <http://127.0.0.1:8765>。
 
@@ -240,9 +240,7 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
 | `PORT` | `8765` | HTTP 服务端口 |
 | `MODEL_DIR` | 仓库同级 `models` | 工作台模型根目录 |
 | `IGPU_DRAW_ENGINES` | `./engines` | 引擎根目录 |
-| `IGPU_DRAW_CONFIG` | `./config` | 本机数据目录 |
-| `IGPU_DRAW_DB` | `./config/igpu-draw.sqlite` | SQLite 数据库文件 |
-| `IGPU_DRAW_RESULTS` | `./results` | 生成结果目录 |
+| `IGPU_DRAW_DATA` | `./data` | 统一数据目录：SQLite、生成结果、临时文件与配方缓存 |
 | `IGPU_DRAW_ALLOW_REGISTRATION` | `true` | 是否允许登录页自助注册账号 |
 | `FIRECRAWL_API_KEY` | 未设置 | 助手联网搜索与网页读取的个人 Firecrawl 配额 |
 | `KEENABLE_API_KEY` | 未设置 | 助手联网搜索与网页读取的个人 Keenable 配额 |
@@ -260,7 +258,7 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
 | `OPENVINO_PYTHON` | `python` / `python3` | 创建 OpenVINO 虚拟环境时使用的 Python |
 | `COMFYUI_ATTENTION` | `auto` | 注意力后端：`auto`、`pytorch` 或 AMD ROCm 下的 `ck` |
 | `THENOISE_TARGET` | 自动检测 | 强制 TheNoise 发行包目标，例如 `gfx1152` 或 `cuda` |
-| `IGPU_DRAW_RYZENAI_MODELS` | `./config/ryzenai-models` | Ryzen AI GenAI-SD 权重缓存 |
+| `IGPU_DRAW_RYZENAI_MODELS` | `./data/ryzenai-models` | Ryzen AI GenAI-SD 权重缓存 |
 
 TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases) 选择匹配的 Windows 便携包：NVIDIA 使用 CUDA 包，AMD 使用对应 gfx 包；无法识别时可以设置 `THENOISE_TARGET`。大于 2 GB 的发行包会按分片下载、校验后合并。
 
@@ -282,6 +280,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 │  ├─ models/              # 模型目录、清单、安装与导入
 │  ├─ workflows/           # ComfyUI API 工作流
 │  └─ ...
+├─ data/                   # 运行时数据：SQLite、生成结果与缓存
 ├─ tools/setup_models.py   # 按目录约定建立模型链接
 ├─ tools/build-dist.mjs    # 跨平台分发构建
 ├─ package.json            # 版本与脚本，无第三方依赖
@@ -290,9 +289,9 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 └─ README.md
 ```
 
-运行时目录 `engines/`、`results/`、`config/`、`.tmp/` 和 `tunableop_results*.csv` 不进入版本库。
+运行时目录 `engines/`、`data/` 和 `tunableop_results*.csv` 不进入版本库。
 
-账号、会话、在线模型、联网搜索、自定义模型、用户工作流、生成结果元数据、下载历史与 LoRA 元数据统一保存在 `config/igpu-draw.sqlite`，使用 Node 内置的 SQLite。密码以 scrypt 加盐哈希保存；登录会话只保存 SHA-256 摘要，Cookie 只携带随机令牌。首次启动时设置首个账号密码，现有本地内容会保留给该账号。生成结果中的图片与视频保存在 `results/users/<账号>/`。设置 `IGPU_DRAW_DB` 可以改变数据库位置；`config/` 不进入版本库。自助注册默认开启，设置 `IGPU_DRAW_ALLOW_REGISTRATION=false` 可以关闭；服务默认只监听本机回环地址。
+账号、会话、在线模型、联网搜索、自定义模型、用户工作流、生成结果元数据、下载历史与 LoRA 元数据统一保存在 `data/igpu-draw.sqlite`，使用 Node 内置的 SQLite。密码以 scrypt 加盐哈希保存；登录会话只保存 SHA-256 摘要，Cookie 只携带随机令牌。首次启动时设置首个账号密码，现有本地内容会保留给该账号。生成结果中的图片与视频保存在 `data/results/users/<账号>/`，外部配方与 Ryzen AI 权重也在 `data/` 下。设置 `IGPU_DRAW_DATA` 可以改变数据目录；`data/` 不进入版本库。自助注册默认开启，设置 `IGPU_DRAW_ALLOW_REGISTRATION=false` 可以关闭；服务默认只监听本机回环地址。
 
 ### 主要接口
 
@@ -339,7 +338,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 
 - 服务只监听 `127.0.0.1`，没有账户与访问控制，不要直接暴露到局域网或公网。
 - Civitai API Key 只保存在当前浏览器会话，不写入模型目录或数据库。
-- 在线模型的供应商地址与 API Key、联网搜索服务的开关、接口地址与 API Key 保存在 SQLite 数据库中；生成结果与 LoRA 文件仍保存在文件系统。数据库文件未加密，依赖本机文件权限；`config/` 不进入版本库。
+- 在线模型的供应商地址与 API Key、联网搜索服务的开关、接口地址与 API Key 保存在 SQLite 数据库中；生成结果与 LoRA 文件仍保存在文件系统。数据库文件未加密，依赖本机文件权限；`data/` 不进入版本库。
 - AI 帮画只在浏览器本地保存所选在线模型、提示词格式、绘图执行方式与联网开关；供应商地址与 API Key 分别由在线模型配置和联网服务配置管理。联网工具拒绝本机与内网地址，抓取内容作为不可信数据处理。
 - 私密空间使用浏览器本地 PIN 校验，结果文件仍然保存在磁盘上；它不是磁盘加密。
 - 生成的图片可能包含 NSFW 内容，请自行确认存储、展示与分发范围。
@@ -392,7 +391,7 @@ The server is split into core, API, backends, engines, models, generation, workf
 
 ComfyUI can be installed independently. On Windows the workbench finds ComfyUI Desktop in its usual locations; on Linux and macOS, point `COMFYUI_DIR` at the installation or place it under `~/ComfyUI` or `~/Documents/ComfyUI`. OpenVINO GenAI is installed from the engine panel; stable-diffusion.cpp, TheNoise, and VigenFlow can also be installed or registered there; those official runtimes are currently Windows-only. stable-diffusion.cpp starts on demand instead of at workbench startup.
 
-Ryzen AI uses the GenAI-SD project and `ryzen-ai-<version>` Python environment from the official AMD installation. The workbench discovers version directories under `C:\Program Files\RyzenAI`. Each generation starts a one-shot process and releases NPU memory when it exits. Official weights are cached in `config/ryzenai-models`; set `IGPU_DRAW_RYZENAI_MODELS` to use another directory.
+Ryzen AI uses the GenAI-SD project and `ryzen-ai-<version>` Python environment from the official AMD installation. The workbench discovers version directories under `C:\Program Files\RyzenAI`. Each generation starts a one-shot process and releases NPU memory when it exits. Official weights are cached in `data/ryzenai-models`; set `IGPU_DRAW_RYZENAI_MODELS` to use another directory.
 
 ### Quick start
 
@@ -414,7 +413,7 @@ chmod +x start.sh
 ./start.sh
 ```
 
-`start.sh` uses project-local `models/`, `engines/`, `config/`, and `results/`; `MODEL_DIR`, `IGPU_DRAW_ENGINES`, `IGPU_DRAW_RESULTS`, `IGPU_DRAW_CONFIG`, and `PORT` override them.
+`start.sh` uses project-local `models/`, `engines/`, and `data/`; `MODEL_DIR`, `IGPU_DRAW_ENGINES`, `IGPU_DRAW_DATA`, and `PORT` override them.
 
 Open <http://127.0.0.1:8765>.
 
@@ -427,7 +426,7 @@ node tools/build-dist.mjs --target linux --slim
 node tools/build-dist.mjs --target darwin --slim
 ```
 
-Windows outputs a ZIP; Linux and macOS output `.tar.gz`; both include a SHA-256 file. The target defaults to the current system. Cross-platform builds use `--target` and require `--slim`. The portable launcher uses its bundled `node` or `node.exe` and local `models/`, `engines/`, `config/`, and `results/` directories; environment variables can point elsewhere. Model weights, engine runtimes, configuration, results, and download caches are excluded.
+Windows outputs a ZIP; Linux and macOS output `.tar.gz`; both include a SHA-256 file. The target defaults to the current system. Cross-platform builds use `--target` and require `--slim`. The portable launcher uses its bundled `node` or `node.exe` and local `models/`, `engines/`, and `data/` directories; environment variables can point elsewhere. Model weights, engine runtimes, data, and download caches are excluded.
 
 On Linux and macOS, extract the package and run `chmod +x start.sh && ./start.sh`.
 
@@ -538,9 +537,7 @@ Engines live under `engines/<id>` by default. Paths can be set in the engine pan
 | `PORT` | `8765` | HTTP port |
 | `MODEL_DIR` | sibling `models` | Workbench model root |
 | `IGPU_DRAW_ENGINES` | `./engines` | Engine root |
-| `IGPU_DRAW_CONFIG` | `./config` | Local data directory |
-| `IGPU_DRAW_DB` | `./config/igpu-draw.sqlite` | SQLite database file |
-| `IGPU_DRAW_RESULTS` | `./results` | Generated result directory |
+| `IGPU_DRAW_DATA` | `./data` | Unified data directory: SQLite, results, temporary files, and recipe cache |
 | `IGPU_DRAW_ALLOW_REGISTRATION` | `true` | Allow self-registration from the login screen |
 | `FIRECRAWL_API_KEY` | unset | Personal Firecrawl quota for assistant web search and page fetch |
 | `KEENABLE_API_KEY` | unset | Personal Keenable quota for assistant web search and page fetch |
@@ -558,7 +555,7 @@ Engines live under `engines/<id>` by default. Paths can be set in the engine pan
 | `OPENVINO_PYTHON` | `python` / `python3` | Python used to create the OpenVINO virtual environment |
 | `COMFYUI_ATTENTION` | `auto` | Attention backend: `auto`, `pytorch`, or `ck` on AMD ROCm |
 | `THENOISE_TARGET` | auto-detected | Force the TheNoise bundle target, such as `gfx1152` or `cuda` |
-| `IGPU_DRAW_RYZENAI_MODELS` | `./config/ryzenai-models` | Ryzen AI GenAI-SD weight cache |
+| `IGPU_DRAW_RYZENAI_MODELS` | `./data/ryzenai-models` | Ryzen AI GenAI-SD weight cache |
 
 TheNoise installation reads the PCI identity of the GPU and selects the matching Windows portable bundle from [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases): CUDA for NVIDIA and the matching gfx bundle for AMD. Set `THENOISE_TARGET` when detection is not possible. Bundles larger than 2 GB are downloaded in parts, verified, and joined before extraction.
 
@@ -580,6 +577,7 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 │  ├─ models/              # Roots, inventory, install, import
 │  ├─ workflows/           # ComfyUI API workflows
 │  └─ ...
+├─ data/                   # Runtime data: SQLite, results, and caches
 ├─ tools/setup_models.py   # Link models into the expected layout
 ├─ tools/build-dist.mjs    # Cross-platform distribution build
 ├─ package.json            # Version and scripts; no third-party dependencies
@@ -588,9 +586,9 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 └─ README.md
 ```
 
-`engines/`, `results/`, `config/`, `.tmp/`, and `tunableop_results*.csv` are local runtime data and are excluded from version control.
+`engines/`, `data/`, and `tunableop_results*.csv` are local runtime data and are excluded from version control.
 
-Accounts, sessions, online models, web search, custom models, user workflows, result metadata, download history, and LoRA metadata share `config/igpu-draw.sqlite`, backed by Node's built-in SQLite. Passwords are stored as salted scrypt hashes; login sessions keep only SHA-256 digests, with random tokens in cookies. First launch sets the first account password and assigns existing local content to that account. Generated images and videos live under `results/users/<account>/`. Set `IGPU_DRAW_DB` to change the database location; `config/` is excluded from version control. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the server continues to listen only on the loopback address.
+Accounts, sessions, online models, web search, custom models, user workflows, result metadata, download history, and LoRA metadata share `data/igpu-draw.sqlite`, backed by Node's built-in SQLite. Passwords are stored as salted scrypt hashes; login sessions keep only SHA-256 digests, with random tokens in cookies. First launch sets the first account password and assigns existing local content to that account. Generated images and videos live under `data/results/users/<account>/`, and external recipes and Ryzen AI weights also live under `data/`. Set `IGPU_DRAW_DATA` to change the data directory; `data/` is excluded from version control. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the server continues to listen only on the loopback address.
 
 ### Core API
 
@@ -637,7 +635,7 @@ See `server/api/` for the full route table.
 
 - The server binds to `127.0.0.1` and requires a password login. Sessions are stored server-side and all API requests are scoped to the authenticated account; exposing the service beyond the loopback interface still requires your own network controls.
 - Civitai API keys stay in the current browser session and are not written to model directories or the database.
-- Online provider endpoints and API keys, web search toggles, endpoints, and keys live in the SQLite database; generated results and LoRA files remain on the filesystem. The database is not encrypted and relies on local file permissions; `config/` is excluded from version control.
+- Online provider endpoints and API keys, web search toggles, endpoints, and keys live in the SQLite database; generated results and LoRA files remain on the filesystem. The database is not encrypted and relies on local file permissions; `data/` is excluded from version control.
 - The AI drawing assistant stores only the selected online model, prompt style, drawing execution mode, and networking toggle in browser local storage; provider endpoints and API keys are managed by the online model and web search configurations. Web tools reject localhost and private network targets, and treat fetched pages as untrusted data.
 - The private space uses a browser-local PIN check. Result files remain on disk; it is not disk encryption.
 - Generated images may contain NSFW content. Confirm where they are stored, displayed, and distributed.

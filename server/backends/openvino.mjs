@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
-import { ROOT } from "../core/paths.mjs";
+import { ROOT, TMP_DIR } from "../core/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
@@ -20,7 +20,7 @@ const engine = findEngine(engineId);
 const PORT = engine.port;
 const BASE = `http://127.0.0.1:${PORT}`;
 const WORKER = path.join(ROOT, "server", "backends", "openvino_worker.py");
-const LOG_FILE = path.join(ROOT, ".tmp", "openvino.log");
+const LOG_FILE = path.join(TMP_DIR, "openvino.log");
 const REQUEST_TIMEOUT_MS = 30 * 60 * 1000;
 const START_TIMEOUT_MS = 180000;
 const DEVICE = process.env.OPENVINO_DEVICE ?? "GPU";

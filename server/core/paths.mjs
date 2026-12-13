@@ -1,6 +1,6 @@
 // iGPU Draw 的文件系统布局。
 //
-// 项目根目录、静态资源、工作流模板与模型目录在这里解析一次，
+// 项目根目录、静态资源、工作流模板、数据目录与模型目录在这里解析一次，
 // 其余模块按需引用；引擎的安装位置由 engines/registry.mjs 解析。
 
 import path from "node:path";
@@ -9,11 +9,17 @@ import { fileURLToPath } from "node:url";
 export const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 export const PUBLIC_DIR = path.join(ROOT, "public");
 export const WORKFLOW_DIR = path.join(ROOT, "server", "workflows");
-export const CONFIG_DIR = process.env.IGPU_DRAW_CONFIG ?? path.join(ROOT, "config");
-export const DB_PATH = process.env.IGPU_DRAW_DB ?? path.join(CONFIG_DIR, "igpu-draw.sqlite");
 export const PORT = Number(process.env.PORT ?? 8765);
+
+// 运行时数据统一放在数据目录：数据库、生成结果、临时文件与外部配方缓存。
+export const DATA_DIR = path.resolve(process.env.IGPU_DRAW_DATA ?? path.join(ROOT, "data"));
+export const DB_PATH = path.join(DATA_DIR, "igpu-draw.sqlite");
+export const RESULTS_DIR = path.join(DATA_DIR, "results");
+export const TMP_DIR = path.join(DATA_DIR, "tmp");
+export const THENOISE_RECIPES_DIR = path.join(DATA_DIR, "thenoise-recipes");
+export const RYZENAI_MODELS_DIR = process.env.IGPU_DRAW_RYZENAI_MODELS ?? path.join(DATA_DIR, "ryzenai-models");
+export const RYZENAI_CA_PATH = path.join(DATA_DIR, "ryzenai-ca.pem");
 
 export const ENGINES_DIR = process.env.IGPU_DRAW_ENGINES ?? path.join(ROOT, "engines");
 export const MODEL_DIR = path.normalize(process.env.MODEL_DIR ?? path.join(ROOT, "..", "models"));
 export const LORA_DIR = path.join(MODEL_DIR, "loras");
-export const RESULTS_DIR = process.env.IGPU_DRAW_RESULTS ?? path.join(ROOT, "results");

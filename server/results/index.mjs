@@ -1,6 +1,6 @@
 // 生成结果的持久化、清单与详情。
 //
-// 图片与视频文件保存在 results/users/<账号>/<id>/，结果元数据与媒体索引保存在
+// 图片与视频文件保存在 data/results/users/<账号>/<id>/，结果元数据与媒体索引保存在
 // SQLite。清单和详情只传输文本元数据，图片通过独立接口读取。
 
 import { createHash, randomUUID } from "node:crypto";

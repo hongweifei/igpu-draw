@@ -16,7 +16,7 @@ import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import { hardwareProfile } from "../core/hardware.mjs";
-import { ROOT } from "../core/paths.mjs";
+import { TMP_DIR } from "../core/paths.mjs";
 import { readMachineSetting } from "../core/machine-settings.mjs";
 import { loadWorkflow } from "../workflows/index.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
@@ -32,8 +32,8 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const START_TIMEOUT_MS = 120000;
 const POLL_INTERVAL_MS = 700;
 const WORKFLOW_TIMEOUT_MS = 15 * 60 * 1000;
-const CACHE_DIR = path.join(ROOT, ".tmp", "comfyui-cache");
-const LOG_FILE = path.join(ROOT, ".tmp", "comfyui.log");
+const CACHE_DIR = path.join(TMP_DIR, "comfyui-cache");
+const LOG_FILE = path.join(TMP_DIR, "comfyui.log");
 const ATTENTION_MODES = new Set(["pytorch", "ck", "auto"]);
 
 function readLaunchConfig() {

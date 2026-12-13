@@ -103,8 +103,7 @@ const batch = [
   "if not defined PORT set \"PORT=8765\"",
   "if not defined MODEL_DIR set \"MODEL_DIR=%~dp0models\"",
   "if not defined IGPU_DRAW_ENGINES set \"IGPU_DRAW_ENGINES=%~dp0engines\"",
-  "if not defined IGPU_DRAW_RESULTS set \"IGPU_DRAW_RESULTS=%~dp0results\"",
-  "if not defined IGPU_DRAW_CONFIG set \"IGPU_DRAW_CONFIG=%~dp0config\"",
+  "if not defined IGPU_DRAW_DATA set \"IGPU_DRAW_DATA=%~dp0data\"",
   "",
   "set \"NODE=node\"",
   "if exist \"%~dp0node.exe\" set \"NODE=%~dp0node.exe\"",
@@ -159,7 +158,7 @@ for (const item of included) {
     copyTree(source, path.join(target, item), item);
   }
 }
-for (const directory of ["models", "engines", "config", "results"]) {
+for (const directory of ["models", "engines", "data"]) {
   mkdirSync(path.join(target, directory), { recursive: true });
   writeFileSync(path.join(target, directory, ".keep"), "");
 }
