@@ -2,6 +2,7 @@
 
 import { el, setStatus } from "../core/dom.js";
 import { loadModelById } from "../generation/generator.js";
+import { openEnginePanel } from "../engines/index.js";
 import { openModelManager } from "./manager.js";
 import { groupModels, variantLabel } from "./shared.js";
 import { unloadAll } from "../generation/status.js";
@@ -218,17 +219,29 @@ function renderList() {
     }
   }
   if (count === 0) {
-    el.modelPickerList.append(
-      create(
-        "p",
-        "model-picker-empty",
-        state.catalog.presets.length === 0
-          ? "模型目录尚未读取。"
-          : presets.length === 0
+    const blocked = state.catalog.presets.filter((preset) => preset.usable === false);
+    const engineMissing = blocked.find((preset) => preset.weightsReady === true && preset.engineReady === false);
+    const empty = create(
+      "p",
+      "model-picker-empty",
+      state.catalog.presets.length === 0
+        ? "模型目录尚未读取。"
+        : presets.length === 0
+          ? engineMissing === undefined
             ? "没有可用的模型。请先在模型管理中准备权重。"
-            : "没有匹配的模型。",
-      ),
+            : `模型权重已就绪，但 ${engineMissing.channelLabel} 引擎未安装或与当前硬件不匹配。`
+          : "没有匹配的模型。",
     );
+    if (engineMissing !== undefined) {
+      const install = create("button", "primary small", "安装引擎");
+      install.type = "button";
+      install.addEventListener("click", () => {
+        closePicker();
+        void openEnginePanel();
+      });
+      empty.append(install);
+    }
+    el.modelPickerList.append(empty);
   }
 }
 

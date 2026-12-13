@@ -12,6 +12,7 @@ import { weightsReady } from "../backends/vigenflow.mjs";
 import { allPresets, channelLabel, presetLoraLimit, presetModelId, presetModelLabel, presetReferenceLimit } from "./catalog.mjs";
 import { readModelMetadata } from "../core/safetensors.mjs";
 import { MODEL_EXTENSIONS, findModelInRoot, modelRoots, rootById, rootForPreset, safeModelPath } from "./roots.mjs";
+import { openvinoModelReady } from "./presets/openvino.mjs";
 import { MODEL_SOURCES, findCachedSource, sourceForPath, sourceUrl } from "./sources.mjs";
 
 const CATEGORY_LABELS = {
@@ -197,6 +198,32 @@ function requirement(role, relative, root) {
   };
 }
 
+function directoryRequirement(role, relative, root) {
+  let present = false;
+  let foundDirectory = root?.directory ?? "";
+  let foundLabel = "";
+  if (root !== null && root.available && openvinoModelReady(relative)) {
+    present = true;
+    foundLabel = relative;
+  }
+  const source = sourceForPath(relative);
+  return {
+    role,
+    path: relative,
+    present,
+    bytes: 0,
+    foundDirectory,
+    foundLabel,
+    root: root?.id ?? "openvino",
+    rootLabel: root?.label ?? "OpenVINO 模型",
+    rootDirectory: root?.directory ?? "",
+    rootAvailable: root?.available === true,
+    sourceId: source?.id ?? null,
+    directory: true,
+    managed: true,
+  };
+}
+
 function presetRequirements(preset, roots) {
   const config = preset.config;
   const rootId = rootForPreset(preset);
@@ -233,10 +260,7 @@ function presetRequirements(preset, roots) {
     return Object.entries(config.models).map(([role, file]) => requirement(role, file, root));
   }
   if (preset.channel === "openvino") {
-    const item = requirement("OpenVINO 模型目录", config.model, root);
-    item.directory = true;
-    item.managed = true;
-    return [item];
+    return [directoryRequirement("OpenVINO 模型目录", config.model, root)];
   }
   return [];
 }

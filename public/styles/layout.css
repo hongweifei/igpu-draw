@@ -324,6 +324,11 @@
   text-align: center;
 }
 
+.model-picker-empty button {
+  display: block;
+  margin: 12px auto 0;
+}
+
 .model-picker-foot {
   display: flex;
   justify-content: flex-end;

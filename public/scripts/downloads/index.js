@@ -120,6 +120,9 @@ function notifyTransitions() {
       }
       if (task.kind === "model") {
         document.dispatchEvent(new CustomEvent("model-files-changed"));
+        document.dispatchEvent(new CustomEvent("model-catalog-changed"));
+      } else if (task.kind === "engine" || task.kind === "prepare") {
+        document.dispatchEvent(new CustomEvent("model-catalog-changed"));
       }
     } else if (task.status === "failed") {
       setStatus(`${kindLabel(task.kind)}失败`, task.error ?? task.label);
@@ -159,6 +162,9 @@ function attachTarget(task) {
   const root = task.meta?.root ?? task.result?.root ?? "";
   const file = task.meta?.path ?? task.result?.path ?? task.result?.file ?? "";
   if (typeof root !== "string" || root === "" || typeof file !== "string" || file === "") {
+    return null;
+  }
+  if (root === "openvino") {
     return null;
   }
   return { root, file };
