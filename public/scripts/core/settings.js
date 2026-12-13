@@ -4,6 +4,7 @@
 // 新增参数时只需要补一条字段或一个状态校验。
 
 import { el } from "./dom.js";
+import { clampLoraWeight } from "./lora-weight.js";
 import { INSPECTOR_TABS, MODES, STORAGE_KEY, WORKSPACE_VIEWS, readStored, state, writeStored } from "./store.js";
 
 const FORM_FIELDS = [
@@ -77,12 +78,21 @@ function restoreLoras(value) {
     .map((item) => ({
       id: item.id,
       label: typeof item.label === "string" && item.label !== "" ? item.label : item.id,
-      weight: typeof item.weight === "number" && Number.isFinite(item.weight)
-        ? Math.min(2, Math.max(0.1, item.weight))
-        : 1,
+      weight: clampLoraWeight(item.weight),
       file: typeof item.file === "string" && item.file !== "" ? item.file : item.id,
       trigger: typeof item.trigger === "string" ? item.trigger : "",
     }));
+}
+
+function restoreLoraWeights(value) {
+  if (value === null || typeof value !== "object") {
+    return;
+  }
+  for (const [key, weight] of Object.entries(value)) {
+    if (typeof weight === "number" && Number.isFinite(weight)) {
+      state.loraWeights[key] = clampLoraWeight(weight);
+    }
+  }
 }
 
 export function writeSettings() {
@@ -93,6 +103,7 @@ export function writeSettings() {
     sampler: el.samplerSelect.value || state.sampler,
     scheduler: el.schedulerSelect.value || state.scheduler,
     loras: state.loras,
+    loraWeights: state.loraWeights,
     inspectorHidden: state.inspectorHidden,
     inspectorTab: state.inspectorTab,
     view: state.view,
@@ -107,4 +118,5 @@ export function restoreSettings() {
   restoreState(settings);
   restoreForm(settings);
   restoreLoras(settings.loras);
+  restoreLoraWeights(settings.loraWeights);
 }

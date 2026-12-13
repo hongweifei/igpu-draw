@@ -5,7 +5,8 @@
 
 import { getJson } from "../core/api.js";
 import { el, setService, setStatus, showNotice } from "../core/dom.js";
-import { loadLoras } from "../loras/index.js";
+import { writeSettings } from "../core/settings.js";
+import { loadLoras, renderLoras } from "../loras/index.js";
 import { MODES, availablePresets, currentPreset, state } from "../core/store.js";
 import { makeOption } from "../core/ui.js";
 import { channelSupportsPreview } from "./preview.js";
@@ -199,6 +200,9 @@ function renderNotice() {
     return;
   }
   const messages = [];
+  if (state.loraChecking) {
+    messages.push("正在确认当前模型支持的 LoRA。");
+  }
   const size = Math.max(Number(el.width.value), Number(el.height.value));
   if (preset.maxSize !== null && size > preset.maxSize) {
     messages.push(`当前尺寸超出该通道的推荐范围，${preset.maxSize} 以内更快。`);
@@ -234,6 +238,7 @@ export function syncControls() {
   const preset = currentPreset();
   const channel = resolveChannel();
   const blocked = preset === null
+    || state.loraChecking
     || weightRejection(preset) !== ""
     || channelRejection(preset, requestFeatures()) !== ""
     || stepRejection(preset) !== ""
@@ -348,24 +353,55 @@ function channelModelId() {
   return preset.npu.model ?? "";
 }
 
+let loraSyncTicket = 0;
+
 // 通道或模型变化后同步提示、控件与 LoRA 清单。
+// 不支持 LoRA 的模型立即清空已选条目；支持 LoRA 的模型先确认已选条目
+// 仍在该通道与模型的清单里，确认完成前禁用生成。
 export async function syncChannel() {
   const preset = currentPreset();
+  const channel = resolveChannel();
+  const model = channel === "npu" ? channelModelId() : "";
+  const switched = channel !== state.loraChannel || model !== state.loraModel;
+  const ticket = ++loraSyncTicket;
+  const limit = preset === null ? 0 : (preset.loraLimit ?? 0);
   renderChannelBadge();
   if (preset !== null) {
     el.width.step = String(preset.sizeMultiple);
     el.height.step = String(preset.sizeMultiple);
   }
+  if (limit === 0 && state.loras.length > 0) {
+    const labels = state.loras.map((entry) => entry.label);
+    state.loras = [];
+    writeSettings();
+    renderLoras();
+    setStatus(
+      "当前模型不支持 LoRA",
+      labels.length <= 2 ? `已移除 ${labels.join("、")}` : `已移除 ${labels.slice(0, 2).join("、")} 等 ${labels.length} 个`,
+    );
+  }
+  if (switched) {
+    state.loraChecking = channel !== null && limit > 0 && state.loras.length > 0;
+  }
   renderNotice();
   syncControls();
-  const channel = resolveChannel();
-  const model = channel === "npu" ? channelModelId() : "";
-  if (channel === state.loraChannel && model === state.loraModel) {
+  if (!switched) {
     return;
   }
-  state.loraModel = model;
-  await loadLoras(channel, model);
+  try {
+    await loadLoras(channel, model, { scopeChanged: true });
+  } finally {
+    if (ticket === loraSyncTicket) {
+      syncControls();
+    }
+  }
 }
+
+document.addEventListener("loras-settled", () => {
+  state.loraChecking = false;
+  renderNotice();
+  syncControls();
+});
 
 // 强制重读当前通道的 LoRA 清单。
 export async function refreshLoras() {

@@ -12,6 +12,7 @@ export const routes = [
       offset: url.searchParams.get("offset") ?? "0",
       limit: url.searchParams.get("limit") ?? "100",
       q: url.searchParams.get("q") ?? "",
+      selected: url.searchParams.getAll("selected"),
       refresh: url.searchParams.get("refresh") === "1",
     },
   )),

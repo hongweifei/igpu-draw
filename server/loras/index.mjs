@@ -15,7 +15,7 @@ import { configMapsLoraDir, ensureLoraLink, LORA_LINK_NAME } from "../backends/c
 import { ensure as ensureVigenflow, models as vigenflowModels } from "../backends/vigenflow.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { sleep } from "../core/util.mjs";
-import { allLoraFiles, loraFilePage, scanLoraResources } from "../resources/index.mjs";
+import { allLoraFiles, loraFilePage, loraFilesByPaths, scanLoraResources } from "../resources/index.mjs";
 
 
 // 列出 LoRA 目录里的权重文件，路径相对于该目录。
@@ -34,7 +34,15 @@ export function localLoras() {
   }));
 }
 
-function pageItems(items, { offset = 0, limit = 100, q = "" } = {}) {
+function selectedItems(items, selected) {
+  const wanted = new Set((selected ?? []).filter((item) => typeof item === "string" && item !== ""));
+  if (wanted.size === 0) {
+    return [];
+  }
+  return items.filter((item) => wanted.has(item.id));
+}
+
+function pageItems(items, { offset = 0, limit = 100, q = "", selected = [] } = {}) {
   const start = Math.max(0, Number(offset) || 0);
   const size = Math.min(500, Math.max(1, Number(limit) || 100));
   const keyword = String(q ?? "").trim().toLowerCase();
@@ -44,10 +52,25 @@ function pageItems(items, { offset = 0, limit = 100, q = "" } = {}) {
       .some((value) => typeof value === "string" && value.toLowerCase().includes(keyword)));
   return {
     items: matched.slice(start, start + size),
+    selected: selectedItems(items, selected),
     total: matched.length,
     offset: start,
     limit: size,
     nextOffset: start + size < matched.length ? start + size : null,
+  };
+}
+
+// 本地 LoRA 的通道标识：TheNoise 去掉扩展名，其余通道直接使用相对路径。
+function localChannelItem(item, channel) {
+  return {
+    id: channel === "thenoise" ? item.path.replace(/\.safetensors$/, "") : item.path,
+    label: item.label,
+    file: item.path,
+    weight: 1,
+    trigger: item.trigger,
+    baseModel: item.baseModel,
+    license: "",
+    status: "ok",
   };
 }
 
@@ -141,11 +164,11 @@ async function comfyuiItems(local) {
 
 export async function channelLoras(channel, model, options = {}) {
   if (channel === "online" || channel === "ryzenai") {
-    return { items: [], total: 0, nextOffset: null };
+    return { items: [], selected: [], total: 0, nextOffset: null };
   }
   if (channel === "npu") {
     if (model === "") {
-      return { items: [], total: 0, nextOffset: null };
+      return { items: [], selected: [], total: 0, nextOffset: null };
     }
     let models = await vigenflowModels();
     if (models === null) {
@@ -163,18 +186,13 @@ export async function channelLoras(channel, model, options = {}) {
   await scanLoraResources({ force: options.refresh === true });
   if (channel === "thenoise" || channel === "sd-cpp") {
     const page = loraFilePage({ offset: options.offset, limit: options.limit, q: options.q });
+    const selectedPaths = (options.selected ?? [])
+      .filter((id) => typeof id === "string" && id !== "")
+      .map((id) => id.endsWith(".safetensors") ? id : `${id}.safetensors`);
     return {
       ...page,
-      items: page.items.map((item) => ({
-        id: channel === "thenoise" ? item.path.replace(/\.safetensors$/, "") : item.path,
-        label: item.label,
-        file: item.path,
-        weight: 1,
-        trigger: item.trigger,
-        baseModel: item.baseModel,
-        license: "",
-        status: "ok",
-      })),
+      items: page.items.map((item) => localChannelItem(item, channel)),
+      selected: loraFilesByPaths(selectedPaths).map((item) => localChannelItem(item, channel)),
     };
   }
 
@@ -186,15 +204,5 @@ export async function channelLoras(channel, model, options = {}) {
     }
   }
 
-  const items = local.map((item) => ({
-    id: channel === "thenoise" ? item.name : item.path,
-    label: item.label,
-    file: item.path,
-    weight: 1,
-    trigger: item.trigger,
-    baseModel: item.baseModel,
-    license: "",
-    status: "ok",
-  }));
-  return pageItems(items, options);
+  return pageItems(local.map((item) => localChannelItem(item, channel)), options);
 }

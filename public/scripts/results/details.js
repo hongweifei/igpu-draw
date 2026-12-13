@@ -45,7 +45,7 @@ export function renderLoras(container, result) {
     if (typeof item.trigger === "string" && item.trigger !== "") {
       row.append(create("span", "viewer-lora-trigger", `触发词：${item.trigger}`));
     }
-    row.append(create("span", "viewer-lora-weight", `权重 ${Number(item.weight).toFixed(2)}`));
+    row.append(create("span", "viewer-lora-strength", `强度 ${Number(item.weight).toFixed(2)}`));
     container.append(row);
   }
   return loras.length > 0;

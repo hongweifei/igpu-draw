@@ -1,10 +1,17 @@
-// LoRA 面板：列出当前通道可用的 LoRA，管理已选条目、权重与触发词。
+// LoRA 面板：列出当前通道可用的 LoRA，管理已选条目、强度与触发词。
 //
-// 选择结果与权重保存在本地；通道或模型变化后，新清单里不存在的条目会被剔除。
+// 选择结果与强度保存在本地；通道或模型变化后，新清单里不存在的条目会被剔除。
 // 每个通道有独立数量上限，达到上限后未选项不可再添加。
 
 import { getJson, postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
+import {
+  LORA_WEIGHT_MAX,
+  LORA_WEIGHT_MIN,
+  LORA_WEIGHT_STEP,
+  clampLoraWeight,
+  loraWeightKey,
+} from "../core/lora-weight.js";
 import { currentPreset, state } from "../core/store.js";
 import { writeSettings } from "../core/settings.js";
 import { create, makeButton } from "../core/ui.js";
@@ -43,6 +50,24 @@ function loraLimit() {
   return channel?.loras ?? 8;
 }
 
+function selectedWeight(channel, item) {
+  if (channel === "npu") {
+    return 1;
+  }
+  return clampLoraWeight(state.loraWeights[loraWeightKey(channel, item.id)] ?? item.weight ?? 1);
+}
+
+// 记住当前通道每个 LoRA 的强度；取消选择后再次加入仍使用上次配置。
+export function rememberLoraWeights(channel, loras) {
+  if (typeof channel !== "string" || channel === "" || channel === "npu") {
+    return;
+  }
+  for (const item of loras) {
+    item.weight = clampLoraWeight(item.weight);
+    state.loraWeights[loraWeightKey(channel, item.id)] = item.weight;
+  }
+}
+
 function snapshotLoras() {
   return state.loras.map((item) => `${item.id}:${item.weight}:${item.file}:${item.trigger}`).join("|");
 }
@@ -70,13 +95,45 @@ function appendTrigger(trigger) {
 // 请求序号：通道连续切换时，只有最后一次请求的结果可以写进面板。
 let requestId = 0;
 
-// 读取当前通道的 LoRA 清单；分页追加时保留已选条目。
-export async function loadLoras(channel, model, { offset = 0, append = false, refresh = false } = {}) {
+function describeRemoved(labels) {
+  return labels.length <= 2
+    ? labels.join("、")
+    : `${labels.slice(0, 2).join("、")} 等 ${labels.length} 个`;
+}
+
+// 同一文件在不同本地通道里的标识不同：TheNoise 去掉扩展名，
+// stable-diffusion.cpp 与 ComfyUI 使用完整相对路径。
+function loraFileKey(value) {
+  return typeof value === "string"
+    ? value.replace(/\\/g, "/").replace(/\.safetensors$/i, "").toLowerCase()
+    : "";
+}
+
+// 只有最新一次清单请求结束时才解除“正在确认 LoRA 支持”的状态。
+function settleLoras(ticket) {
+  if (ticket === requestId) {
+    document.dispatchEvent(new CustomEvent("loras-settled"));
+  }
+}
+
+// 读取当前通道的 LoRA 清单；服务端同时返回已选条目在当前模型上的状态。
+// 切换通道或模型后，清单里不存在的已选条目会被移除，避免把旧模型
+// 的 LoRA 带进新模型；搜索与分页读取时已选条目仍会保留。
+export async function loadLoras(channel, model, { offset = 0, append = false, refresh = false, scopeChanged = false } = {}) {
   const ticket = ++requestId;
+  const switched = scopeChanged || channel !== state.loraChannel || model !== state.loraModel;
   state.loraChannel = channel;
+  state.loraModel = model;
   if (channel === null) {
+    const removed = state.loras.map((entry) => entry.label);
+    state.loras = [];
     state.loraCatalog = { items: [], total: 0, nextOffset: null };
+    if (removed.length > 0) {
+      writeSettings();
+      setStatus("已清除 LoRA", `当前没有模型，移除 ${describeRemoved(removed)}`);
+    }
     renderLoras();
+    settleLoras(ticket);
     return [];
   }
   const label = state.catalog.channels.find((item) => item.id === channel)?.label ?? channel;
@@ -90,6 +147,9 @@ export async function loadLoras(channel, model, { offset = 0, append = false, re
       limit: "100",
       q: el.loraSearch.value.trim(),
     });
+    for (const entry of state.loras) {
+      query.append("selected", entry.id);
+    }
     if (refresh) {
       query.set("refresh", "1");
     }
@@ -99,23 +159,36 @@ export async function loadLoras(channel, model, { offset = 0, append = false, re
     }
     const items = payload.items ?? [];
     const before = snapshotLoras();
-    const byId = new Map(items.map((item) => [item.id, item]));
-    state.loras = state.loras.map((entry) => {
-      const item = byId.get(entry.id);
-      if (item === undefined) {
-        return entry;
+    const supported = new Map((payload.selected ?? []).map((item) => [item.id, item]));
+    const supportedByFile = new Map((payload.selected ?? []).map((item) => [loraFileKey(item.file), item]));
+    const removed = [];
+    const kept = [];
+    for (const entry of state.loras) {
+      const fileKey = loraFileKey(entry.file ?? entry.id);
+      const item = supported.get(entry.id) ?? (fileKey === "" ? undefined : supportedByFile.get(fileKey));
+      if (item === undefined || !usable(item)) {
+        removed.push(entry.label);
+        continue;
       }
-      if (!usable(item)) {
-        return null;
-      }
-      return {
+      const weight = selectedWeight(channel, entry);
+      state.loraWeights[loraWeightKey(channel, item.id)] = weight;
+      kept.push({
         ...entry,
+        id: item.id,
         label: item.label,
-        weight: channel === "npu" ? 1 : entry.weight,
+        weight,
         file: typeof item.file === "string" && item.file !== "" ? item.file : entry.file ?? entry.id,
         trigger: typeof item.trigger === "string" ? item.trigger : entry.trigger,
-      };
-    }).filter((entry) => entry !== null).slice(0, loraLimit());
+      });
+    }
+    const limit = loraLimit();
+    for (const entry of kept.slice(limit)) {
+      removed.push(entry.label);
+    }
+    state.loras = kept.slice(0, limit);
+    if (removed.length > 0) {
+      setStatus("LoRA 已按当前模型调整", `移除 ${describeRemoved(removed)}`);
+    }
     const previous = append ? state.loraCatalog.items : [];
     state.loraCatalog = {
       items: append ? [...previous, ...items] : items,
@@ -127,14 +200,22 @@ export async function loadLoras(channel, model, { offset = 0, append = false, re
     }
     el.loraSource.textContent = model === "" ? label : `${label} · ${model}`;
     renderLoras();
+    settleLoras(ticket);
     return items;
   } catch (error) {
     if (ticket !== requestId) {
       return [];
     }
+    if (switched && state.loras.length > 0) {
+      const removed = state.loras.map((entry) => entry.label);
+      state.loras = [];
+      writeSettings();
+      setStatus("无法确认 LoRA 支持", `新模型清单读取失败，移除 ${describeRemoved(removed)}`);
+    }
     state.loraCatalog = { items: [], total: 0, nextOffset: null };
     el.loraSource.textContent = `${label} 的清单读取失败：${error.message}`;
     renderLoras();
+    settleLoras(ticket);
     return [];
   }
 }
@@ -183,7 +264,7 @@ function toggleLora(item) {
     state.loras = [...state.loras, {
       id: item.id,
       label: item.label,
-      weight: state.loraChannel === "npu" ? 1 : (item.weight ?? 1),
+      weight: selectedWeight(state.loraChannel, item),
       file: typeof item.file === "string" && item.file !== "" ? item.file : item.id,
       trigger: typeof item.trigger === "string" ? item.trigger : "",
     }];
@@ -214,23 +295,61 @@ function renderSelected() {
     row.append(text);
 
     if (state.loraChannel === "npu") {
-      row.classList.add("no-weight");
-      row.title = "VigenFlow 的 LoRA 权重由服务端固定";
+      row.title = "VigenFlow 的 LoRA 强度由服务端清单决定，工作台不发送强度";
+      row.append(create("span", "lora-fixed-weight", "强度按清单"));
     } else {
       const weight = create("span", "lora-selected-weight");
       const range = create("input");
       range.type = "range";
-      range.min = "0.1";
-      range.max = "2";
-      range.step = "0.05";
+      range.min = String(LORA_WEIGHT_MIN);
+      range.max = String(LORA_WEIGHT_MAX);
+      range.step = String(LORA_WEIGHT_STEP);
       range.value = String(item.weight);
-      const output = create("output", "", Number(item.weight).toFixed(2));
+      range.title = "LoRA 强度：负值削弱，正值增强";
+      range.setAttribute("aria-label", `${item.label} 的强度`);
+
+      const number = create("input", "lora-weight-number");
+      number.type = "number";
+      number.min = String(LORA_WEIGHT_MIN);
+      number.max = String(LORA_WEIGHT_MAX);
+      number.step = String(LORA_WEIGHT_STEP);
+      number.value = Number(item.weight).toFixed(2);
+      number.title = "输入精确强度";
+      number.setAttribute("aria-label", `${item.label} 的精确强度`);
+
+      const apply = (value, commit = false) => {
+        item.weight = clampLoraWeight(value);
+        range.value = String(item.weight);
+        state.loraWeights[loraWeightKey(state.loraChannel, item.id)] = item.weight;
+        if (commit) {
+          number.value = item.weight.toFixed(2);
+          writeSettings();
+        }
+      };
+
       range.addEventListener("input", () => {
-        item.weight = Number(range.value);
-        output.textContent = item.weight.toFixed(2);
+        apply(range.value);
+        number.value = item.weight.toFixed(2);
       });
-      range.addEventListener("change", writeSettings);
-      weight.append(range, output);
+      range.addEventListener("change", () => apply(range.value, true));
+
+      number.addEventListener("input", () => {
+        const raw = Number(number.value);
+        if (number.value.trim() === "" || !Number.isFinite(raw)) {
+          return;
+        }
+        apply(raw);
+      });
+      number.addEventListener("change", () => {
+        const raw = Number(number.value);
+        if (number.value.trim() === "" || !Number.isFinite(raw)) {
+          number.value = item.weight.toFixed(2);
+          return;
+        }
+        apply(raw, true);
+      });
+
+      weight.append(create("span", "lora-weight-label", "强度"), range, number);
       row.append(weight);
     }
 

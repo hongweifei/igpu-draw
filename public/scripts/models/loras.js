@@ -236,7 +236,7 @@ function openVigenflowDetail(item) {
       ["模型", item.model],
       ["文件", item.file],
       ["状态", vigenflowStatus(item.status)],
-      ["权重", item.scale === null ? "" : String(item.scale)],
+      ["强度", item.scale === null ? "" : String(item.scale)],
       ["启用", item.enabled ? "已启用" : "未启用"],
     ],
     triggers: item.trigger,
@@ -275,7 +275,7 @@ function buildVigenflowRow(item) {
   copy.append(create("code", "resource-path", item.file === "" ? "没有文件路径" : item.file));
   const meta = [
     item.trigger === "" ? "" : `触发词 ${item.trigger}`,
-    item.scale === null ? "" : `权重 ${item.scale}`,
+    item.scale === null ? "" : `强度 ${item.scale}`,
     item.enabled ? "已启用" : "",
   ]
     .filter((value) => value !== "")

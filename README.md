@@ -40,7 +40,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **自定义模型**：接入本机检查点、UNet / CLIP / VAE 组合、stable-diffusion.cpp recipe 或 VigenFlow 模型，并归入同一模型系列。
 - **生成模式**：文生图、图生图、局部重绘；通道是否支持参考图与蒙版由服务端目录明确给出。
 - **实时预览**：支持预览帧的通道会在生成过程中推送首帧与后续进度。
-- **LoRA 管理**：本地 LoRA 清单、触发词、详情、按通道筛选、VigenFlow 清单注册。
+- **LoRA 管理**：本地 LoRA 清单、触发词、详情、按通道筛选、VigenFlow 清单注册；每个已选 LoRA 可单独设置 −2.00 到 2.00 的强度，支持滑杆与精确数值输入，强度按通道记住并在复用参数时恢复。切换模型或通道时按当前模型清单核对已选 LoRA，不支持的条目自动移除并提示，核对完成前保持生成按钮禁用；同一 LoRA 文件在本地通道之间切换时按文件路径沿用。VigenFlow 的强度由服务端清单决定，工作台不发送强度。
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器；完成的模型可以直接接入为运行方式。
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
 - **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。模型与 LoRA 文件由统一资源索引扫描并保存在 SQLite，模型文件按类别分组并提供分类筛选，列表支持服务端搜索与分页，适合大量文件。
@@ -364,7 +364,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 - **Custom models**: register local checkpoints, UNet / CLIP / VAE combinations, stable-diffusion.cpp recipes, or VigenFlow models.
 - **Generation modes**: text-to-image, image-to-image, and inpainting. Reference-image and mask support is declared by the server catalog for each channel.
 - **Live preview**: channels that expose preview frames stream the first frame and later progress during generation.
-- **LoRA management**: local LoRA inventory, trigger words, details, channel filtering, and VigenFlow manifest registration.
+- **LoRA management**: local LoRA inventory, trigger words, details, channel filtering, and VigenFlow manifest registration; each selected LoRA has its own strength from −2.00 to 2.00 with a slider and precise numeric entry, remembered per channel and restored when reusing parameters. Switching models or channels checks the selected LoRAs against the current model catalog, removes unsupported entries with a notice, keeps generation disabled until the check completes, and preserves a LoRA across local channels by file path. VigenFlow applies the strength from its own manifest, and the workbench does not send one.
 - **Model and LoRA sites**: search Civitai, inspect details, choose versions and files, and send downloads to the unified download manager.
 - **Model management**: the Models tab is split into the model library, model files, and import/install sections; the library filters by all, local, each inference engine, and custom models, runtimes in the same family stay together, and weight downloads and local files remain separate. Model and LoRA files are indexed in SQLite; model files are grouped by category with category filters, and lists use server-side search and pagination for large collections.
 - **Accounts**: password login, with an independent content scope per account. The content library, account workflows, custom models, online model configuration, and UI settings are isolated per account; model weights, inference engines, and the download manager are shared. First launch sets the first account password; additional accounts can register, or self-registration can be turned off.

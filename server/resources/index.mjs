@@ -424,6 +424,22 @@ export function allLoraFiles() {
   return rows.map((row) => resourceItem(row, "loras"));
 }
 
+// 按路径精确取 LoRA 文件；用于确认切换模型后已选条目仍然存在。
+export function loraFilesByPaths(paths) {
+  const unique = [...new Set((paths ?? []).filter((item) => typeof item === "string" && item !== ""))];
+  if (unique.length === 0) {
+    return [];
+  }
+  const placeholders = unique.map(() => "?").join(", ");
+  const rows = db().prepare(`
+    SELECT path, category, extra, source_directory, bytes, modified_ms, format, metadata
+    FROM resource_files
+    WHERE kind = 'lora' AND path COLLATE NOCASE IN (${placeholders})
+    ORDER BY path COLLATE NOCASE
+  `).all(...unique);
+  return rows.map((row) => resourceItem(row, "loras"));
+}
+
 export function loraStats() {
   const row = db().prepare(`
     SELECT COUNT(*) AS count, COALESCE(SUM(bytes), 0) AS total

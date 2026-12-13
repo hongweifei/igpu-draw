@@ -770,10 +770,6 @@
   border-radius: var(--radius-sm);
 }
 
-.lora-selected-item.no-weight {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
 .lora-selected-text {
   display: flex;
   align-items: baseline;
@@ -817,16 +813,29 @@
   gap: 5px;
 }
 
-.lora-selected-weight input[type="range"] {
-  width: 82px;
+.lora-weight-label {
+  color: var(--text-3);
+  font-size: 10px;
+  white-space: nowrap;
 }
 
-.lora-selected-weight output {
-  min-width: 3ch;
+.lora-selected-weight input[type="range"] {
+  width: 64px;
+}
+
+.lora-selected-weight input.lora-weight-number {
+  width: 52px;
+  padding: 2px 4px;
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--text-3);
   text-align: right;
+}
+
+.lora-fixed-weight {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .lora-remove {

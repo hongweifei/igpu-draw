@@ -5,6 +5,7 @@ import { postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
 import { revealTab } from "../core/layout.js";
 import { addReferences } from "../generation/references.js";
+import { rememberLoraWeights } from "../loras/index.js";
 import { writeSettings } from "../core/settings.js";
 import { MODES, currentPreset, state } from "../core/store.js";
 
@@ -167,6 +168,7 @@ export async function replayResult(result) {
         }))
     : [];
 
+  rememberLoraWeights(result.channel, state.loras);
   syncUi();
   revealTab("compose");
   writeSettings();

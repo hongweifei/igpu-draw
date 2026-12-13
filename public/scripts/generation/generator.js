@@ -159,6 +159,10 @@ export async function generate() {
   if (state.busy) {
     return;
   }
+  if (state.loraChecking) {
+    setStatus("正在确认 LoRA 支持", "当前模型还在核对已选 LoRA，稍候再生成");
+    return;
+  }
 
   let payload;
   try {

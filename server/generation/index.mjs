@@ -7,6 +7,9 @@ import { channelLabel, presetLoraLimit, requestRejection } from "../models/catal
 import { byChannel } from "../backends/index.mjs";
 import { activeJobView, startJob } from "./jobs.mjs";
 
+const LORA_WEIGHT_MIN = -2;
+const LORA_WEIGHT_MAX = 2;
+
 function validateLoras(preset, options) {
   if (options.loras !== undefined && !Array.isArray(options.loras)) {
     throw new Error("LoRA 参数格式不正确");
@@ -28,11 +31,11 @@ function validateLoras(preset, options) {
     if (lora.file !== undefined && (typeof lora.file !== "string" || lora.file === "")) {
       throw new Error(`LoRA ${lora.id} 的文件标识无效`);
     }
-    if (typeof lora.weight !== "number" || !Number.isFinite(lora.weight) || lora.weight < 0.1 || lora.weight > 2) {
-      throw new Error(`LoRA ${lora.id} 的权重需要在 0.1 到 2 之间`);
+    if (typeof lora.weight !== "number" || !Number.isFinite(lora.weight) || lora.weight < LORA_WEIGHT_MIN || lora.weight > LORA_WEIGHT_MAX) {
+      throw new Error(`LoRA ${lora.id} 的强度需要在 ${LORA_WEIGHT_MIN} 到 ${LORA_WEIGHT_MAX} 之间`);
     }
     if (preset.channel === "npu" && lora.weight !== 1) {
-      throw new Error(`VigenFlow 通道不支持 LoRA 权重，${lora.id} 的权重需要是 1`);
+      throw new Error(`VigenFlow 通道不支持 LoRA 强度，${lora.id} 的强度需要是 1`);
     }
   }
 }

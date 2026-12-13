@@ -306,7 +306,7 @@
   font-size: var(--text-xs);
 }
 
-.viewer-lora-weight {
+.viewer-lora-strength {
   margin-left: auto;
   color: var(--text-3);
   font-family: var(--font-mono);
