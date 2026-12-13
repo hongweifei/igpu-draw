@@ -17,8 +17,10 @@
 
 .settings-brand {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .settings-mark {
@@ -40,6 +42,7 @@
 
 .settings-heading {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -47,15 +50,13 @@
 
 .settings-heading .hint {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .settings-head h3 {
+  margin: 0;
   font-size: var(--text-lg);
   font-weight: 700;
-}
-
-.settings-head .hint {
-  margin-top: 2px;
 }
 
 .settings-head > .icon-button {
@@ -137,22 +138,33 @@
   flex: 0 0 auto;
   align-items: flex-start;
   gap: 12px;
-  padding: 18px 20px 14px;
+  padding: 14px 20px;
   background: var(--bg-surface);
 }
 
+.settings-pane-head > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
 .settings-pane-head h4 {
+  margin: 0;
   font-size: var(--text-lg);
   font-weight: 700;
 }
 
 .settings-pane-head .hint {
-  margin-top: 3px;
   max-width: 68ch;
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  line-height: 1.6;
 }
 
 .settings-pane-head .modal-actions {
   flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .settings-pane-body {

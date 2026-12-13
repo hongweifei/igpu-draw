@@ -522,7 +522,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>模型与 LoRA</h4>
-              <p class="hint">管理模型与运行方式、在线模型配置、LoRA 与本地文件。</p>
+              <p class="hint">模型运行方式、在线模型与本地文件。</p>
             </div>
             <div class="modal-actions">
               <button class="icon-button" id="modelRefresh" type="button" title="刷新清单" aria-label="刷新清单">↻</button>
@@ -549,7 +549,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>推理引擎</h4>
-              <p class="hint">引擎放在 <code>engines</code> 目录下的同名子目录即可；路径可以在引擎卡片中设置。Ryzen AI 自动识别 AMD 官方安装。</p>
+              <p class="hint">安装、路径与状态在各引擎卡片中管理。</p>
             </div>
             <div class="modal-actions">
               <button class="ghost small" id="engineCheck" type="button">检查更新</button>
@@ -564,7 +564,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>AI 助手</h4>
-              <p class="hint">手动选择助手模型与图像模型；图像模型不会被助手自动更换。</p>
+              <p class="hint">选择助手模型、图像模型与提示词格式。</p>
             </div>
           </header>
           <form class="modal-body assistant-form settings-pane-body" id="assistantForm" novalidate>
@@ -625,7 +625,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>联网搜索</h4>
-              <p class="hint">按顺序尝试启用的服务；免密钥服务可直接使用，填写 Key 后使用个人配额。</p>
+              <p class="hint">搜索服务、个人配额与回退顺序。</p>
             </div>
           </header>
           <div class="modal-body web-search-body settings-pane-body" id="webSearchBody"></div>
@@ -642,7 +642,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>网关</h4>
-              <p class="hint">对外提供 OpenAI 兼容接口，把请求路由到在线模型或本地模型；网关密钥按账号隔离。</p>
+              <p class="hint">OpenAI 兼容接口与模型路由。</p>
             </div>
             <div class="modal-actions">
               <button class="icon-button" id="gatewayRefresh" type="button" title="刷新网关配置" aria-label="刷新网关配置">↻</button>
@@ -662,7 +662,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>下载</h4>
-              <p class="hint">模型安装、本地导入、LoRA、引擎发行包与 VigenFlow 权重的统一队列。</p>
+              <p class="hint">模型、LoRA 与引擎的统一队列。</p>
             </div>
             <div class="modal-actions">
               <button class="ghost small" id="downloadAddModel" type="button">添加模型下载</button>
