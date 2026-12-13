@@ -1,29 +1,6 @@
-// 本地推理引擎的内置模型预设。
+// VigenFlow 内置运行方式：AMD NPU 官方模型与参考图能力。
 
-export const PRESETS = [
-  {
-    id: "anima-turbo-512",
-    label: "Anima Turbo（TheNoise）",
-    note: "512 最快，最大 1024",
-    recipe: "anima",
-    modelId: "anima-turbo",
-    family: "Anima Turbo",
-    promptStyle: "tags",
-    steps: 8,
-    cfgScale: 1,
-    width: 512,
-    height: 512,
-    sizeMultiple: 8,
-    maxSize: 1024,
-    channel: "thenoise",
-    siteBaseModels: ["Anima"],
-    config: {
-      dit: "diffusion_models/anima-turbo-v1.2b.safetensors",
-      vae: "vae/qwen_image_vae.safetensors",
-      textEncoder: "text_encoders/qwen_3_06b_base.safetensors",
-      edit: false,
-    },
-  },
+export const VIGENFLOW_PRESETS = [
   {
     id: "flux2-klein-4b",
     label: "FLUX.2 Klein 4B（VigenFlow）",
@@ -179,5 +156,3 @@ export const PRESETS = [
     },
   },
 ];
-
-// Ryzen AI 的动态分辨率取自 GenAI-SD 的 dynamic_shape_20x.json。

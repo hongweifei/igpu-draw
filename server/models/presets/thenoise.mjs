@@ -149,6 +149,7 @@ export function thenoiseSources() {
   return sources;
 }
 
+// TheNoise 的运行方式只来自官方配方；没有同步配方时该通道不提供预设。
 export function thenoisePresets() {
   return readThenoiseRecipesSync().map(({ file, recipe }) => {
     const name = displayName(recipe.model_name) || path.basename(file, ".json");

@@ -8,13 +8,12 @@ import { installedCheckpointPresets } from "./installed-checkpoints.mjs";
 import { comfyuiRecipePresets } from "./comfyui-recipes.mjs";
 import { customPresets } from "./custom.mjs";
 import { CHANNELS, channelLabel, findChannel, presetModelId, presetModelLabel, promptStyleLabel } from "./channels.mjs";
-import { PRESETS } from "./presets/local.mjs";
+import { VIGENFLOW_PRESETS } from "./presets/vigenflow.mjs";
 import { ryzenAiPresets } from "./presets/ryzenai.mjs";
 import { onlineGenerationPresets } from "./presets/online.mjs";
 import { openvinoPresets } from "./presets/openvino.mjs";
 import { thenoisePresets } from "./presets/thenoise.mjs";
 
-export { PRESETS } from "./presets/local.mjs";
 export { channelLabel, presetModelId, presetModelLabel, promptStyleLabel } from "./channels.mjs";
 
 // 内置预设、在线模型与用户自定义模型合并后的完整目录。
@@ -28,7 +27,15 @@ export function allPresets() {
   const installed = installedCheckpointPresets().filter(
     (preset) => !attached.has(preset.config.checkpoint),
   );
-  return [...PRESETS, ...thenoisePresets(), ...ryzenAiPresets(), ...openvinoPresets(), ...comfyuiRecipePresets(), ...onlineGenerationPresets(), ...custom, ...installed];
+  const presets = [...VIGENFLOW_PRESETS, ...thenoisePresets(), ...ryzenAiPresets(), ...openvinoPresets(), ...comfyuiRecipePresets(), ...onlineGenerationPresets(), ...custom, ...installed];
+  const ids = new Set();
+  for (const preset of presets) {
+    if (ids.has(preset.id)) {
+      throw new Error(`预设标识重复：${preset.id}`);
+    }
+    ids.add(preset.id);
+  }
+  return presets;
 }
 
 // 当前 VigenFlow 模型接收的基础模型；站点下载用它判定能否注册。
