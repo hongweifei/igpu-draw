@@ -98,6 +98,12 @@ function buildModelSettingsCard(preset, refresh) {
 
   const capabilities = create("div", "model-config-capabilities");
   capabilities.append(create("span", "model-config-cap-title", "模型能力"));
+  const resolution = preset.fixedSize === true
+    ? `${preset.width} × ${preset.height} 固定`
+    : Array.isArray(preset.sizes) && preset.sizes.length > 0
+      ? `${preset.sizes.length} 种官方尺寸`
+      : `${preset.minSize ?? 64}–${preset.maxSize ?? 2048} · ${preset.sizeMultiple} 倍数`;
+  capabilities.append(badge(resolution, "used"));
   capabilities.append(badge(`${preset.referenceLimit} 张参考图`, "used"));
   capabilities.append(badge(`${preset.loraLimit} 个 LoRA`, "used"));
   capabilities.append(badge(preset.mask ? "支持蒙版" : "无蒙版", "used"));

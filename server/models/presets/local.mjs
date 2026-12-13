@@ -4,7 +4,7 @@ export const PRESETS = [
   {
     id: "anima-turbo-512",
     label: "Anima Turbo（TheNoise）",
-    note: "小图最快，512 约 23 秒",
+    note: "512 最快，最大 1024",
     recipe: "anima",
     modelId: "anima-turbo",
     family: "Anima Turbo",
@@ -14,7 +14,7 @@ export const PRESETS = [
     width: 512,
     height: 512,
     sizeMultiple: 8,
-    maxSize: 512,
+    maxSize: 1024,
     channel: "thenoise",
     siteBaseModels: ["Anima"],
     config: {

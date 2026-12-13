@@ -74,23 +74,32 @@ function sizeRejection(preset) {
   if (preset === null) {
     return "";
   }
-  if (preset.minSize !== null && preset.minSize !== undefined) {
-    const width = Number(el.width.value);
-    const height = Number(el.height.value);
-    if (width < preset.minSize || height < preset.minSize) {
-      return `最小尺寸为 ${preset.minSize} × ${preset.minSize}`;
-    }
+  const width = Number(el.width.value);
+  const height = Number(el.height.value);
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    return "宽高需要是正整数";
+  }
+  const minimum = preset.minSize ?? 64;
+  if (width < minimum || height < minimum) {
+    return `最小尺寸为 ${minimum} × ${minimum}`;
+  }
+  const multiple = Math.max(1, Number(preset.sizeMultiple) || 1);
+  if (width % multiple !== 0 || height % multiple !== 0) {
+    return `宽高需要是 ${multiple} 的倍数`;
+  }
+  if (preset.fixedSize === true && (width !== preset.width || height !== preset.height)) {
+    return `固定使用 ${preset.width} × ${preset.height}`;
   }
   if (!Array.isArray(preset.sizes)) {
     return "";
   }
-  const size = `${el.width.value}x${el.height.value}`;
+  const size = `${width}x${height}`;
   if (preset.sizes.includes(size)) {
     return "";
   }
-  return preset.fixedSize === true
+  return preset.sizes.length === 1
     ? `固定为 ${preset.sizes[0]}`
-    : `不接受 ${size}，改用官方动态分辨率`;
+    : `不接受 ${width} × ${height}，请从官方尺寸中选择`;
 }
 
 // 当前通道能接收几张参考图。
@@ -234,11 +243,51 @@ function renderNotice() {
   showNotice(messages.join(" "));
 }
 
+let sizePresetSignature = "";
+
+function sizePresetOptions(preset) {
+  if (preset === null) {
+    return [];
+  }
+  if (Array.isArray(preset.sizeOptions) && preset.sizeOptions.length > 0) {
+    return preset.sizeOptions;
+  }
+  if (Array.isArray(preset.sizes) && preset.sizes.length > 0) {
+    return preset.sizes;
+  }
+  return [`${preset.width}x${preset.height}`];
+}
+
+// 按当前模型重建快捷尺寸；显式清单与推荐比例都由模型能力给出。
+function renderSizePresets(preset) {
+  const options = sizePresetOptions(preset);
+  const signature = `${preset?.id ?? ""}:${options.join(",")}`;
+  if (signature === sizePresetSignature) {
+    return;
+  }
+  sizePresetSignature = signature;
+  const chips = options.map((size) => {
+    const [width, height] = size.split("x");
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.dataset.size = size;
+    chip.title = `${width} × ${height}`;
+    chip.textContent = width === height ? width : `${width}×${height}`;
+    return chip;
+  });
+  el.sizePresets.replaceChildren(...chips);
+}
+
 // 高亮与当前宽高一致的快捷尺寸。
 export function renderSizeChips() {
+  const preset = currentPreset();
+  renderSizePresets(preset);
   const current = `${el.width.value}x${el.height.value}`;
   for (const chip of el.sizePresets.querySelectorAll(".chip")) {
-    chip.classList.toggle("active", chip.dataset.size === current);
+    const active = chip.dataset.size === current;
+    chip.classList.toggle("active", active);
+    chip.setAttribute("aria-pressed", String(active));
   }
 }
 
@@ -313,7 +362,11 @@ export function syncControls() {
   el.width.disabled = fixedSize;
   el.height.disabled = fixedSize;
   el.swapSize.disabled = fixedSize;
-  el.width.title = fixedSize ? `该模型固定为 ${preset.width} × ${preset.height}` : "";
+  el.width.title = fixedSize
+    ? `该模型固定为 ${preset.width} × ${preset.height}`
+    : Array.isArray(preset?.sizes) && preset.sizes.length > 0
+      ? `请从 ${preset.sizes.length} 种官方尺寸中选择`
+      : `最小 ${minSize}，宽高为 ${preset?.sizeMultiple ?? 1} 的倍数${preset?.maxSize ? `，推荐不超过 ${preset.maxSize}` : ""}`;
   el.height.title = el.width.title;
 
   const samplerReady = channel === "sd-cpp" || channel === "thenoise";

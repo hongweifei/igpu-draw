@@ -27,11 +27,22 @@ function readSeed() {
 }
 
 function readSize() {
+  const preset = currentPreset();
   const width = Number(el.width.value);
   const height = Number(el.height.value);
-  const minSize = currentPreset()?.minSize ?? 64;
+  const minSize = preset?.minSize ?? 64;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < minSize || height < minSize) {
     throw new Error(`宽度与高度需要是不小于 ${minSize} 的整数`);
+  }
+  const multiple = Math.max(1, Number(preset?.sizeMultiple) || 1);
+  if (width % multiple !== 0 || height % multiple !== 0) {
+    throw new Error(`宽度与高度需要是 ${multiple} 的倍数`);
+  }
+  if (preset?.fixedSize === true && (width !== preset.width || height !== preset.height)) {
+    throw new Error(`${preset.label} 固定使用 ${preset.width} × ${preset.height}`);
+  }
+  if (Array.isArray(preset?.sizes) && !preset.sizes.includes(`${width}x${height}`)) {
+    throw new Error(`${preset.label} 不接受 ${width} × ${height}，请从官方尺寸中选择`);
   }
   return { width, height };
 }
@@ -58,12 +69,6 @@ export async function buildRequest() {
   }
 
   const size = readSize();
-  if (preset.fixedSize === true && (size.width !== preset.width || size.height !== preset.height)) {
-    throw new Error(`${preset.label} 固定使用 ${preset.width} × ${preset.height}`);
-  }
-  if (Array.isArray(preset.sizes) && !preset.sizes.includes(`${size.width}x${size.height}`)) {
-    throw new Error(`${preset.label} 不接受 ${size.width} × ${size.height}`);
-  }
   const seed = readSeed();
   state.seedUsed = seed;
   el.seed.value = String(seed);

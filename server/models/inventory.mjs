@@ -7,7 +7,7 @@ import { compareByChannel, hardwareProfile } from "../core/hardware.mjs";
 import { statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { weightsReady } from "../backends/vigenflow.mjs";
-import { allPresets, channelLabel, presetLoraLimit, presetModelId, presetModelLabel, presetReferenceLimit } from "./catalog.mjs";
+import { allPresets, channelLabel, presetLoraLimit, presetModelId, presetModelLabel, presetReferenceLimit, resolutionOptions } from "./catalog.mjs";
 import { findModelInRoot, modelRoots, rootById, rootForPreset, safeModelPath } from "./roots.mjs";
 import {
   deleteResourceFile,
@@ -171,6 +171,8 @@ function presetView(preset, roots) {
     sizeMultiple: preset.sizeMultiple,
     minSize: preset.minSize ?? null,
     maxSize: preset.maxSize ?? null,
+    sizeOptions: resolutionOptions(preset),
+    fixedSize: preset.fixedSize === true,
     referenceLimit: presetReferenceLimit(preset),
     loraLimit: presetLoraLimit(preset),
     note: npu

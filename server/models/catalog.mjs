@@ -95,6 +95,91 @@ export function presetReferenceLimit(preset) {
   return 0;
 }
 
+const COMMON_RESOLUTIONS = [
+  [512, 512],
+  [640, 640],
+  [768, 768],
+  [1024, 1024],
+  [1280, 1280],
+  [1536, 1536],
+  [768, 512],
+  [1024, 768],
+  [1152, 768],
+  [1280, 960],
+  [1536, 1152],
+  [1024, 576],
+  [1280, 720],
+  [1536, 864],
+  [576, 1024],
+  [512, 768],
+  [768, 1024],
+  [768, 1152],
+  [960, 1280],
+  [1152, 1536],
+  [720, 1280],
+  [864, 1536],
+];
+
+function alignedSize(value, multiple) {
+  const step = Math.max(1, multiple);
+  return Math.max(step, Math.round(value / step) * step);
+}
+
+// 界面快捷尺寸：显式清单优先，其余模型按默认尺寸、倍数与推荐上限生成常用比例。
+export function resolutionOptions(preset) {
+  if (Array.isArray(preset.sizes) && preset.sizes.length > 0) {
+    return [...new Set(preset.sizes)];
+  }
+  const width = Number(preset.width) || 1024;
+  const height = Number(preset.height) || 1024;
+  if (preset.fixedSize === true) {
+    return [`${width}x${height}`];
+  }
+  const multiple = Math.max(1, Number(preset.sizeMultiple) || 1);
+  const minimum = Math.max(1, Number(preset.minSize) || 64);
+  const maximum = Math.max(width, height, Number(preset.maxSize) || 2048);
+  const options = new Set([`${width}x${height}`]);
+  if (preset.minSize !== undefined) {
+    const minimumSquare = alignedSize(minimum, multiple);
+    if (minimumSquare <= maximum) {
+      options.add(`${minimumSquare}x${minimumSquare}`);
+    }
+  }
+  for (const [candidateWidth, candidateHeight] of COMMON_RESOLUTIONS) {
+    const nextWidth = alignedSize(candidateWidth, multiple);
+    const nextHeight = alignedSize(candidateHeight, multiple);
+    if (nextWidth < minimum || nextHeight < minimum || nextWidth > maximum || nextHeight > maximum) {
+      continue;
+    }
+    options.add(`${nextWidth}x${nextHeight}`);
+  }
+  return [...options];
+}
+
+// 分辨率校验：宽高必须是整数、满足最小尺寸与倍数，并符合固定尺寸或官方清单。
+export function resolutionRejection(preset, width, height) {
+  const nextWidth = Number(width);
+  const nextHeight = Number(height);
+  if (!Number.isInteger(nextWidth) || !Number.isInteger(nextHeight) || nextWidth <= 0 || nextHeight <= 0) {
+    return "宽高需要是正整数";
+  }
+  const minimum = Number(preset.minSize) || 64;
+  if (nextWidth < minimum || nextHeight < minimum) {
+    return `最小尺寸为 ${minimum} × ${minimum}`;
+  }
+  const multiple = Math.max(1, Number(preset.sizeMultiple) || 1);
+  if (nextWidth % multiple !== 0 || nextHeight % multiple !== 0) {
+    return `宽高需要是 ${multiple} 的倍数`;
+  }
+  if (preset.fixedSize === true && (nextWidth !== preset.width || nextHeight !== preset.height)) {
+    return `固定使用 ${preset.width} × ${preset.height}`;
+  }
+  if (Array.isArray(preset.sizes) && !preset.sizes.includes(`${nextWidth}x${nextHeight}`)) {
+    return `不接受 ${nextWidth} × ${nextHeight}，请选择支持的尺寸`;
+  }
+  return "";
+}
+
 // 请求在当前预设上不可行的原因；可行时返回空字符串。
 export function requestRejection(preset, options) {
   const references = Array.isArray(options.references) ? options.references.length : 0;
@@ -105,17 +190,9 @@ export function requestRejection(preset, options) {
   if (mask && references === 0) {
     return "局部重绘需要一张参考图";
   }
-  const width = Number(options.width);
-  const height = Number(options.height);
-  if (preset.minSize !== undefined && Number.isFinite(width) && Number.isFinite(height)
-    && (width < preset.minSize || height < preset.minSize)) {
-    return `最小尺寸为 ${preset.minSize} × ${preset.minSize}`;
-  }
-  if (preset.channel === "ryzenai" && Array.isArray(preset.sizes)) {
-    const size = `${options.width}x${options.height}`;
-    if (!preset.sizes.includes(size)) {
-      return `不接受 ${size}，改用 GenAI-SD 支持的分辨率`;
-    }
+  const sizeReason = resolutionRejection(preset, options.width, options.height);
+  if (sizeReason !== "") {
+    return sizeReason;
   }
   if (references === 0) {
     return "";
@@ -153,6 +230,7 @@ export function catalogView(backend) {
       maxSize: preset.maxSize ?? null,
       stepsOptions: preset.stepsOptions ?? null,
       sizes: preset.sizes ?? null,
+      sizeOptions: resolutionOptions(preset),
       fixedSize: preset.fixedSize === true,
       onDemand: preset.onDemand === true,
       channel: preset.channel,

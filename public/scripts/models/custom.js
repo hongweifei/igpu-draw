@@ -80,6 +80,7 @@ function buildCustomForm() {
     numericField("宽度", "width", source?.width ?? 1024, { min: 64, max: 4096, step: 16 }),
     numericField("高度", "height", source?.height ?? 1024, { min: 64, max: 4096, step: 16 }),
     numericField("尺寸倍数", "sizeMultiple", source?.sizeMultiple ?? 16, { min: 1, max: 128, step: 1 }),
+    numericField("最小尺寸", "minSize", source?.minSize ?? 64, { min: 1, max: 4096, step: 16 }),
     numericField("最大尺寸", "maxSize", source?.maxSize ?? 1536, { min: 64, max: 4096, step: 16 }),
   );
   form.append(grid);
@@ -193,6 +194,7 @@ function buildCustomForm() {
       width: form.elements.width.value,
       height: form.elements.height.value,
       sizeMultiple: form.elements.sizeMultiple.value,
+      minSize: form.elements.minSize.value,
       maxSize: form.elements.maxSize.value,
     };
     if (channel === "comfyui") {
@@ -255,6 +257,7 @@ async function quickAddCheckpoint(checkpoint, label) {
       width: 1024,
       height: 1024,
       sizeMultiple: 64,
+      minSize: 64,
       maxSize: 2048,
       checkpoint,
     });

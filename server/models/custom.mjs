@@ -167,10 +167,15 @@ function normalize(input, existing = null) {
   const promptStyle = CHAT_STYLES.has(input.promptStyle) ? input.promptStyle : "natural";
   const config = channelConfig(channel, input);
   const steps = integer(input.steps, 20, 1, 100);
-  const width = integer(input.width, 1024, 64, 4096);
-  const height = integer(input.height, 1024, 64, 4096);
   const sizeMultiple = integer(input.sizeMultiple, 16, 1, 128);
-  const maxSize = integer(input.maxSize, Math.max(width, height), 64, 4096);
+  const align = (value, fallback) => {
+    const number = integer(value, fallback, 64, 4096);
+    return Math.max(sizeMultiple, Math.min(4096, Math.floor(number / sizeMultiple) * sizeMultiple));
+  };
+  const width = align(input.width, 1024);
+  const height = align(input.height, 1024);
+  const maxSize = Math.max(width, height, integer(input.maxSize, Math.max(width, height), 64, 4096));
+  const minSize = Math.min(integer(input.minSize, 64, 1, maxSize), width, height, maxSize);
   const family = cleanText(input.family, 120) || label;
   const siteBaseModels = Array.isArray(input.siteBaseModels)
     ? input.siteBaseModels.map((item) => cleanText(item, 80)).filter((item) => item !== "").slice(0, 12)
@@ -188,6 +193,7 @@ function normalize(input, existing = null) {
     width,
     height,
     sizeMultiple,
+    minSize,
     maxSize,
     channel,
     siteBaseModels,
