@@ -26,11 +26,11 @@ const PCI_VENDORS = new Map([
 ]);
 
 const CHANNEL_RANKS = {
-  amd: { npu: 0, ryzenai: 1, thenoise: 2, comfyui: 3, "sd-cpp": 4, openvino: 6, external: 5 },
-  nvidia: { comfyui: 0, thenoise: 1, "sd-cpp": 2, npu: 3, ryzenai: 4, openvino: 6, external: 5 },
-  intel: { openvino: 0, comfyui: 1, "sd-cpp": 2, thenoise: 3, npu: 4, ryzenai: 5, external: 6 },
-  apple: { comfyui: 0, "sd-cpp": 1, thenoise: 2, npu: 3, ryzenai: 4, openvino: 6, external: 5 },
-  unknown: { comfyui: 0, "sd-cpp": 1, thenoise: 2, npu: 3, ryzenai: 4, openvino: 6, external: 5 },
+  amd: { npu: 0, ryzenai: 1, thenoise: 2, comfyui: 3, "sd-cpp": 4, openvino: 6, online: 5 },
+  nvidia: { comfyui: 0, thenoise: 1, "sd-cpp": 2, npu: 3, ryzenai: 4, openvino: 6, online: 5 },
+  intel: { openvino: 0, comfyui: 1, "sd-cpp": 2, thenoise: 3, npu: 4, ryzenai: 5, online: 6 },
+  apple: { comfyui: 0, "sd-cpp": 1, thenoise: 2, npu: 3, ryzenai: 4, openvino: 6, online: 5 },
+  unknown: { comfyui: 0, "sd-cpp": 1, thenoise: 2, npu: 3, ryzenai: 4, openvino: 6, online: 5 },
 };
 
 let cached = null;

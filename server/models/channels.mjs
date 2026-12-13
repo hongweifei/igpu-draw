@@ -56,9 +56,9 @@ export const CHANNELS = [
     preview: true,
   },
   {
-    id: "external",
-    label: "外部模型",
-    note: "统一外部模型配置中的图片或视频生成模型",
+    id: "online",
+    label: "在线模型",
+    note: "统一在线模型配置中的图片或视频生成模型",
     references: 1,
     mask: false,
     loras: 0,

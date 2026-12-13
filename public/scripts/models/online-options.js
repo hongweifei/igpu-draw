@@ -1,4 +1,4 @@
-// 外部模型选项：供助手与其他生成功能读取的供应商与模型清单。
+// 在线模型选项：供助手与其他生成功能读取的供应商与模型清单。
 
 import { getJson } from "../core/api.js";
 
@@ -21,6 +21,9 @@ function sanitize(view) {
       label: model.label,
       input: [...model.input],
       output: [...model.output],
+      reasoning: model.reasoning ?? "default",
+      reasoningStyle: model.reasoningStyle ?? "openai",
+      contextWindow: model.contextWindow ?? 32768,
     })),
   };
 }
@@ -29,7 +32,7 @@ function capabilities(values) {
   return values.map((key) => LABELS[key]).join("、");
 }
 
-export function externalModelById(modelId) {
+export function onlineModelById(modelId) {
   if (cache === null || typeof modelId !== "string" || modelId === "") {
     return null;
   }
@@ -40,32 +43,33 @@ export function externalModelById(modelId) {
   return { model, provider: cache.providers.find((item) => item.id === model.providerId) ?? null };
 }
 
-export function assistantExternalModels() {
+export function assistantOnlineModels() {
   if (cache === null) {
     return [];
   }
   return cache.models.filter((model) => model.input.includes("text") && model.output.includes("text"));
 }
 
-export function externalModelLabel(model) {
+export function onlineModelLabel(model) {
   return model.label === model.name ? model.label : `${model.label}（${model.name}）`;
 }
 
-export function externalModelCapabilities(model) {
-  return `输入：${capabilities(model.input)}。输出：${capabilities(model.output)}。`;
+export function onlineModelCapabilities(model) {
+  const context = model.output.includes("text") ? ` 上下文窗口 ${Number(model.contextWindow ?? 32768).toLocaleString()} tokens。` : "";
+  return `输入：${capabilities(model.input)}。输出：${capabilities(model.output)}。${context}`;
 }
 
-export async function loadExternalOptions(force = false) {
+export async function loadOnlineOptions(force = false) {
   if (cache !== null && !force) {
     return cache;
   }
   if (pending !== null) {
     return pending;
   }
-  pending = getJson("/api/external-models")
+  pending = getJson("/api/online-models")
     .then((view) => {
       cache = sanitize(view);
-      document.dispatchEvent(new CustomEvent("external-options-changed"));
+      document.dispatchEvent(new CustomEvent("online-options-changed"));
       return cache;
     })
     .finally(() => {
@@ -74,6 +78,6 @@ export async function loadExternalOptions(force = false) {
   return pending;
 }
 
-document.addEventListener("external-models-changed", () => {
-  void loadExternalOptions(true);
+document.addEventListener("online-models-changed", () => {
+  void loadOnlineOptions(true);
 });

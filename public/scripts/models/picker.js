@@ -112,7 +112,7 @@ function buildRow(preset, model, loaded) {
   copy.append(create("span", "model-picker-item-name", name));
   const details = [
     channelMatchesVariant(name, preset.channelLabel) ? "" : preset.channelLabel,
-    preset.external === null || preset.external === undefined ? `${preset.steps} 步` : `外部${preset.external.output === "video" ? "视频" : "图片"}`,
+    preset.online === null || preset.online === undefined ? `${preset.steps} 步` : `在线${preset.online.output === "video" ? "视频" : "图片"}`,
     `${preset.width}×${preset.height}`,
     preset.custom === true ? "自定义" : "",
   ].filter((value) => value !== "");
@@ -123,11 +123,11 @@ function buildRow(preset, model, loaded) {
   const status = create("span", stateText === "" ? "model-picker-state" : "model-picker-state ready", stateText);
   row.append(status);
 
-  if (preset.onDemand === true || (preset.external !== null && preset.external !== undefined)) {
+  if (preset.onDemand === true || (preset.online !== null && preset.online !== undefined)) {
     const badge = create(
       "span",
       "model-picker-state ready",
-      preset.onDemand === true ? "按需" : "外部",
+      preset.onDemand === true ? "按需" : "在线",
     );
     row.append(badge);
     row.addEventListener("click", (event) => {

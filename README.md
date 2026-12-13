@@ -44,10 +44,10 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器；完成的模型可以直接接入为运行方式。
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
 - **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。
-- **账号**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、外部模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时为本地内容设置首个账号密码；之后可以创建独立账号，也可以关闭自助注册。
-- **外部模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力；配置按账号保存。外部图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
+- **账号**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、在线模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时为本地内容设置首个账号密码；之后可以创建独立账号，也可以关闭自助注册。
+- **在线模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力；文本模型可以设置思考强度、思考参数（OpenAI `reasoning_effort` 或 OpenRouter `reasoning`）与上下文窗口；响应中的 `reasoning_content`、`reasoning`、`thinking` 等内容会单独显示。配置按账号保存。在线图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。Hugging Face 模型会对 `HF_ENDPOINT`、`HF_MIRROR` 与官方地址并发测速，按实际下载速度选择镜像并自动回退；OpenVINO 权重下载使用同一套测速，转换使用配置的 Hugging Face 镜像端点。
-- **AI 帮画**：以多模态对话理解创作意图并流式回复；助手从统一外部模型配置中选择模型，按该模型的输入能力发送文本、图片或视频。需要创作时，助手通过原生工具把英文提示词、负向词、运行方式与参考图填入画布，并决定立即绘图还是只准备提示词。附件被接口拒绝时自动改用纯文本。
+- **AI 帮画**：以多模态对话理解创作意图并流式回复；助手从统一在线模型配置中选择模型，按该模型的输入能力发送文本、图片或视频。模型返回思考内容时，对话中会显示可折叠的思考过程，最终回复与工具调用保持独立。对话按账号保存在浏览器本地，刷新后恢复；上下文按模型窗口预算，优先保留最近消息，超出时省略较早内容并在界面显示用量。需要创作时，助手通过原生工具把英文提示词、负向词、运行方式与参考图填入画布，并决定立即绘图还是只准备提示词。附件被接口拒绝时自动改用纯文本。
 - **创作画布**：创作页直接显示最近结果，支持缩放、拖动、图片切换与详情侧栏；生成进度与实时预览叠加在画布内，集成图生图、局部重绘、复用参数、收藏与下载。当前模型不支持的能力会禁用并说明原因。
 - **内容库**：持久化图片与视频结果，支持提示词、模型与通道搜索，按时间、耗时或尺寸排序，按媒体类型与通道筛选；显示总数与分页，并支持批量收藏、移入或移出私密空间与删除。详情查看、NSFW 标记与创作画布共用同一套媒体舞台。
 - **引擎管理**：引擎安装、路径解析、版本识别、最新版本检查、自动更新、状态探测、模型装载与卸载、VigenFlow 权重准备。ComfyUI 的版本显示为本机版本，更新由 ComfyUI Desktop 管理；Ryzen AI 识别 AMD 官方安装并按需运行。
@@ -294,7 +294,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 
 运行时目录 `engines/`、`results/`、`config/`、`.tmp/`、`engines.json` 和 `tunableop_results*.csv` 不进入版本库。
 
-账号注册表保存在 `config/users.json`，密码以 scrypt 加盐哈希保存；登录会话以 SHA-256 摘要保存在 `config/auth-sessions.json`，Cookie 只携带随机令牌。首次启动时设置首个账号密码，现有本地内容会保留给该账号。每个账号统一使用 `config/users/<账号>/` 与 `results/users/<账号>/`；外部模型配置保存在 `config/users/<账号>/external-models.json`。自助注册默认开启，设置 `IGPU_DRAW_ALLOW_REGISTRATION=false` 可以关闭；服务默认只监听本机回环地址。
+账号注册表保存在 `config/users.json`，密码以 scrypt 加盐哈希保存；登录会话以 SHA-256 摘要保存在 `config/auth-sessions.json`，Cookie 只携带随机令牌。首次启动时设置首个账号密码，现有本地内容会保留给该账号。每个账号统一使用 `config/users/<账号>/` 与 `results/users/<账号>/`；在线模型配置保存在 `config/users/<账号>/online-models.json`。自助注册默认开启，设置 `IGPU_DRAW_ALLOW_REGISTRATION=false` 可以关闭；服务默认只监听本机回环地址。
 
 ### 主要接口
 
@@ -313,9 +313,9 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 | POST | `/api/models/ryzenai/cancel` | 取消 Ryzen AI 权重下载 |
 | POST | `/api/models/ryzenai/open` | 打开 Ryzen AI 权重目录 |
 | POST | `/api/models/ryzenai/delete` | 删除 Ryzen AI 权重缓存 |
-| GET | `/api/external-models` | 外部模型供应商、模型与能力汇总 |
-| POST | `/api/external-models/save` | 保存完整的供应商与模型配置 |
-| POST | `/api/external/generate` | 使用外部模型生成文本、图片或视频 |
+| GET | `/api/online-models` | 在线模型供应商、模型与能力汇总 |
+| POST | `/api/online-models/save` | 保存完整的供应商与模型配置 |
+| POST | `/api/online/generate` | 使用在线模型生成文本、图片或视频 |
 | GET | `/api/workflows` | ComfyUI 工作流清单与校验信息 |
 | GET | `/api/workflows/:name` | 查看工作流详情 |
 | POST | `/api/workflows/import` | 导入或替换 API 格式工作流 |
@@ -333,7 +333,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 | GET | `/api/engines/versions` | 检查引擎最新版本 |
 | GET | `/metrics` | 内存、CPU 与 GPU 指标 |
 
-外部模型生成采用 OpenAI 兼容约定：文本使用 `/chat/completions`，图片使用 `/images/generations` 与 `/images/edits`，视频优先使用 `/videos/generations`，缺失时回退到 `/videos` 作业接口与 `/videos/:id/content`。视频生成可能耗时较长。
+在线模型生成采用 OpenAI 兼容约定：文本使用 `/chat/completions`，图片使用 `/images/generations` 与 `/images/edits`，视频优先使用 `/videos/generations`，缺失时回退到 `/videos` 作业接口与 `/videos/:id/content`。视频生成可能耗时较长。
 
 完整路由见 `server/api/`。
 
@@ -341,8 +341,8 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 
 - 服务只监听 `127.0.0.1`，没有账户与访问控制，不要直接暴露到局域网或公网。
 - Civitai API Key 只保存在当前浏览器会话，不写入模型目录或配置文件。
-- 外部模型的供应商地址与 API Key 保存在 `config/users/<账号>/external-models.json`；`config/` 不进入版本库。
-- AI 帮画只在浏览器本地保存所选外部模型、提示词格式与绘图执行方式；供应商地址与 API Key 由外部模型配置统一管理。
+- 在线模型的供应商地址与 API Key 保存在 `config/users/<账号>/online-models.json`；`config/` 不进入版本库。
+- AI 帮画只在浏览器本地保存所选在线模型、提示词格式与绘图执行方式；供应商地址与 API Key 由在线模型配置统一管理。
 - 私密空间使用浏览器本地 PIN 校验，结果文件仍然保存在磁盘上；它不是磁盘加密。
 - 生成的图片可能包含 NSFW 内容，请自行确认存储、展示与分发范围。
 
@@ -369,10 +369,10 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 - **LoRA management**: local LoRA inventory, trigger words, details, channel filtering, and VigenFlow manifest registration.
 - **Model and LoRA sites**: search Civitai, inspect details, choose versions and files, and send downloads to the unified download manager.
 - **Model management**: the Models tab is split into the model library, model files, and import/install sections; the library filters by all, local, each inference engine, and custom models, runtimes in the same family stay together, and weight downloads and local files remain separate.
-- **Accounts**: password login, with an independent content scope per account. The content library, account workflows, custom models, external model configuration, and UI settings are isolated per account; model weights, inference engines, and the download manager are shared. First launch sets the first account password and keeps existing local content with that account; additional accounts can register, or self-registration can be turned off.
-- **External models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities. The configuration is stored per account. External image and video models join the model picker and share the creation, job, result, and library structure with local models.
+- **Accounts**: password login, with an independent content scope per account. The content library, account workflows, custom models, online model configuration, and UI settings are isolated per account; model weights, inference engines, and the download manager are shared. First launch sets the first account password and keeps existing local content with that account; additional accounts can register, or self-registration can be turned off.
+- **Online models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities. Text models can choose a reasoning effort, parameter style (OpenAI `reasoning_effort` or OpenRouter `reasoning`), and context window; `reasoning_content`, `reasoning`, and `thinking` fields are shown separately. The configuration is stored per account. Online image and video models join the model picker and share the creation, job, result, and library structure with local models.
 - **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions. Hugging Face models benchmark `HF_ENDPOINT`, `HF_MIRROR`, and the official endpoint concurrently, choose the fastest mirror, and fall back automatically without losing partial progress. OpenVINO weight downloads use the same benchmark, while conversion uses the configured Hugging Face mirror endpoint.
-- **AI drawing assistant**: multimodal chat answers in a stream. The assistant selects a model from the unified external model configuration and sends text, images, or video according to that model's input capabilities. When creation is needed, it fills English prompts, negative prompts, a runnable preset, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Attachments fall back to text-only when the endpoint rejects them.
+- **AI drawing assistant**: multimodal chat answers in a stream. The assistant selects a model from the unified online model configuration and sends text, images, or video according to that model's input capabilities. When a model returns reasoning, the conversation shows a collapsible thinking block while the final reply and tool calls stay separate. Conversations are stored locally per account and restored after reload; context is budgeted against the model window, keeps the newest messages, and shows usage in the interface. When creation is needed, it fills English prompts, negative prompts, a runnable preset, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Attachments fall back to text-only when the endpoint rejects them.
 - **Content library**: persistent image and video results with prompt, model, and channel search; sorting by time, duration, or size; media and channel filters; total counts and pagination; and bulk favorite, private-space, and delete actions. The detail viewer, NSFW flags, and creation canvas share the same media stage.
 - **Engine management**: installation, path resolution, version detection, latest-release checks, updates, status probing, model load and unload, and VigenFlow weight preparation. ComfyUI shows its local version and is updated through ComfyUI Desktop; Ryzen AI detects the AMD installation and runs on demand.
 - **Resource monitoring**: unified memory, dedicated GPU memory, shared GPU memory, and CPU usage.
@@ -595,7 +595,7 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 
 `engines/`, `results/`, `config/`, `.tmp/`, `engines.json`, and `tunableop_results*.csv` are local runtime data and are excluded from version control.
 
-The account registry lives in `config/users.json`; passwords are stored as salted scrypt hashes, and login sessions as SHA-256 digests in `config/auth-sessions.json` with only random tokens in cookies. First launch sets the first account password and assigns existing local content to that account. Each account uses `config/users/<account>/` and `results/users/<account>/`; external model configuration lives in `config/users/<account>/external-models.json`. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the server continues to listen only on the loopback address.
+The account registry lives in `config/users.json`; passwords are stored as salted scrypt hashes, and login sessions as SHA-256 digests in `config/auth-sessions.json` with only random tokens in cookies. First launch sets the first account password and assigns existing local content to that account. Each account uses `config/users/<account>/` and `results/users/<account>/`; online model configuration lives in `config/users/<account>/online-models.json`. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the server continues to listen only on the loopback address.
 
 ### Core API
 
@@ -614,9 +614,9 @@ The account registry lives in `config/users.json`; passwords are stored as salte
 | POST | `/api/models/ryzenai/cancel` | Cancel a Ryzen AI weight download |
 | POST | `/api/models/ryzenai/open` | Open a Ryzen AI weight directory |
 | POST | `/api/models/ryzenai/delete` | Delete a Ryzen AI weight cache |
-| GET | `/api/external-models` | External providers, models, and capability summary |
-| POST | `/api/external-models/save` | Save the complete provider and model configuration |
-| POST | `/api/external/generate` | Generate text, images, or video with an external model |
+| GET | `/api/online-models` | Online providers, models, and capability summary |
+| POST | `/api/online-models/save` | Save the complete provider and model configuration |
+| POST | `/api/online/generate` | Generate text, images, or video with an online model |
 | GET | `/api/workflows` | Workflow list and validation details |
 | GET | `/api/workflows/:name` | Inspect a workflow |
 | POST | `/api/workflows/import` | Import or replace an API-format workflow |
@@ -634,7 +634,7 @@ The account registry lives in `config/users.json`; passwords are stored as salte
 | GET | `/api/engines/versions` | Check latest engine releases |
 | GET | `/metrics` | Memory, CPU, and GPU metrics |
 
-External generation follows OpenAI-compatible conventions: text uses `/chat/completions`, images use `/images/generations` and `/images/edits`, and video prefers `/videos/generations` with a fallback to the `/videos` job API and `/videos/:id/content`. Video generation can take a while.
+Online generation follows OpenAI-compatible conventions: text uses `/chat/completions`, images use `/images/generations` and `/images/edits`, and video prefers `/videos/generations` with a fallback to the `/videos` job API and `/videos/:id/content`. Video generation can take a while.
 
 See `server/api/` for the full route table.
 
@@ -642,7 +642,7 @@ See `server/api/` for the full route table.
 
 - The server binds to `127.0.0.1` and requires a password login. Sessions are stored server-side and all API requests are scoped to the authenticated account; exposing the service beyond the loopback interface still requires your own network controls.
 - Civitai API keys stay in the current browser session and are not written to model directories or configuration files.
-- External provider endpoints and API keys live in `config/users/<account>/external-models.json`; `config/` is excluded from version control.
-- The AI drawing assistant stores only the selected external model, prompt style, and drawing execution mode in browser local storage; provider endpoints and API keys are managed by the external model configuration.
+- Online provider endpoints and API keys live in `config/users/<account>/online-models.json`; `config/` is excluded from version control.
+- The AI drawing assistant stores only the selected online model, prompt style, and drawing execution mode in browser local storage; provider endpoints and API keys are managed by the online model configuration.
 - The private space uses a browser-local PIN check. Result files remain on disk; it is not disk encryption.
 - Generated images may contain NSFW content. Confirm where they are stored, displayed, and distributed.

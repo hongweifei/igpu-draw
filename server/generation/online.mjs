@@ -1,11 +1,12 @@
-// 外部模型生成：按模型声明的输出能力调用 OpenAI 兼容的文本、图片与视频接口。
+// 在线模型生成：按模型声明的输出能力调用 OpenAI 兼容的文本、图片与视频接口。
 //
 // 文本走 /chat/completions；图片走 /images/generations 或 /images/edits；
 // 视频优先走同步 /videos/generations，再回退到 /videos 作业接口。
-// 供应商地址与密钥来自统一外部模型配置，浏览器不接触密钥。
+// 供应商地址与密钥来自统一在线模型配置，浏览器不接触密钥。
 
 import { sleep } from "../core/util.mjs";
-import { externalModel } from "../models/external.mjs";
+import { onlineModel } from "../models/online.mjs";
+import { reasoningParams, reasoningText, splitContent } from "./reasoning.mjs";
 
 const TEXT_TIMEOUT_MS = 180000;
 const IMAGE_TIMEOUT_MS = 300000;
@@ -157,6 +158,7 @@ async function generateText(provider, model, prompt, media) {
       messages: [{ role: "user", content: mediaContentParts(prompt, media) }],
       temperature: 0.7,
       max_tokens: 2000,
+      ...reasoningParams(model),
     }),
     signal: AbortSignal.timeout(TEXT_TIMEOUT_MS),
   });
@@ -170,15 +172,24 @@ async function generateText(provider, model, prompt, media) {
   } catch {
     throw new Error("文本接口返回的不是 JSON");
   }
-  const message = payload.choices?.[0]?.message?.content
-    ?? payload.output_text
-    ?? payload.text
-    ?? payload.output;
-  const result = textFromMessage(message);
+  const message = payload.choices?.[0]?.message ?? {};
+  const parts = splitContent(message.content);
+  const reasoning = [
+    reasoningText(message.reasoning_content ?? message.reasoning ?? message.reasoning_details ?? message.thinking ?? message.analysis),
+    parts.reasoning,
+  ].join("").trim();
+  const result = (
+    parts.text
+    || textFromMessage(payload.output_text ?? payload.text ?? payload.output)
+  ).trim();
   if (result === "") {
     throw new Error("文本接口没有返回内容");
   }
-  return { output: "text", text: result };
+  return {
+    output: "text",
+    text: result,
+    ...(reasoning === "" ? {} : { reasoning }),
+  };
 }
 
 function imagePayloadResult(payload) {
@@ -414,22 +425,22 @@ async function generateVideo(provider, model, prompt, media, size) {
   return sync ?? await generateVideoJob(provider, model, prompt, media, size);
 }
 
-export async function generateExternalModel(payload) {
-  const externalModelId = typeof payload.externalModelId === "string" ? payload.externalModelId.trim() : "";
-  const resolved = externalModel(externalModelId);
+export async function generateOnlineModel(payload) {
+  const onlineModelId = typeof payload.onlineModelId === "string" ? payload.onlineModelId.trim() : "";
+  const resolved = onlineModel(onlineModelId);
   if (resolved === null) {
-    throw new Error("请选择外部模型");
+    throw new Error("请选择在线模型");
   }
   const model = resolved.model;
   const output = typeof payload.output === "string" ? payload.output : "";
   if (!model.output.includes(output)) {
-    throw new Error("该外部模型不支持所选输出类型");
+    throw new Error("该在线模型不支持所选输出类型");
   }
   const prompt = typeof payload.prompt === "string" ? payload.prompt.trim().slice(0, 6000) : "";
   const media = cleanMedia(payload.media);
   for (const item of media) {
     if (!model.input.includes(mediaKind(item))) {
-      throw new Error(`该外部模型不接受${mediaKind(item) === "image" ? "图片" : "视频"}输入`);
+      throw new Error(`该在线模型不接受${mediaKind(item) === "image" ? "图片" : "视频"}输入`);
     }
   }
   if (prompt === "" && media.length === 0) {

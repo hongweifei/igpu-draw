@@ -209,8 +209,8 @@ function renderNotice() {
   if (features.mask) {
     messages.push("局部重绘只使用第一张参考图。");
   }
-  if (preset.channel === "external") {
-    messages.push(preset.external?.output === "video" ? "外部视频生成可能需要较长时间。" : "由外部模型生成，参数由供应商接口决定。");
+  if (preset.channel === "online") {
+    messages.push(preset.online?.output === "video" ? "在线视频生成可能需要较长时间。" : "由在线模型生成，参数由供应商接口决定。");
   }
   if (preset.channel === "ryzenai") {
     messages.push("Ryzen AI 按需运行，首次使用会下载官方量化模型。");
@@ -305,18 +305,18 @@ export function syncControls() {
   const samplerReady = channel === "sd-cpp" || channel === "thenoise";
   el.samplerSelect.disabled = !samplerReady || state.samplers.length === 0;
   el.schedulerSelect.disabled = channel !== "sd-cpp" || state.schedulers.length === 0;
-  const external = channel === "external";
-  if (external) {
+  const online = channel === "online";
+  if (online) {
     el.steps.value = "1";
     el.count.value = "1";
   }
-  el.steps.disabled = external;
-  el.cfg.disabled = external;
-  el.count.disabled = external;
-  el.denoisingStrength.disabled = external;
-  el.randomSeedMode.disabled = external;
-  el.randomSeed.disabled = external || randomSeed;
-  el.seed.disabled = external || randomSeed;
+  el.steps.disabled = online;
+  el.cfg.disabled = online;
+  el.count.disabled = online;
+  el.denoisingStrength.disabled = online;
+  el.randomSeedMode.disabled = online;
+  el.randomSeed.disabled = online || randomSeed;
+  el.seed.disabled = online || randomSeed;
   const previewReady = channelSupportsPreview(channel);
   el.previewEnabled.disabled = !previewReady;
   el.previewEnabled.title = previewReady

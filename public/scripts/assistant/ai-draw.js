@@ -4,7 +4,7 @@ import { postEventStream } from "../core/api.js";
 import { blobToBase64, el, setStatus } from "../core/dom.js";
 import { revealTab } from "../core/layout.js";
 import { writeSettings } from "../core/settings.js";
-import { MODES, availablePresets, currentPreset, state } from "../core/store.js";
+import { CHAT_KEY, MODES, availablePresets, currentPreset, readStored, removeStored, state, writeStored } from "../core/store.js";
 import { create } from "../core/ui.js";
 import { addReferences } from "../generation/references.js";
 import {
@@ -15,10 +15,10 @@ import {
   updateAssistantStyle,
 } from "./settings.js";
 import {
-  externalModelById,
-  externalModelLabel,
-  loadExternalOptions,
-} from "../models/external-options.js";
+  onlineModelById,
+  onlineModelLabel,
+  loadOnlineOptions,
+} from "../models/online-options.js";
 const INSPIRATIONS = [
   [
     {
@@ -94,6 +94,96 @@ let previousFocus = null;
 let candidates = [];
 
 
+function toolHistoryText(call) {
+  const args = call?.arguments ?? {};
+  const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
+  const preset = typeof args.presetId === "string" && args.presetId !== "" ? ` · ${args.presetId}` : "";
+  return `[工具 ${call.name}${preset}：${prompt}]`;
+}
+
+function historyText(item) {
+  if (typeof item.history === "string" && item.history !== "") {
+    return item.history;
+  }
+  if (item.result === undefined) {
+    return item.content ?? "";
+  }
+  const calls = Array.isArray(item.result.toolCalls)
+    ? item.result.toolCalls.map(toolHistoryText).filter((value) => value !== "")
+    : [];
+  return [item.result.reply ?? "", ...calls].filter((value) => value !== "").join("\n");
+}
+
+function persistChat() {
+  const saved = messages
+    .slice(-40)
+    .map((item) => {
+      const content = item.result?.reply ?? item.content ?? "";
+      const history = historyText(item);
+      if (content === "" && history === "") {
+        return null;
+      }
+      return {
+        role: item.role,
+        content: content.slice(0, 12000),
+        history: history.slice(0, 16000),
+        ...(item.result?.reasoning === undefined ? {} : { reasoning: item.result.reasoning.slice(0, 16000) }),
+      };
+    })
+    .filter((item) => item !== null);
+  try {
+    writeStored(CHAT_KEY, saved);
+  } catch {
+    removeStored(CHAT_KEY);
+  }
+}
+
+function restoreChat() {
+  const saved = readStored(CHAT_KEY);
+  if (!Array.isArray(saved)) {
+    return;
+  }
+  messages = saved
+    .filter((item) => item !== null && typeof item === "object" && (item.role === "user" || item.role === "assistant"))
+    .map((item) => {
+      const content = typeof item.content === "string" ? item.content : "";
+      const history = typeof item.history === "string" ? item.history : content;
+      if (item.role === "user") {
+        return { role: "user", content, history };
+      }
+      return {
+        role: "assistant",
+        content,
+        history,
+        result: {
+          reply: content,
+          toolCalls: [],
+          ...(typeof item.reasoning === "string" && item.reasoning !== "" ? { reasoning: item.reasoning } : {}),
+        },
+      };
+    });
+}
+
+function updateContextUsage(usage) {
+  const node = el.aiDrawContextUsage;
+  if (usage === null || usage === undefined || !Number.isFinite(Number(usage.limit))) {
+    node.hidden = true;
+    node.textContent = "";
+    node.title = "";
+    return;
+  }
+  const compact = (value) => (value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(value));
+  const used = Number(usage.used) || 0;
+  const limit = Number(usage.limit) || 0;
+  node.hidden = false;
+  node.textContent = `上下文 ${compact(used)} / ${compact(limit)}`;
+  node.classList.toggle("is-warning", limit > 0 && used / limit > 0.9);
+  const dropped = Number(usage.droppedMessages) || 0;
+  node.title = dropped > 0
+    ? `已发送 ${usage.historyMessages} 条历史，省略 ${dropped} 条较早消息`
+    : `已发送 ${usage.historyMessages} 条历史`;
+}
+
 function clearError() {
   el.aiDrawError.hidden = true;
   el.aiDrawError.textContent = "";
@@ -115,7 +205,7 @@ function mediaKind(file) {
 }
 
 function selectedModel(settings = assistantSettings()) {
-  return externalModelById(settings.externalModelId);
+  return onlineModelById(settings.onlineModelId);
 }
 
 function mediaAccepted(settings, kind) {
@@ -193,7 +283,7 @@ function addCandidates(files) {
   const settings = assistantSettings();
   const accepted = acceptedMedia(settings);
   if (accepted.length === 0) {
-    showError("当前外部模型没有启用附件输入。");
+    showError("当前在线模型没有启用附件输入。");
     return;
   }
   let added = false;
@@ -211,7 +301,7 @@ function addCandidates(files) {
     added = true;
   }
   if (rejected) {
-    showError(`当前外部模型只接受${accepted.map((kind) => (kind === "image" ? "图片" : "视频")).join("与")}。`);
+    showError(`当前在线模型只接受${accepted.map((kind) => (kind === "image" ? "图片" : "视频")).join("与")}。`);
   } else {
     clearError();
   }
@@ -244,7 +334,7 @@ function renderContext() {
     preset === null ? "未选择模型" : preset.label,
     MODES[state.mode].label,
     `${el.width.value} × ${el.height.value}`,
-    selected === null ? "外部模型未配置" : `${selected.provider.name} · ${externalModelLabel(selected.model)}`,
+    selected === null ? "在线模型未配置" : `${selected.provider.name} · ${onlineModelLabel(selected.model)}`,
   ];
   const images = candidates.filter((item) => candidateKind(item) === "image").length;
   const videos = candidates.filter((item) => candidateKind(item) === "video").length;
@@ -305,7 +395,7 @@ function intro() {
   );
   if (!assistantConfigured()) {
     box.append(
-      create("p", "hint", "助手尚未配置。先在右上角选择外部模型，保存后就能开始对话。"),
+      create("p", "hint", "助手尚未配置。先在右上角选择在线模型，保存后就能开始对话。"),
     );
   }
   const cards = create("div", "ai-draw-cards");
@@ -448,8 +538,23 @@ function toolCard(result, call) {
   return box;
 }
 
+function reasoningDetails(text, open = false) {
+  if (typeof text !== "string" || text.trim() === "") {
+    return null;
+  }
+  const details = create("details", "ai-message-thinking");
+  details.open = open;
+  details.append(create("summary", "", open ? "思考中…" : "思考过程"));
+  details.append(create("p", "", text));
+  return details;
+}
+
 function resultBubble(result) {
   const message = create("div", "ai-message assistant");
+  const thinking = reasoningDetails(result.reasoning);
+  if (thinking !== null) {
+    message.append(thinking);
+  }
   message.append(create("p", "ai-message-reply", result.reply || "已准备好结果。"));
   const calls = Array.isArray(result.toolCalls) ? result.toolCalls : [];
   for (const call of calls) {
@@ -491,21 +596,36 @@ function updateStreaming() {
     return;
   }
   const hasReply = streaming.reply !== "";
+  const hasReasoning = streaming.reasoning !== "";
   streamNodes.spinner.hidden = hasReply;
   streamNodes.reply.textContent = hasReply ? streaming.reply : "正在理解画面…";
+  if (streamNodes.thinking !== null) {
+    streamNodes.thinking.hidden = !hasReasoning;
+    if (hasReasoning) {
+      streamNodes.thinking.open = !hasReply;
+      streamNodes.thinkingText.textContent = streaming.reasoning;
+    }
+  }
   streamNodes.status.textContent = streaming.mediaFallback
     ? "附件未发送，正在改用文字…"
-    : "正在生成…";
+    : hasReasoning && !hasReply
+      ? "正在思考…"
+      : "正在生成…";
   el.aiDrawChat.scrollTop = el.aiDrawChat.scrollHeight;
 }
 
 function streamingBubble() {
   const message = create("div", "ai-message assistant streaming");
   const spinner = create("span", "ai-draw-message-spinner");
+  const thinking = create("details", "ai-message-thinking");
+  thinking.hidden = true;
+  thinking.append(create("summary", "", "思考中…"));
+  const thinkingText = create("p", "");
+  thinking.append(thinkingText);
   const reply = create("p", "ai-message-reply");
   const status = create("span", "ai-message-stream-status", "正在连接…");
-  message.append(spinner, reply, status);
-  streamNodes = { spinner, reply, status };
+  message.append(spinner, thinking, reply, status);
+  streamNodes = { spinner, thinking, thinkingText, reply, status };
   updateStreaming();
   return message;
 }
@@ -563,7 +683,7 @@ async function send() {
   }
   if (!assistantConfigured()) {
     try {
-      await loadExternalOptions();
+      await loadOnlineOptions();
     } catch (error) {
       showError(error.message);
       return;
@@ -578,12 +698,12 @@ async function send() {
   }
   const selected = selectedModel(settings);
   if (selected === null) {
-    showError("请选择外部模型。");
-    openAssistantSettings("请选择外部模型。");
+    showError("请选择在线模型。");
+    openAssistantSettings("请选择在线模型。");
     return;
   }
   if (content !== "" && !selected.model.input.includes("text")) {
-    showError("当前外部模型未启用文本输入，请只发送图片或视频。");
+    showError("当前在线模型未启用文本输入，请只发送图片或视频。");
     el.aiDrawInput.focus();
     return;
   }
@@ -602,19 +722,18 @@ async function send() {
   }
 
   clearError();
-  const previousMessages = messages.slice(-10).map((item) => ({
+  const previousMessages = messages.slice(-40).map((item) => ({
     role: item.role,
-    content: item.role === "assistant" && item.result !== undefined
-      ? item.result.reply || "已生成提示词。"
-      : item.content,
+    content: historyText(item) || (item.role === "assistant" ? "已生成提示词。" : item.content),
   }));
   messages.push({ role: "user", content, media: candidateMedia });
+  persistChat();
   candidates = [];
   renderCandidates();
   renderContext();
   el.aiDrawInput.value = "";
   el.aiDrawInput.style.height = "";
-  streaming = { reply: "", mediaFallback: false };
+  streaming = { reply: "", reasoning: "", mediaFallback: false };
   busy = true;
   el.aiDrawSend.disabled = true;
   el.aiDrawSend.textContent = "生成中";
@@ -640,9 +759,14 @@ async function send() {
         width: Number(el.width.value),
         height: Number(el.height.value),
         referenceCount: state.references.length,
+        prompt: el.prompt.value.trim(),
+        negativePrompt: el.negativePrompt.value.trim(),
       },
     }, (event, data) => {
       if (event === "meta") {
+        if (data.context !== undefined) {
+          updateContextUsage(data.context);
+        }
         if (data.mediaFallback === true && streaming !== null) {
           streaming.mediaFallback = true;
           renderContext();
@@ -660,6 +784,13 @@ async function send() {
         updateStreaming();
         return;
       }
+      if (event === "reasoning") {
+        if (streaming !== null && typeof data.value === "string") {
+          streaming.reasoning = data.value;
+          updateStreaming();
+        }
+        return;
+      }
       if (event === "done") {
         const result = data;
         result.candidateImages = candidateImages;
@@ -673,6 +804,7 @@ async function send() {
           content: result.reply || "已生成提示词。",
           result,
         });
+        persistChat();
         streaming = null;
         streamNodes = null;
         finished = true;
@@ -703,6 +835,7 @@ async function send() {
     streamNodes = null;
     showError(error.message);
     messages.push({ role: "assistant", content: `生成失败：${error.message}` });
+    persistChat();
     renderChat();
     setStatus("AI 帮画失败", error.message);
   } finally {
@@ -725,7 +858,7 @@ export function openAiDraw() {
   renderChat();
   el.aiDrawOverlay.hidden = false;
   el.aiDrawInput.focus();
-  void loadExternalOptions().then(refreshConfig).catch((error) => showError(error.message));
+  void loadOnlineOptions().then(refreshConfig).catch((error) => showError(error.message));
 }
 
 export function closeAiDraw() {
@@ -757,6 +890,8 @@ function resetChat() {
   }
   revokeMessageMedia();
   messages = [];
+  removeStored(CHAT_KEY);
+  updateContextUsage(null);
   streaming = null;
   streamNodes = null;
   clearCandidates();
@@ -770,6 +905,7 @@ function resetChat() {
 }
 
 export function startAiDraw() {
+  restoreChat();
   el.aiDrawOpen.addEventListener("click", openAiDraw);
   el.aiDrawClose.addEventListener("click", closeAiDraw);
   el.aiDrawReset.addEventListener("click", resetChat);
@@ -809,6 +945,6 @@ export function startAiDraw() {
     }
   });
   document.addEventListener("assistant-settings-changed", refreshConfig);
-  document.addEventListener("external-options-changed", refreshConfig);
+  document.addEventListener("online-options-changed", refreshConfig);
   document.addEventListener("model-selected", renderContext);
 }

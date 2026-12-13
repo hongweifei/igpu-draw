@@ -1,6 +1,6 @@
 // 模型目录：预设合并、通道能力与请求校验。
 //
-// 预设数据按来源拆分到 presets 目录；这里负责组合内置、外部、按需与用户模型，
+// 预设数据按来源拆分到 presets 目录；这里负责组合内置、在线、按需与用户模型，
 // 并给出前端选择器需要的统一视图。
 
 import { channelPriority, compareByChannel, hardwareProfile } from "../core/hardware.mjs";
@@ -10,14 +10,14 @@ import { customPresets } from "./custom.mjs";
 import { CHANNELS, channelLabel, findChannel, presetModelId, presetModelLabel, promptStyleLabel } from "./channels.mjs";
 import { PRESETS } from "./presets/local.mjs";
 import { ryzenAiPresets } from "./presets/ryzenai.mjs";
-import { externalGenerationPresets } from "./presets/external.mjs";
+import { onlineGenerationPresets } from "./presets/online.mjs";
 import { openvinoPresets } from "./presets/openvino.mjs";
 import { thenoisePresets } from "./presets/thenoise.mjs";
 
 export { PRESETS } from "./presets/local.mjs";
 export { channelLabel, presetModelId, presetModelLabel, promptStyleLabel } from "./channels.mjs";
 
-// 内置预设、外部模型与用户自定义模型合并后的完整目录。
+// 内置预设、在线模型与用户自定义模型合并后的完整目录。
 export function allPresets() {
   const custom = customPresets();
   const attached = new Set(
@@ -28,7 +28,7 @@ export function allPresets() {
   const installed = installedCheckpointPresets().filter(
     (preset) => !attached.has(preset.config.checkpoint),
   );
-  return [...PRESETS, ...thenoisePresets(), ...ryzenAiPresets(), ...openvinoPresets(), ...comfyuiRecipePresets(), ...externalGenerationPresets(), ...custom, ...installed];
+  return [...PRESETS, ...thenoisePresets(), ...ryzenAiPresets(), ...openvinoPresets(), ...comfyuiRecipePresets(), ...onlineGenerationPresets(), ...custom, ...installed];
 }
 
 // 当前 VigenFlow 模型接收的基础模型；站点下载用它判定能否注册。
@@ -83,7 +83,7 @@ export function presetReferenceLimit(preset) {
   if (preset.channel === "sd-cpp") {
     return config.nativeReferences === true ? channel.references : 1;
   }
-  if (preset.channel === "external") {
+  if (preset.channel === "online") {
     return config.referenceLimit ?? 0;
   }
   if (preset.channel === "ryzenai") {
@@ -163,7 +163,7 @@ export function catalogView(backend) {
       loraLimit: presetLoraLimit(preset),
       custom: preset.custom === true,
       npu: preset.channel === "npu" ? preset.config : null,
-      external: preset.external ?? null,
+      online: preset.online ?? null,
       fixedBatch: preset.fixedBatch === true,
     })),
     channels,

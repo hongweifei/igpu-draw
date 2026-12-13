@@ -1,4 +1,4 @@
-// 外部模型：多个供应商与模型，声明文本、图片、视频输入输出能力。
+// 在线模型：多个供应商与模型，声明文本、图片、视频输入输出能力。
 
 import { getJson, postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
@@ -30,6 +30,9 @@ function cloneDraft(view) {
       label: model.label,
       input: [...model.input],
       output: [...model.output],
+      reasoning: model.reasoning ?? "default",
+      reasoningStyle: model.reasoningStyle ?? "openai",
+      contextWindow: model.contextWindow ?? 32768,
     })),
   };
 }
@@ -50,6 +53,15 @@ function field(label, value, onInput, options = {}) {
   input.type = options.type ?? "text";
   input.value = value;
   input.autocomplete = "off";
+  if (options.min !== undefined) {
+    input.min = String(options.min);
+  }
+  if (options.max !== undefined) {
+    input.max = String(options.max);
+  }
+  if (options.step !== undefined) {
+    input.step = String(options.step);
+  }
   if (options.placeholder !== undefined) {
     input.placeholder = options.placeholder;
   }
@@ -61,10 +73,28 @@ function field(label, value, onInput, options = {}) {
   return box;
 }
 
+function selectField(label, value, options, onChange) {
+  const box = create("label", "field");
+  box.append(create("span", "field-label", label));
+  const select = create("select");
+  for (const [id, text] of options) {
+    const option = create("option", "", text);
+    option.value = id;
+    select.append(option);
+  }
+  select.value = value;
+  select.addEventListener("change", () => {
+    onChange(select.value);
+    markDirty();
+  });
+  box.append(select);
+  return box;
+}
+
 function modalityPicker(model, key) {
-  const row = create("div", "external-modalities");
+  const row = create("div", "online-modalities");
   for (const modality of MODALITIES) {
-    const option = create("label", "external-modality");
+    const option = create("label", "online-modality");
     const input = create("input");
     input.type = "checkbox";
     input.checked = model[key].includes(modality);
@@ -86,8 +116,8 @@ function modalityPicker(model, key) {
 
 function providerCard(provider) {
   const models = providerModels(provider.id);
-  const card = create("section", "external-provider");
-  const head = create("div", "external-provider-head");
+  const card = create("section", "online-provider");
+  const head = create("div", "online-provider-head");
   head.append(badge("供应商", "channel"));
   const providerTitle = create("strong", "", provider.name === "" ? "未命名供应商" : provider.name);
   head.append(providerTitle);
@@ -104,7 +134,7 @@ function providerCard(provider) {
   head.append(remove);
   card.append(head);
 
-  const fields = create("div", "external-fields");
+  const fields = create("div", "online-fields");
   fields.append(
     field("名称", provider.name, (value) => {
       provider.name = value;
@@ -126,6 +156,9 @@ function providerCard(provider) {
       label: "",
       input: ["text"],
       output: ["text"],
+      reasoning: "default",
+      reasoningStyle: "openai",
+      contextWindow: 32768,
     });
     markDirty();
     render();
@@ -138,10 +171,10 @@ function providerCard(provider) {
     return card;
   }
 
-  const list = create("div", "external-models");
+  const list = create("div", "online-models");
   for (const model of models) {
-    const item = create("article", "external-model");
-    const itemHead = create("div", "external-model-head");
+    const item = create("article", "online-model");
+    const itemHead = create("div", "online-model-head");
     const modelTitle = create("strong", "", model.label === "" ? "未命名模型" : model.label);
     itemHead.append(modelTitle);
     itemHead.append(makeButton("删除模型", "ghost tiny danger-text", () => {
@@ -151,7 +184,7 @@ function providerCard(provider) {
     }));
     item.append(itemHead);
 
-    const modelFields = create("div", "external-fields");
+    const modelFields = create("div", "online-fields");
     modelFields.append(
       field("显示名称", model.label, (value) => {
         model.label = value;
@@ -161,15 +194,34 @@ function providerCard(provider) {
     );
     item.append(modelFields);
 
-    const capabilities = create("div", "external-capabilities");
-    const input = create("div", "external-capability");
+    const capabilities = create("div", "online-capabilities");
+    const input = create("div", "online-capability");
     input.append(create("span", "field-label", "输入支持"));
     input.append(modalityPicker(model, "input"));
-    const output = create("div", "external-capability");
+    const output = create("div", "online-capability");
     output.append(create("span", "field-label", "输出支持"));
     output.append(modalityPicker(model, "output"));
     capabilities.append(input, output);
     item.append(capabilities);
+    if (model.output.includes("text")) {
+      const reasoningRow = create("div", "online-fields online-reasoning");
+      reasoningRow.append(
+        selectField("思考强度", model.reasoning ?? "default", [
+          ["default", "模型默认"],
+          ["low", "低"],
+          ["medium", "中"],
+          ["high", "高"],
+        ], (value) => { model.reasoning = value; }),
+        selectField("思考参数", model.reasoningStyle ?? "openai", [
+          ["openai", "OpenAI · reasoning_effort"],
+          ["openrouter", "OpenRouter · reasoning"],
+        ], (value) => { model.reasoningStyle = value; }),
+        field("上下文窗口", String(model.contextWindow ?? 32768), (value) => {
+          model.contextWindow = Number(value) || 32768;
+        }, { type: "number", min: 4096, max: 2000000, step: 1024, placeholder: "32768" }),
+      );
+      item.append(reasoningRow);
+    }
     list.append(item);
   }
   card.append(list);
@@ -177,7 +229,7 @@ function providerCard(provider) {
 }
 
 function summaryRow() {
-  const row = create("div", "external-toolbar");
+  const row = create("div", "online-toolbar");
   const copy = create("div");
   const providers = draft?.providers.length ?? 0;
   const models = draft?.models.length ?? 0;
@@ -201,13 +253,13 @@ function render() {
   const scroll = el.modelBody.scrollTop;
   el.modelBody.replaceChildren();
   if (draft === null) {
-    el.modelBody.append(create("p", "hint", "正在读取外部模型配置…"));
+    el.modelBody.append(create("p", "hint", "正在读取在线模型配置…"));
     return;
   }
   el.modelBody.append(summaryRow());
   if (draft.providers.length === 0) {
     const empty = create("div", "resource-summary");
-    empty.append(create("strong", "", "尚未配置外部模型"));
+    empty.append(create("strong", "", "尚未配置在线模型"));
     empty.append(create("span", "hint", "新增供应商后，为它的模型选择输入与输出能力。"));
     el.modelBody.append(empty);
   } else {
@@ -218,7 +270,7 @@ function render() {
   el.modelBody.scrollTop = scroll;
 }
 
-export async function loadExternalModels(force = false) {
+export async function loadOnlineModels(force = false) {
   if (draft !== null && !force) {
     render();
     statusText(`${draft.providers.length} 个供应商 · ${draft.models.length} 个模型${dirty ? " · 未保存" : ""}`);
@@ -228,47 +280,47 @@ export async function loadExternalModels(force = false) {
     return;
   }
   const ticket = ++requestSeq;
-  statusText("正在读取外部模型…");
+  statusText("正在读取在线模型…");
   try {
-    const view = await getJson("/api/external-models");
+    const view = await getJson("/api/online-models");
     if (ticket !== requestSeq) {
       return;
     }
     draft = cloneDraft(view);
     dirty = false;
-    if (modelState.activeTab === "external") {
+    if (modelState.activeTab === "online") {
       render();
       const summary = view.summary;
       statusText(`${summary.providers} 个供应商 · ${summary.models} 个模型`);
     }
   } catch (error) {
-    statusText(`读取外部模型失败：${error.message}`);
+    statusText(`读取在线模型失败：${error.message}`);
     render();
   }
 }
 
-export async function saveExternalModels() {
+export async function saveOnlineModels() {
   if (saving || draft === null) {
     return;
   }
   saving = true;
-  el.modelExternalSave.disabled = true;
-  statusText("正在保存外部模型…");
+  el.modelOnlineSave.disabled = true;
+  statusText("正在保存在线模型…");
   try {
-    const view = await postJson("/api/external-models/save", draft);
+    const view = await postJson("/api/online-models/save", draft);
     draft = cloneDraft(view);
     dirty = false;
     render();
-    document.dispatchEvent(new CustomEvent("external-models-changed", { detail: view }));
+    document.dispatchEvent(new CustomEvent("online-models-changed", { detail: view }));
     statusText(`已保存 ${view.summary.providers} 个供应商 · ${view.summary.models} 个模型`);
-    setStatus("外部模型已保存", `${view.summary.providers} 个供应商 · ${view.summary.models} 个模型`);
-    showToast("外部模型已保存", { detail: "配置已写入 config/external-models.json", kind: "success" });
+    setStatus("在线模型已保存", `${view.summary.providers} 个供应商 · ${view.summary.models} 个模型`);
+    showToast("在线模型已保存", { detail: "配置已写入 config/online-models.json", kind: "success" });
   } catch (error) {
     statusText(`保存失败：${error.message}`);
-    setStatus("外部模型保存失败", error.message);
-    showToast("外部模型保存失败", { detail: error.message, kind: "error" });
+    setStatus("在线模型保存失败", error.message);
+    showToast("在线模型保存失败", { detail: error.message, kind: "error" });
   } finally {
     saving = false;
-    el.modelExternalSave.disabled = false;
+    el.modelOnlineSave.disabled = false;
   }
 }

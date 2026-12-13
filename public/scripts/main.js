@@ -42,7 +42,7 @@ function refreshCatalog() {
   });
 }
 
-document.addEventListener("external-models-changed", refreshCatalog);
+document.addEventListener("online-models-changed", refreshCatalog);
 document.addEventListener("model-catalog-changed", refreshCatalog);
 
 async function boot() {

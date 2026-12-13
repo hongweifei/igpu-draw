@@ -1,11 +1,11 @@
-// 外部图片与视频模型的预设。
+// 在线图片与视频模型的预设。
 
-import { externalModelsView } from "../external.mjs";
+import { onlineModelsView } from "../online.mjs";
 
-const EXTERNAL_OUTPUT_LABELS = { image: "图片", video: "视频" };
+const ONLINE_OUTPUT_LABELS = { image: "图片", video: "视频" };
 
-export function externalGenerationPresets() {
-  return externalModelsView().models
+export function onlineGenerationPresets() {
+  return onlineModelsView().models
     .filter((model) => model.input.includes("text") && (model.output.includes("image") || model.output.includes("video")))
     .map((model) => {
       const output = model.output.includes("image") ? "image" : "video";
@@ -14,11 +14,11 @@ export function externalGenerationPresets() {
         .filter((item) => item !== "")
         .join("、");
       return {
-        id: `external:${model.id}`,
+        id: `online:${model.id}`,
         label: `${model.label}（${model.providerName}）`,
-        note: `外部${EXTERNAL_OUTPUT_LABELS[output]} · 输入 ${inputs}`,
-        recipe: "external",
-        modelId: `external:${model.providerId}`,
+        note: `在线${ONLINE_OUTPUT_LABELS[output]} · 输入 ${inputs}`,
+        recipe: "online",
+        modelId: `online:${model.providerId}`,
         family: model.providerName,
         modelLabel: model.providerName,
         promptStyle: "natural",
@@ -29,10 +29,10 @@ export function externalGenerationPresets() {
         sizeMultiple: 64,
         maxSize: 4096,
         stepsOptions: [1],
-        channel: "external",
+        channel: "online",
         siteBaseModels: [],
         config: { referenceLimit },
-        external: {
+        online: {
           modelId: model.id,
           output,
           providerId: model.providerId,

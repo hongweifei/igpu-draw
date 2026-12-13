@@ -1,10 +1,10 @@
-// 外部模型通道：把目录里的外部图片或视频模型接到统一生成作业。
+// 在线模型通道：把目录里的在线图片或视频模型接到统一生成作业。
 //
 // 生成结果仍然交给作业与结果存储，和本地推理通道保持同一结构。
 
-import { generateExternalModel } from "../generation/external.mjs";
+import { generateOnlineModel } from "../generation/online.mjs";
 
-export const channel = "external";
+export const channel = "online";
 
 function imageMime(base64) {
   const buffer = Buffer.from(base64, "base64");
@@ -28,11 +28,11 @@ export async function generate(preset, options, context) {
     stage: "generating",
     total: 1,
     completed: 0,
-    detail: `外部${preset.external.output === "video" ? "视频" : "图片"}生成`,
+    detail: `在线${preset.online.output === "video" ? "视频" : "图片"}生成`,
   });
-  const result = await generateExternalModel({
-    externalModelId: preset.external.modelId,
-    output: preset.external.output,
+  const result = await generateOnlineModel({
+    onlineModelId: preset.online.modelId,
+    output: preset.online.output,
     prompt: options.prompt,
     width: options.width,
     height: options.height,
@@ -49,7 +49,7 @@ export async function generate(preset, options, context) {
 }
 
 export async function load() {
-  throw new Error("外部模型无需装载");
+  throw new Error("在线模型无需装载");
 }
 
 export function stop() {

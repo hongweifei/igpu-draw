@@ -1,9 +1,11 @@
-// AI 帮画：使用统一外部模型配置中选定的模型调用 OpenAI 兼容接口。
+// AI 帮画：使用统一在线模型配置中选定的模型调用 OpenAI 兼容接口。
 //
 // 供应商地址、API Key 与输入输出能力来自模型管理；浏览器只保存模型选择
 // 与提示词格式。
 
-import { externalModel } from "../models/external.mjs";
+import { onlineModel } from "../models/online.mjs";
+import { reasoningParams, reasoningText, splitContent } from "../generation/reasoning.mjs";
+import { fitHistory } from "./context.mjs";
 
 const CHAT_TIMEOUT_MS = 120000;
 const MAX_DESCRIPTION = 6000;
@@ -118,7 +120,7 @@ function loraHints(payload) {
 }
 
 // AI 帮画：把本地绘图工具交给模型，由模型决定何时生成或只准备提示词。
-const MAX_HISTORY = 12;
+const MAX_HISTORY = 40;
 const MAX_PRESETS = 80;
 
 function cleanPresets(value) {
@@ -171,7 +173,15 @@ function cleanHistory(value) {
 
 function cleanContext(value) {
   if (typeof value !== "object" || value === null) {
-    return { mode: "", presetId: "", width: null, height: null, referenceCount: 0 };
+    return {
+      mode: "",
+      presetId: "",
+      width: null,
+      height: null,
+      referenceCount: 0,
+      prompt: "",
+      negativePrompt: "",
+    };
   }
   return {
     mode: typeof value.mode === "string" ? value.mode.slice(0, 40) : "",
@@ -181,6 +191,8 @@ function cleanContext(value) {
     referenceCount: Number.isFinite(Number(value.referenceCount))
       ? Math.max(0, Math.min(MAX_REFERENCES, Number(value.referenceCount)))
       : 0,
+    prompt: typeof value.prompt === "string" ? value.prompt.trim().slice(0, 2000) : "",
+    negativePrompt: typeof value.negativePrompt === "string" ? value.negativePrompt.trim().slice(0, 1000) : "",
   };
 }
 
@@ -265,7 +277,7 @@ function buildAssistantPrompt({ presets, context, media, expectedMedia, input, l
     `- 提示词格式：${context.styleLabel ?? "自然语言"}。`,
     `- 本轮候选附件：${media.images} 张图片、${media.videos} 个视频。`,
     `- 当前已有生成参考图：${context.referenceCount} 张。`,
-    `- 当前外部模型输入支持：${[input.text ? "文本" : "", input.image ? "图片" : "", input.video ? "视频" : ""].filter((item) => item !== "").join("、")}。`,
+    `- 当前在线模型输入支持：${[input.text ? "文本" : "", input.image ? "图片" : "", input.video ? "视频" : ""].filter((item) => item !== "").join("、")}。`,
   ];
   if (expectedMedia > 0 && media.images + media.videos === 0) {
     lines.push("- 本轮附件没有发送给模型，请只根据文字理解需求。");
@@ -279,6 +291,12 @@ function buildAssistantPrompt({ presets, context, media, expectedMedia, input, l
   if (context.width !== null && context.height !== null) {
     lines.push(`- 当前尺寸：${context.width}×${context.height}。`);
   }
+  if (context.prompt !== "") {
+    lines.push(`- 当前画布提示词：${context.prompt}`);
+  }
+  if (context.negativePrompt !== "") {
+    lines.push(`- 当前画布负向词：${context.negativePrompt}`);
+  }
   if (loras.length > 0) {
     const triggers = loras.map((item) => `${item.label}（触发词：${item.trigger}）`).join("、");
     lines.push(`- 已启用 LoRA：${triggers}。触发词原样写入 prompt。`);
@@ -291,6 +309,7 @@ async function openDrawStream(settings, history, description, initialMedia, inpu
   const expectedMedia = acceptedMedia(initialMedia, input).length;
   let media = acceptedMedia(initialMedia, input);
   let mediaFallback = false;
+  let contextUsage = null;
   const request = async () => {
     const system = buildAssistantPrompt({
       presets,
@@ -300,17 +319,32 @@ async function openDrawStream(settings, history, description, initialMedia, inpu
       input,
       loras,
     });
+    const fitted = fitHistory({
+      history,
+      system,
+      description,
+      mediaCount: media.length,
+      model: settings,
+    });
+    if (fitted.usage.overBudget) {
+      throw new Error("在线模型的上下文窗口不足以容纳助手提示词，请在在线模型配置中调大上下文窗口");
+    }
+    contextUsage = fitted.usage;
     return fetch(`${settings.baseUrl}/chat/completions`, {
       method: "POST",
       headers: headersFor(settings),
       body: JSON.stringify({
         model: settings.model,
-        messages: [{ role: "system", content: system }, ...buildDrawMessages(history, description, media, input)],
+        messages: [
+          { role: "system", content: system },
+          ...buildDrawMessages(fitted.history, description, media, input),
+        ],
         tools: drawTools(presets),
         tool_choice: "auto",
         temperature: 0.65,
         max_tokens: 1200,
         stream: true,
+        ...reasoningParams(settings),
       }),
       signal,
     });
@@ -329,10 +363,10 @@ async function openDrawStream(settings, history, description, initialMedia, inpu
       throw new Error(errorDetail(await upstream.text(), upstream.status));
     }
   }
-  return { upstream, media, mediaFallback };
+  return { upstream, media, mediaFallback, context: contextUsage };
 }
 
-async function readUpstreamEvents(upstream, onContent, onToolCall) {
+async function readUpstreamEvents(upstream, onContent, onToolCall, onReasoning) {
   const reader = upstream.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -358,8 +392,16 @@ async function readUpstreamEvents(upstream, onContent, onToolCall) {
         try {
           const payload = JSON.parse(data);
           const delta = payload.choices?.[0]?.delta ?? {};
-          if (typeof delta.content === "string" && delta.content !== "") {
-            onContent(delta.content);
+          const parts = splitContent(delta.content);
+          if (parts.text !== "") {
+            onContent(parts.text);
+          }
+          const reasoning = [
+            reasoningText(delta.reasoning_content ?? delta.reasoning ?? delta.reasoning_details ?? delta.thinking ?? delta.analysis),
+            parts.reasoning,
+          ].join("");
+          if (reasoning !== "") {
+            onReasoning(reasoning);
           }
           if (Array.isArray(delta.tool_calls)) {
             for (const call of delta.tool_calls) {
@@ -420,10 +462,10 @@ function cleanToolCalls(parts, presets, imageCount) {
 }
 
 export async function streamDrawAssistant(payload, response) {
-  const externalModelId = typeof payload.externalModelId === "string" ? payload.externalModelId.trim() : "";
-  const resolved = externalModel(externalModelId);
+  const onlineModelId = typeof payload.onlineModelId === "string" ? payload.onlineModelId.trim() : "";
+  const resolved = onlineModel(onlineModelId);
   if (resolved === null) {
-    throw new Error("请选择外部模型");
+    throw new Error("请选择在线模型");
   }
   if (!resolved.model.input.includes("text") || !resolved.model.output.includes("text")) {
     throw new Error("AI 帮画需要文本输入与文本输出能力");
@@ -432,6 +474,9 @@ export async function streamDrawAssistant(payload, response) {
     baseUrl: resolved.provider.baseUrl,
     apiKey: resolved.provider.apiKey,
     model: resolved.model.name,
+    reasoning: resolved.model.reasoning,
+    reasoningStyle: resolved.model.reasoningStyle,
+    contextWindow: resolved.model.contextWindow,
   };
   const input = inputFor(resolved.model);
   const description = typeof payload.description === "string"
@@ -453,6 +498,7 @@ export async function streamDrawAssistant(payload, response) {
   let upstream;
   let sentMedia;
   let mediaFallback;
+  let contextUsage = null;
   try {
     const opened = await openDrawStream(
       settings,
@@ -469,6 +515,7 @@ export async function streamDrawAssistant(payload, response) {
     upstream = opened.upstream;
     sentMedia = opened.media;
     mediaFallback = opened.mediaFallback;
+    contextUsage = opened.context;
   } catch (error) {
     clearTimeout(timeout);
     throw error;
@@ -488,10 +535,17 @@ export async function streamDrawAssistant(payload, response) {
     response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
   const sentCounts = mediaCounts(sentMedia);
-  sendEvent("meta", { mediaFallback, imagesSent: sentCounts.images, videosSent: sentCounts.videos });
+  sendEvent("meta", {
+    mediaFallback,
+    imagesSent: sentCounts.images,
+    videosSent: sentCounts.videos,
+    context: contextUsage,
+  });
 
   let content = "";
   let lastReply = "";
+  let reasoning = "";
+  let lastReasoning = "";
   const toolParts = new Map();
   try {
     await readUpstreamEvents(upstream, (delta) => {
@@ -520,6 +574,12 @@ export async function streamDrawAssistant(payload, response) {
         existing.arguments += args;
       }
       toolParts.set(index, existing);
+    }, (delta) => {
+      reasoning += delta;
+      if (reasoning !== lastReasoning) {
+        lastReasoning = reasoning;
+        sendEvent("reasoning", { value: reasoning });
+      }
     });
     const toolCalls = cleanToolCalls(toolParts, presets, sentCounts.images);
     if (content.trim() === "" && toolCalls.length === 0) {
@@ -527,6 +587,7 @@ export async function streamDrawAssistant(payload, response) {
     }
     sendEvent("done", {
       reply: content.trim().slice(0, 2000),
+      ...(reasoning.trim() === "" ? {} : { reasoning: reasoning.trim().slice(0, 4000) }),
       toolCalls,
       imagesSent: sentCounts.images,
       videosSent: sentCounts.videos,

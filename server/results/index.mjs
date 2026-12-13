@@ -266,7 +266,7 @@ export async function saveGeneration({ channel, preset, options, images, videos 
       presetLabel: preset.label,
       recipe: preset.recipe,
       mode: normalized.mode,
-      modeLabel: preset.external?.output === "video"
+      modeLabel: preset.online?.output === "video"
         ? (normalized.mode === "edits" ? "图生视频" : "文生视频")
         : MODE_LABELS[normalized.mode] ?? normalized.mode,
       prompt: normalized.prompt,

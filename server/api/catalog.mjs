@@ -17,7 +17,7 @@ const ENGINE_BY_CHANNEL = {
 };
 
 // 选择器只展示当前机器能直接运行的运行方式；模型管理仍展示全部依赖状态。
-// 外部模型与按需模型不需要本地权重，其余运行方式按模型清单的就绪状态判断。
+// 在线模型与按需模型不需要本地权重，其余运行方式按模型清单的就绪状态判断。
 function withReadiness(view) {
   const inventory = modelView();
   const byId = new Map(inventory.presets.map((preset) => [preset.id, preset]));
@@ -36,7 +36,7 @@ function withReadiness(view) {
     return installed.get(engineId);
   };
   for (const preset of view.presets) {
-    if (preset.channel === "external") {
+    if (preset.channel === "online") {
       preset.engineReady = true;
       preset.weightsReady = true;
       preset.usable = true;

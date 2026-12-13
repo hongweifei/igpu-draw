@@ -5,6 +5,7 @@ import { scopeStorageKey } from "./scope.js";
 export const STORAGE_KEY = "igpu-draw-settings";
 export const ASSISTANT_KEY = "igpu-draw-assistant";
 export const THEME_KEY = "igpu-draw-theme";
+export const CHAT_KEY = "igpu-draw-chat";
 
 export const MODES = {
   generations: { label: "文生图", mask: false },

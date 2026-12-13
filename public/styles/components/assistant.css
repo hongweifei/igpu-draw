@@ -356,6 +356,22 @@
   color: var(--warn);
 }
 
+.ai-context-usage {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.ai-context-usage.is-warning {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
 .ai-draw-format {
   display: inline-flex;
   align-items: center;
@@ -381,6 +397,34 @@
 .ai-draw-context > .ghost {
   margin-left: 0;
   flex: 0 0 auto;
+}
+
+.ai-message-thinking {
+  margin: 0;
+  padding: 7px 10px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.ai-message-thinking[hidden] {
+  display: none;
+}
+
+.ai-message-thinking summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.ai-message-thinking p {
+  max-height: 180px;
+  margin: 7px 0 0;
+  overflow: auto;
+  line-height: 1.6;
+  white-space: pre-wrap;
 }
 
 .ai-message-negative {

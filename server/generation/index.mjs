@@ -63,8 +63,8 @@ export function submit(preset, options) {
 
 // 单独装载模型的作业，供界面上的「装载」按钮使用。
 export function submitLoad(preset, channel) {
-  if (preset.channel === "external") {
-    throw new Error("外部模型无需装载");
+  if (preset.channel === "online") {
+    throw new Error("在线模型无需装载");
   }
   if (preset.onDemand === true) {
     throw new Error("按需模型无需装载，生成时自动启动");

@@ -367,7 +367,7 @@ export function modelView() {
   const scanById = new Map(scans.map((scan) => [scan.id, scan]));
   const hardware = hardwareProfile();
   const presets = allPresets()
-    .filter((preset) => preset.channel !== "external" && preset.onDemand !== true)
+    .filter((preset) => preset.channel !== "online" && preset.onDemand !== true)
     .sort((left, right) => compareByChannel(left, right, hardware))
     .map((preset) => presetView(preset, new Map(roots.map((root) => [root.id, root]))));
 

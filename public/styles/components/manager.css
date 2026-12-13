@@ -1095,9 +1095,9 @@
   word-break: break-word;
 }
 
-/* 外部模型 -------------------------------------------------------------- */
+/* 在线模型 -------------------------------------------------------------- */
 
-.external-toolbar {
+.online-toolbar {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1108,11 +1108,11 @@
   border-radius: var(--radius-md);
 }
 
-.external-toolbar p {
+.online-toolbar p {
   margin: 3px 0 0;
 }
 
-.external-provider {
+.online-provider {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1122,37 +1122,37 @@
   border-radius: var(--radius-lg);
 }
 
-.external-provider-head,
-.external-model-head {
+.online-provider-head,
+.online-model-head {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.external-provider-head strong,
-.external-model-head strong {
+.online-provider-head strong,
+.online-model-head strong {
   font-size: var(--text-md);
   font-weight: 700;
 }
 
-.external-provider-head .danger-text,
-.external-model-head .danger-text {
+.online-provider-head .danger-text,
+.online-model-head .danger-text {
   margin-left: auto;
 }
 
-.external-fields {
+.online-fields {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
-.external-models {
+.online-models {
   display: grid;
   gap: 10px;
 }
 
-.external-model {
+.online-model {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1162,25 +1162,25 @@
   border-radius: var(--radius-md);
 }
 
-.external-capabilities {
+.online-capabilities {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 22px;
 }
 
-.external-capability {
+.online-capability {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.external-modalities {
+.online-modalities {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.external-modality {
+.online-modality {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1193,17 +1193,17 @@
   cursor: pointer;
 }
 
-.external-modality:hover {
+.online-modality:hover {
   border-color: var(--border-strong);
   color: var(--text);
 }
 
-.external-modality input {
+.online-modality input {
   accent-color: var(--accent);
 }
 
 @media (max-width: 720px) {
-  .external-fields {
+  .online-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }

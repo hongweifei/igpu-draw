@@ -1,25 +1,25 @@
-// AI 助手设置：从统一外部模型配置中选择模型，并设置提示词格式与绘图执行方式。
+// AI 助手设置：从统一在线模型配置中选择模型，并设置提示词格式与绘图执行方式。
 
 import { el, setStatus } from "../core/dom.js";
 import { ASSISTANT_KEY, readStored, removeStored, writeStored } from "../core/store.js";
 import { openModelManager } from "../models/manager.js";
 import {
-  assistantExternalModels,
-  externalModelById,
-  externalModelCapabilities,
-  externalModelLabel,
-  loadExternalOptions,
-} from "../models/external-options.js";
+  assistantOnlineModels,
+  onlineModelById,
+  onlineModelCapabilities,
+  onlineModelLabel,
+  loadOnlineOptions,
+} from "../models/online-options.js";
 
 let previousFocus = null;
 
 function storedSettings() {
   const stored = readStored(ASSISTANT_KEY);
   if (stored === null || typeof stored !== "object") {
-    return { externalModelId: "", style: "natural", toolMode: "auto" };
+    return { onlineModelId: "", style: "natural", toolMode: "auto" };
   }
   return {
-    externalModelId: typeof stored.externalModelId === "string" ? stored.externalModelId.trim() : "",
+    onlineModelId: typeof stored.onlineModelId === "string" ? stored.onlineModelId.trim() : "",
     style: stored.style === "tags" ? "tags" : "natural",
     toolMode: stored.toolMode === "confirm" ? "confirm" : "auto",
   };
@@ -27,7 +27,7 @@ function storedSettings() {
 
 function formSettings() {
   return {
-    externalModelId: el.assistantExternalModel.value,
+    onlineModelId: el.assistantOnlineModel.value,
     style: el.assistantPromptStyle.value === "tags" ? "tags" : "natural",
     toolMode: el.assistantToolMode.value === "confirm" ? "confirm" : "auto",
   };
@@ -38,15 +38,15 @@ export function assistantSettings() {
 }
 
 export function assistantSettingsIssue(settings) {
-  if (settings.externalModelId === "") {
-    return { field: el.assistantExternalModel, message: "请选择外部模型。" };
+  if (settings.onlineModelId === "") {
+    return { field: el.assistantOnlineModel, message: "请选择在线模型。" };
   }
-  const resolved = externalModelById(settings.externalModelId);
+  const resolved = onlineModelById(settings.onlineModelId);
   if (resolved === null) {
-    return { field: el.assistantExternalModel, message: "选择的外部模型不存在，请重新选择。" };
+    return { field: el.assistantOnlineModel, message: "选择的在线模型不存在，请重新选择。" };
   }
   if (!resolved.model.input.includes("text") || !resolved.model.output.includes("text")) {
-    return { field: el.assistantExternalModel, message: "AI 帮画需要文本输入与文本输出能力。" };
+    return { field: el.assistantOnlineModel, message: "AI 帮画需要文本输入与文本输出能力。" };
   }
   return null;
 }
@@ -65,7 +65,7 @@ export function updateAssistantStyle(style) {
 function clearError() {
   el.assistantError.hidden = true;
   el.assistantError.textContent = "";
-  el.assistantExternalModel.removeAttribute("aria-invalid");
+  el.assistantOnlineModel.removeAttribute("aria-invalid");
 }
 
 function showError(message, field) {
@@ -81,44 +81,44 @@ function focusField(field) {
 }
 
 function updateCapabilities() {
-  const resolved = externalModelById(el.assistantExternalModel.value);
+  const resolved = onlineModelById(el.assistantOnlineModel.value);
   if (resolved === null) {
-    el.assistantModelCapabilities.textContent = assistantExternalModels().length === 0
-      ? "没有可用的外部模型。请先在模型管理中新增。"
-      : "请选择一个支持文本输入与输出的外部模型。";
+    el.assistantModelCapabilities.textContent = assistantOnlineModels().length === 0
+      ? "没有可用的在线模型。请先在模型管理中新增。"
+      : "请选择一个支持文本输入与输出的在线模型。";
     el.assistantContext.textContent = "";
     return;
   }
-  el.assistantModelCapabilities.textContent = externalModelCapabilities(resolved.model);
-  el.assistantContext.textContent = `${resolved.provider.name} · ${externalModelLabel(resolved.model)}`;
+  el.assistantModelCapabilities.textContent = onlineModelCapabilities(resolved.model);
+  el.assistantContext.textContent = `${resolved.provider.name} · ${onlineModelLabel(resolved.model)}`;
 }
 
 function renderModelOptions(settings) {
-  const models = assistantExternalModels();
+  const models = assistantOnlineModels();
   const groups = new Map();
   for (const model of models) {
     const group = groups.get(model.providerId) ?? { name: model.providerName, models: [] };
     group.models.push(model);
     groups.set(model.providerId, group);
   }
-  el.assistantExternalModel.replaceChildren();
+  el.assistantOnlineModel.replaceChildren();
   const placeholder = document.createElement("option");
   placeholder.value = "";
-  placeholder.textContent = models.length === 0 ? "没有可用的外部模型" : "请选择外部模型";
-  el.assistantExternalModel.append(placeholder);
+  placeholder.textContent = models.length === 0 ? "没有可用的在线模型" : "请选择在线模型";
+  el.assistantOnlineModel.append(placeholder);
   for (const group of groups.values()) {
     const optgroup = document.createElement("optgroup");
     optgroup.label = group.name;
     for (const model of group.models) {
       const option = document.createElement("option");
       option.value = model.id;
-      option.textContent = externalModelLabel(model);
+      option.textContent = onlineModelLabel(model);
       optgroup.append(option);
     }
-    el.assistantExternalModel.append(optgroup);
+    el.assistantOnlineModel.append(optgroup);
   }
-  const stored = models.some((model) => model.id === settings.externalModelId);
-  el.assistantExternalModel.value = stored ? settings.externalModelId : "";
+  const stored = models.some((model) => model.id === settings.onlineModelId);
+  el.assistantOnlineModel.value = stored ? settings.onlineModelId : "";
   updateCapabilities();
 }
 
@@ -130,13 +130,13 @@ function fillForm(settings) {
 }
 
 async function refreshOptions(settings) {
-  el.assistantModelCapabilities.textContent = "正在读取外部模型…";
+  el.assistantModelCapabilities.textContent = "正在读取在线模型…";
   try {
-    await loadExternalOptions();
+    await loadOnlineOptions();
     renderModelOptions(settings);
   } catch (error) {
-    el.assistantModelCapabilities.textContent = `读取外部模型失败：${error.message}`;
-    showError(`读取外部模型失败：${error.message}`, null);
+    el.assistantModelCapabilities.textContent = `读取在线模型失败：${error.message}`;
+    showError(`读取在线模型失败：${error.message}`, null);
   }
 }
 
@@ -149,7 +149,7 @@ export function openAssistantSettings(message = "", field = null) {
     showError(message, field);
   }
   void refreshOptions(settings);
-  el.assistantExternalModel.focus();
+  el.assistantOnlineModel.focus();
 }
 
 function hideAssistantSettings() {
@@ -177,17 +177,17 @@ function saveAssistantSettings() {
     return;
   }
   writeStored(ASSISTANT_KEY, settings);
-  const resolved = externalModelById(settings.externalModelId);
+  const resolved = onlineModelById(settings.onlineModelId);
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: settings }));
   hideAssistantSettings();
-  setStatus("助手设置已保存", resolved === null ? "" : externalModelLabel(resolved.model));
+  setStatus("助手设置已保存", resolved === null ? "" : onlineModelLabel(resolved.model));
 }
 
 function clearAssistantSettings() {
   removeStored(ASSISTANT_KEY);
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: null }));
   el.assistantPromptStyle.value = "natural";
-  el.assistantExternalModel.value = "";
+  el.assistantOnlineModel.value = "";
   hideAssistantSettings();
   setStatus("助手设置已清除", "");
 }
@@ -206,16 +206,16 @@ export function startAssistantSettings() {
   });
   el.assistantManageModels.addEventListener("click", () => {
     closeAssistantSettings();
-    openModelManager("external");
+    openModelManager("online");
   });
-  el.assistantExternalModel.addEventListener("change", () => {
+  el.assistantOnlineModel.addEventListener("change", () => {
     clearError();
     updateCapabilities();
   });
   el.assistantPromptStyle.addEventListener("change", () => {
     clearError();
   });
-  document.addEventListener("external-options-changed", () => {
+  document.addEventListener("online-options-changed", () => {
     if (!el.assistantOverlay.hidden) {
       renderModelOptions(formSettings());
     }

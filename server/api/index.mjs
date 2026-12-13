@@ -10,7 +10,7 @@ import { routes as assistantRoutes } from "./assistant.mjs";
 import { routes as catalogRoutes } from "./catalog.mjs";
 import { routes as downloadRoutes } from "./downloads.mjs";
 import { routes as engineRoutes } from "./engines.mjs";
-import { routes as externalRoutes } from "./external.mjs";
+import { routes as onlineRoutes } from "./online.mjs";
 import { routes as generationRoutes } from "./generation.mjs";
 import { routes as jobRoutes } from "./jobs.mjs";
 import { routes as loraRoutes } from "./loras.mjs";
@@ -25,7 +25,7 @@ const routes = [
   ...modelRoutes,
   ...loraRoutes,
   ...engineRoutes,
-  ...externalRoutes,
+  ...onlineRoutes,
   ...generationRoutes,
   ...assistantRoutes,
   ...resultRoutes,

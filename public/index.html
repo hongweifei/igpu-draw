@@ -442,6 +442,7 @@
     </header>
     <div class="ai-draw-context">
       <div class="ai-draw-context-chips" id="aiDrawContext"></div>
+      <span class="ai-context-usage" id="aiDrawContextUsage" hidden></span>
       <label class="ai-draw-format">
         <span>格式</span>
         <select id="aiDrawStyleSelect" aria-label="提示词格式">
@@ -469,7 +470,7 @@
     <header class="modal-head">
       <div>
         <h3 id="assistantTitle">AI 助手设置</h3>
-        <p class="hint">AI 帮画统一使用外部模型配置中的模型；这里只选择模型、提示词格式与绘图执行方式。</p>
+        <p class="hint">AI 帮画统一使用在线模型配置中的模型；这里只选择模型、提示词格式与绘图执行方式。</p>
       </div>
       <div class="modal-actions">
         <button class="icon-button" id="assistantClose" type="button" aria-label="关闭">×</button>
@@ -479,12 +480,12 @@
       <p class="assistant-context" id="assistantContext"></p>
       <p class="form-error" id="assistantError" role="alert" hidden></p>
       <label class="field">
-        <span class="field-label">外部模型</span>
-        <select id="assistantExternalModel"></select>
+        <span class="field-label">在线模型</span>
+        <select id="assistantOnlineModel"></select>
         <span class="hint" id="assistantModelCapabilities"></span>
       </label>
       <div class="assistant-model-actions">
-        <button class="ghost tiny" id="assistantManageModels" type="button">管理外部模型</button>
+        <button class="ghost tiny" id="assistantManageModels" type="button">管理在线模型</button>
       </div>
       <label class="field">
         <span class="field-label">提示词格式</span>
@@ -500,7 +501,7 @@
           <option value="confirm">先确认 · 在对话中点击执行</option>
         </select>
       </label>
-      <p class="hint">外部模型的供应商、接口与输入输出能力在模型管理中统一维护。</p>
+      <p class="hint">在线模型的供应商、接口与输入输出能力在模型管理中统一维护。</p>
     </form>
     <footer class="modal-foot">
       <span class="hint">模型选择保存在浏览器本地。</span>
@@ -565,8 +566,8 @@
   <div class="modal resource-modal" role="dialog" aria-modal="true" aria-labelledby="modelTitle">
     <header class="modal-head">
       <div>
-        <h3 id="modelTitle">模型、LoRA 与外部模型</h3>
-        <p class="hint">管理模型与运行方式、外部模型配置、安装权重与清理本地文件。</p>
+        <h3 id="modelTitle">模型、LoRA 与在线模型</h3>
+        <p class="hint">管理模型与运行方式、在线模型配置、安装权重与清理本地文件。</p>
       </div>
       <div class="modal-actions">
         <button class="icon-button" id="modelRefresh" type="button" title="刷新清单" aria-label="刷新清单">↻</button>
@@ -576,13 +577,13 @@
     <div class="resource-tabs" id="modelTabs" role="tablist" aria-label="资源类型">
       <button class="resource-tab active" data-tab="base" role="tab" aria-selected="true" type="button">模型</button>
       <button class="resource-tab" data-tab="loras" role="tab" aria-selected="false" type="button">LoRA</button>
-      <button class="resource-tab" data-tab="external" role="tab" aria-selected="false" type="button">外部模型</button>
+      <button class="resource-tab" data-tab="online" role="tab" aria-selected="false" type="button">在线模型</button>
     </div>
     <div class="modal-body resource-body" id="modelBody"></div>
     <footer class="modal-foot">
       <span class="hint" id="modelStatus" role="status">正在读取模型清单…</span>
       <span class="modal-foot-actions">
-        <button class="primary small" id="modelExternalSave" type="button" hidden>保存外部模型</button>
+        <button class="primary small" id="modelOnlineSave" type="button" hidden>保存在线模型</button>
         <button class="ghost small" id="modelSiteOpen" type="button">模型站点</button>
         <button class="ghost small" id="modelSite" type="button">LoRA 站点</button>
         <button class="ghost small" id="modelDownloads" type="button">下载管理器</button>

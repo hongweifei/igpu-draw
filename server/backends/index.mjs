@@ -10,9 +10,9 @@ import * as comfyui from "./comfyui.mjs";
 import * as vigenflow from "./vigenflow.mjs";
 import * as ryzenai from "./ryzenai.mjs";
 import * as openvino from "./openvino.mjs";
-import * as external from "./external.mjs";
+import * as online from "./online.mjs";
 
-const BACKENDS = [sdCpp, thenoise, comfyui, openvino, vigenflow, ryzenai, external];
+const BACKENDS = [sdCpp, thenoise, comfyui, openvino, vigenflow, ryzenai, online];
 
 export function byChannel(channel) {
   const backend = BACKENDS.find((item) => item.channel === channel);
