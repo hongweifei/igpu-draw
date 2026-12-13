@@ -30,13 +30,29 @@ function formatDuration(milliseconds) {
 
 function buildEmpty() {
   const box = create("div", "creation-empty");
-  const art = create("span", "creation-empty-art");
+  const art = create("div", "creation-empty-art");
   art.setAttribute("aria-hidden", "true");
-  box.append(
-    art,
-    create("p", "creation-empty-title", "创作从这里开始"),
-    create("p", "hint", "在右侧写下提示词，选择尺寸与参数，然后开始生成。完成的作品会出现在这里。"),
+  art.innerHTML = `
+    <svg viewBox="0 0 64 64" fill="none">
+      <rect x="8.5" y="13.5" width="47" height="38" rx="11" stroke="currentColor" stroke-width="2.5"/>
+      <circle cx="23" cy="26" r="4" fill="currentColor"/>
+      <path d="M12 45l12-12 8 8 6-6 14 12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M50 9l1.8 4.2L56 15l-4.2 1.8L50 21l-1.8-4.2L44 15l4.2-1.8L50 9z" fill="currentColor"/>
+    </svg>
+  `;
+  const title = create("p", "creation-empty-title", "让想法变成画面");
+  const hint = create(
+    "p",
+    "hint",
+    "在右侧写下提示词，选择模型、尺寸与参数。生成进度、实时预览和完成的作品都会出现在这里。",
   );
+  const action = create("button", "primary small creation-empty-action", "开始写提示词");
+  action.type = "button";
+  action.addEventListener("click", () => {
+    el.prompt.focus();
+    el.prompt.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  });
+  box.append(art, title, hint, action);
   return box;
 }
 
