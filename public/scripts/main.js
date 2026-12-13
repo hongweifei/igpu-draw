@@ -17,6 +17,7 @@ import { startSettings } from "./settings/index.js";
 import { startModelSite } from "./sites/model-site.js";
 import { startAssistantSettings } from "./assistant/settings.js";
 import { startWebConfig } from "./assistant/web-config.js";
+import { startGatewaySettings } from "./gateway/settings.js";
 import { startAiDraw } from "./assistant/ai-draw.js";
 import { renderReferences } from "./generation/references.js";
 import { startPreview } from "./generation/preview.js";
@@ -62,6 +63,7 @@ async function boot() {
   bindEvents();
   startAssistantSettings();
   startWebConfig();
+  startGatewaySettings();
   startAiDraw();
   startInspector();
   startLayout();

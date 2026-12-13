@@ -1,0 +1,144 @@
+// 网关的本地目标：把图片请求交给现有生成作业，并读回保存后的媒体。
+
+import { readFile } from "node:fs/promises";
+import { sleep } from "../core/util.mjs";
+import { activeJobView, cancelJob, jobView } from "../generation/jobs.mjs";
+import { submit } from "../generation/index.mjs";
+import { findPreset } from "../models/catalog.mjs";
+import { getResultImage } from "../results/index.mjs";
+import { GatewayError } from "./resolve.mjs";
+
+const IDLE_POLL_MS = 250;
+const JOB_POLL_MS = 400;
+const DEFAULT_TIMEOUT_MS = 900000;
+
+function randomSeed() {
+  return Math.floor(Math.random() * 2147483648);
+}
+
+function allowedSteps(preset, requested) {
+  if (Array.isArray(preset.stepsOptions) && preset.stepsOptions.length > 0) {
+    return preset.stepsOptions.includes(Number(requested)) ? Number(requested) : preset.steps;
+  }
+  return Number.isFinite(Number(requested)) ? Math.max(1, Math.round(Number(requested))) : preset.steps;
+}
+
+async function waitForIdle(signal, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (activeJobView() !== null) {
+    if (signal?.aborted) {
+      throw new GatewayError(499, "客户端已断开", "cancelled");
+    }
+    if (Date.now() > deadline) {
+      throw new GatewayError(429, "本地生成队列等待超时", "rate_limit_error");
+    }
+    await sleep(IDLE_POLL_MS);
+  }
+}
+
+async function waitForJob(jobId, signal, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (true) {
+    if (signal?.aborted) {
+      await cancelJob(jobId).catch(() => {});
+      throw new GatewayError(499, "客户端已断开", "cancelled");
+    }
+    const job = jobView(jobId);
+    if (job.status === "completed") {
+      return job;
+    }
+    if (job.status === "failed") {
+      throw new GatewayError(502, job.error ?? "本地生成失败", "upstream_error");
+    }
+    if (job.status === "cancelled") {
+      throw new GatewayError(499, "本地生成已停止", "cancelled");
+    }
+    if (Date.now() > deadline) {
+      await cancelJob(jobId).catch(() => {});
+      throw new GatewayError(504, "本地生成超时", "timeout");
+    }
+    await sleep(JOB_POLL_MS);
+  }
+}
+
+async function readResultImages(result) {
+  const images = [];
+  for (let index = 0; index < result.imageFileCount; index += 1) {
+    const media = await getResultImage(result.id, index);
+    if (media === null) {
+      throw new GatewayError(500, "生成结果图片缺失", "server_error");
+    }
+    const bytes = await readFile(media.file);
+    images.push({
+      mime: media.mime,
+      data: bytes.toString("base64"),
+      resultId: result.id,
+      index,
+    });
+  }
+  return images;
+}
+
+export async function runLocalImage(target, request) {
+  const preset = findPreset(target.id);
+  if (preset === null) {
+    throw new GatewayError(404, `本地模型不存在：${target.id}`);
+  }
+  if (preset.channel === "online") {
+    throw new GatewayError(400, `本地目标不能是在线模型：${target.id}`);
+  }
+  const width = preset.fixedSize === true ? preset.width : Math.round(Number(request.width) || preset.width);
+  const height = preset.fixedSize === true ? preset.height : Math.round(Number(request.height) || preset.height);
+  const references = Array.isArray(request.references)
+    ? request.references.map((item) => item.data)
+    : [];
+  const mask = typeof request.mask === "string" ? request.mask : "";
+  const count = Math.max(1, Math.min(4, Math.round(Number(request.n) || 1)));
+  const seed = Number.isInteger(Number(request.seed)) ? Number(request.seed) : randomSeed();
+  const options = {
+    prompt: request.prompt,
+    negativePrompt: request.negativePrompt ?? "",
+    width,
+    height,
+    steps: allowedSteps(preset, request.steps),
+    cfgScale: Number.isFinite(Number(request.cfgScale)) ? Number(request.cfgScale) : preset.cfgScale,
+    seed,
+    seedMode: "fixed",
+    sampler: "",
+    scheduler: "",
+    batchSize: preset.fixedBatch === true ? 1 : count,
+    strength: 0.75,
+    preview: false,
+    autoNsfw: true,
+    references,
+    mode: mask !== "" ? "inpaint" : references.length > 0 ? "edits" : "generations",
+    loras: [],
+  };
+  if (mask !== "") {
+    options.mask = mask;
+  }
+  const timeout = Math.max(1000, Number(request.timeoutMs) || DEFAULT_TIMEOUT_MS);
+  await waitForIdle(request.signal, timeout);
+  let submitted;
+  try {
+    submitted = submit(preset, options);
+  } catch (error) {
+    if (/已有作业正在运行/.test(error.message)) {
+      await waitForIdle(request.signal, timeout);
+      submitted = submit(preset, options);
+    } else {
+      throw error;
+    }
+  }
+  const job = await waitForJob(submitted.jobId, request.signal, timeout);
+  if (job.result === null) {
+    throw new GatewayError(500, "本地生成没有写入结果", "server_error");
+  }
+  return {
+    images: await readResultImages(job.result),
+    videos: [],
+    result: job.result,
+    preset,
+    options,
+  };
+}

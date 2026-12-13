@@ -3,8 +3,8 @@
 // 供应商地址、API Key 与输入输出能力来自模型管理；浏览器只保存模型选择
 // 与提示词格式。
 
+import { openChatStream } from "../gateway/upstream/index.mjs";
 import { onlineModel } from "../models/online.mjs";
-import { reasoningParams, reasoningText, splitContent } from "../generation/reasoning.mjs";
 import { fitHistory } from "./context.mjs";
 import { fetchPage, searchWeb } from "./web.mjs";
 
@@ -14,25 +14,6 @@ const MAX_WEB_CALLS = 6;
 const MAX_DESCRIPTION = 6000;
 const MAX_MEDIA = 10;
 const MAX_REFERENCES = 10;
-
-function headersFor(settings) {
-  const headers = { "Content-Type": "application/json" };
-  if (settings.apiKey !== "") {
-    headers.Authorization = `Bearer ${settings.apiKey}`;
-  }
-  return headers;
-}
-
-function errorDetail(text, status) {
-  let detail = text.slice(0, 400);
-  try {
-    const parsed = JSON.parse(text);
-    detail = parsed.error?.message ?? parsed.message ?? parsed.error ?? detail;
-  } catch {
-    // 响应不是 JSON 时保留原始片段。
-  }
-  return `在线接口返回 ${status}：${detail}`;
-}
 
 function cleanMedia(value) {
   if (!Array.isArray(value)) {
@@ -359,7 +340,7 @@ function buildAssistantPrompt({ presets, context, media, expectedMedia, input, l
   return lines.join("\n");
 }
 
-async function openDrawStream(settings, history, description, initialMedia, input, presets, context, loras, style, webEnabled, signal) {
+async function openDrawStream(provider, model, history, description, initialMedia, input, presets, context, loras, style, webEnabled, signal) {
   const expectedMedia = acceptedMedia(initialMedia, input).length;
   let media = acceptedMedia(initialMedia, input);
   let mediaFallback = false;
@@ -382,7 +363,7 @@ async function openDrawStream(settings, history, description, initialMedia, inpu
       system,
       description,
       mediaCount: media.length,
-      model: settings,
+      model,
     });
     if (fitted.usage.overBudget) {
       throw new Error("在线模型的上下文窗口不足以容纳助手提示词，请在在线模型配置中调大上下文窗口");
@@ -392,108 +373,54 @@ async function openDrawStream(settings, history, description, initialMedia, inpu
       { role: "system", content: system },
       ...buildDrawMessages(fitted.history, description, media, input),
     ];
-    return fetch(`${settings.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: headersFor(settings),
-      body: JSON.stringify({
-        model: settings.model,
-        messages,
-        tools,
-        tool_choice: "auto",
-        temperature: 0.65,
-        max_tokens: 1200,
-        stream: true,
-        ...reasoningParams(settings),
-      }),
+    return openChatStream(provider, model, {
+      messages,
+      tools,
+      toolChoice: "auto",
+      temperature: 0.65,
+      maxTokens: 1200,
       signal,
     });
   };
-  let upstream = await request();
-  if (!upstream.ok) {
-    const text = await upstream.text();
-    const error = new Error(errorDetail(text, upstream.status));
+  let stream;
+  try {
+    stream = await request();
+  } catch (error) {
     if (media.length === 0 || !mediaErrorMessage(error.message)) {
       throw error;
     }
     mediaFallback = true;
     media = [];
-    upstream = await request();
-    if (!upstream.ok) {
-      throw new Error(errorDetail(await upstream.text(), upstream.status));
-    }
+    stream = await request();
   }
-  return { upstream, media, mediaFallback, context: contextUsage, system, messages, tools };
+  return { stream, media, mediaFallback, context: contextUsage, system, messages, tools };
 }
 
-async function requestFollowup(settings, messages, tools, signal) {
-  const response = await fetch(`${settings.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: headersFor(settings),
-    body: JSON.stringify({
-      model: settings.model,
-      messages,
-      tools,
-      tool_choice: "auto",
-      temperature: 0.65,
-      max_tokens: 1200,
-      stream: true,
-      ...reasoningParams(settings),
-    }),
+async function requestFollowup(provider, model, messages, tools, signal) {
+  return openChatStream(provider, model, {
+    messages,
+    tools,
+    toolChoice: "auto",
+    temperature: 0.65,
+    maxTokens: 1200,
     signal,
   });
-  if (!response.ok) {
-    throw new Error(errorDetail(await response.text(), response.status));
-  }
-  return response;
 }
 
-async function readUpstreamEvents(upstream, onContent, onToolCall, onReasoning) {
-  const reader = upstream.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    buffer += decoder.decode(value, { stream: true });
-    let boundary = /\r?\n\r?\n/.exec(buffer);
-    while (boundary !== null) {
-      const block = buffer.slice(0, boundary.index);
-      buffer = buffer.slice(boundary.index + boundary[0].length);
-      const data = block
-        .split(/\r?\n/)
-        .filter((line) => line.startsWith("data:"))
-        .map((line) => line.slice(5).trim())
-        .join("\n");
-      if (data === "[DONE]") {
-        return;
-      }
-      if (data !== "") {
-        try {
-          const payload = JSON.parse(data);
-          const delta = payload.choices?.[0]?.delta ?? {};
-          const parts = splitContent(delta.content);
-          if (parts.text !== "") {
-            onContent(parts.text);
-          }
-          const reasoning = [
-            reasoningText(delta.reasoning_content ?? delta.reasoning ?? delta.reasoning_details ?? delta.thinking ?? delta.analysis),
-            parts.reasoning,
-          ].join("");
-          if (reasoning !== "") {
-            onReasoning(reasoning);
-          }
-          if (Array.isArray(delta.tool_calls)) {
-            for (const call of delta.tool_calls) {
-              onToolCall(call);
-            }
-          }
-        } catch {
-          // 忽略无法解析的中间事件。
-        }
-      }
-      boundary = /\r?\n\r?\n/.exec(buffer);
+async function readUpstreamEvents(stream, onContent, onToolCall, onReasoning) {
+  for await (const event of stream) {
+    if (event.type === "text") {
+      onContent(event.text);
+    } else if (event.type === "reasoning") {
+      onReasoning(event.text);
+    } else if (event.type === "tool") {
+      onToolCall({
+        index: event.index,
+        id: event.id,
+        function: { name: event.name, arguments: event.arguments },
+      });
+    } else if (event.type === "end") {
+      return;
     }
   }
 }
@@ -531,8 +458,8 @@ function rawToolCalls(parts) {
     }));
 }
 
-function toolContentLimit(settings) {
-  const contextWindow = Number(settings.contextWindow) || 32768;
+function toolContentLimit(model) {
+  const contextWindow = Number(model.contextWindow) || 32768;
   return Math.max(1800, Math.min(8000, Math.floor(contextWindow * 0.22)));
 }
 
@@ -541,7 +468,7 @@ function clipped(value, maximum) {
   return text.length <= maximum ? text : `${text.slice(0, maximum)}…`;
 }
 
-async function executeWebTool(call, sendEvent, settings) {
+async function executeWebTool(call, sendEvent, model) {
   let args;
   try {
     args = JSON.parse(call.arguments === "" ? "{}" : call.arguments);
@@ -597,7 +524,7 @@ async function executeWebTool(call, sendEvent, settings) {
         step,
         payload: {
           ...result,
-          content: clipped(result.content, Math.max(600, toolContentLimit(settings) - 1500)),
+          content: clipped(result.content, Math.max(600, toolContentLimit(model) - 1500)),
           links: result.links.slice(0, 10),
         },
       };
@@ -667,14 +594,6 @@ export async function streamDrawAssistant(payload, response) {
   if (!resolved.model.input.includes("text") || !resolved.model.output.includes("text")) {
     throw new Error("AI 帮画需要文本输入与文本输出能力");
   }
-  const settings = {
-    baseUrl: resolved.provider.baseUrl,
-    apiKey: resolved.provider.apiKey,
-    model: resolved.model.name,
-    reasoning: resolved.model.reasoning,
-    reasoningStyle: resolved.model.reasoningStyle,
-    contextWindow: resolved.model.contextWindow,
-  };
   const input = inputFor(resolved.model);
   const description = typeof payload.description === "string"
     ? payload.description.trim().slice(0, MAX_DESCRIPTION)
@@ -701,7 +620,8 @@ export async function streamDrawAssistant(payload, response) {
   let tools = [];
   try {
     const opened = await openDrawStream(
-      settings,
+      resolved.provider,
+      resolved.model,
       history,
       description,
       media,
@@ -713,7 +633,7 @@ export async function streamDrawAssistant(payload, response) {
       webEnabled,
       controller.signal,
     );
-    upstream = opened.upstream;
+    upstream = opened.stream;
     sentMedia = opened.media;
     mediaFallback = opened.mediaFallback;
     contextUsage = opened.context;
@@ -798,15 +718,15 @@ export async function streamDrawAssistant(payload, response) {
         })),
       });
       for (const call of web) {
-        const result = await executeWebTool(call, sendEvent, settings);
+        const result = await executeWebTool(call, sendEvent, resolved.model);
         webSteps.push(result.step);
         messages.push({
           role: "tool",
           tool_call_id: call.id,
-          content: JSON.stringify(result.payload).slice(0, toolContentLimit(settings)),
+          content: JSON.stringify(result.payload).slice(0, toolContentLimit(resolved.model)),
         });
       }
-      upstream = await requestFollowup(settings, messages, tools, controller.signal);
+      upstream = await requestFollowup(resolved.provider, resolved.model, messages, tools, controller.signal);
     }
     if (content.trim() === "" && toolCalls.length === 0) {
       throw new Error("模型没有返回文字或工具调用");

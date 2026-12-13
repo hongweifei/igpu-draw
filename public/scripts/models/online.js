@@ -22,6 +22,7 @@ function cloneDraft(view) {
       name: provider.name,
       baseUrl: provider.baseUrl,
       apiKey: provider.apiKey,
+      protocol: provider.protocol ?? "openai",
     })),
     models: view.models.map((model) => ({
       id: model.id,
@@ -140,6 +141,11 @@ function providerCard(provider) {
       provider.name = value;
       providerTitle.textContent = value === "" ? "未命名供应商" : value;
     }, { placeholder: "例如 OpenAI" }),
+    selectField("接口协议", provider.protocol ?? "openai", [
+      ["openai", "OpenAI 兼容"],
+      ["anthropic", "Anthropic Messages"],
+      ["gemini", "Google Gemini"],
+    ], (value) => { provider.protocol = value; }),
     field("接口地址", provider.baseUrl, (value) => { provider.baseUrl = value; }, { placeholder: "https://api.openai.com/v1" }),
     field("API Key", provider.apiKey, (value) => { provider.apiKey = value; }, { type: "password", placeholder: "可留空" }),
   );
@@ -242,6 +248,7 @@ function summaryRow() {
       name: "",
       baseUrl: "",
       apiKey: "",
+      protocol: "openai",
     });
     markDirty();
     render();

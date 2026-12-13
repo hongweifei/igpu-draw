@@ -9,6 +9,7 @@ import { restoreVigenflowLoras } from "./backends/vigenflow-loras.mjs";
 import { installSystemCAs } from "./core/certificates.mjs";
 import { scopeFromRequest } from "./core/auth.mjs";
 import { isTrustedMutation, replyJson, serveStatic } from "./core/http.mjs";
+import { handleGateway } from "./gateway/http.mjs";
 import { collectMetrics, readCpu } from "./core/metrics.mjs";
 import { MODEL_DIR, PORT, PUBLIC_DIR } from "./core/paths.mjs";
 
@@ -23,6 +24,11 @@ const server = http.createServer(async (request, response) => {
         return;
       }
       replyJson(response, 200, await collectMetrics());
+      return;
+    }
+
+    if (url.pathname === "/v1" || url.pathname.startsWith("/v1/")) {
+      await handleGateway(request, response, url);
       return;
     }
 

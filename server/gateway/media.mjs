@@ -1,0 +1,196 @@
+// 网关的图片与视频目标：本地作业或在线模型，统一返回可写回的媒体。
+
+import { generateOnlineModel } from "../generation/online.mjs";
+import { onlineModel } from "../models/online.mjs";
+import { findPreset } from "../models/catalog.mjs";
+import { saveGeneration } from "../results/index.mjs";
+import { GatewayError } from "./resolve.mjs";
+import { runLocalImage } from "./local.mjs";
+
+const MAX_COUNT = 4;
+
+export function mediaUrl(origin, item, kind) {
+  return `${origin}/v1/media/${encodeURIComponent(item.resultId)}/${kind}/${item.index}`;
+}
+
+function randomSeed() {
+  return Math.floor(Math.random() * 2147483648);
+}
+
+function mediaKind(item) {
+  return item.mime.startsWith("video/") ? "video" : "image";
+}
+
+function parseSize(value) {
+  if (typeof value !== "string" || value.trim() === "") {
+    return { width: null, height: null };
+  }
+  const match = /^(\d+)\s*[x×*]\s*(\d+)$/i.exec(value.trim());
+  if (match === null) {
+    throw new GatewayError(400, "size 需要是 1024x1024 这样的格式");
+  }
+  return { width: Number(match[1]), height: Number(match[2]) };
+}
+
+function requestFromBody(body, output) {
+  if (body === null || typeof body !== "object") {
+    throw new GatewayError(400, "请求体需要是 JSON 对象");
+  }
+  const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+  if (prompt === "") {
+    throw new GatewayError(400, "prompt 不能为空");
+  }
+  const size = parseSize(body.size);
+  const count = Math.max(1, Math.min(MAX_COUNT, Math.round(Number(body.n) || 1)));
+  const references = Array.isArray(body.references) ? body.references : [];
+  return {
+    output,
+    prompt,
+    negativePrompt: typeof body.negative_prompt === "string" ? body.negative_prompt : "",
+    width: size.width,
+    height: size.height,
+    n: count,
+    seed: Number.isInteger(Number(body.seed)) ? Number(body.seed) : randomSeed(),
+    cfgScale: Number.isFinite(Number(body.cfg_scale)) ? Number(body.cfg_scale) : undefined,
+    steps: Number.isFinite(Number(body.steps)) ? Number(body.steps) : undefined,
+    references,
+    mask: typeof body.mask === "string" ? body.mask : "",
+    timeoutMs: Number(body.timeout_ms) || undefined,
+  };
+}
+
+function onlinePreset(resolved) {
+  const id = `online:${resolved.model.id}`;
+  return findPreset(id) ?? {
+    id,
+    label: `${resolved.model.label}（${resolved.provider.name}）`,
+    recipe: "online",
+    channel: "online",
+    online: {
+      modelId: resolved.model.id,
+      output: resolved.model.output.includes("image") ? "image" : "video",
+      providerId: resolved.provider.id,
+      providerName: resolved.provider.name,
+    },
+  };
+}
+
+async function runOnlineTarget(target, request, output) {
+  const resolved = onlineModel(target.id);
+  if (resolved === null) {
+    throw new GatewayError(404, `在线模型不存在：${target.id}`);
+  }
+  if (!resolved.model.output.includes(output)) {
+    throw new GatewayError(400, `在线模型 ${resolved.model.label} 不支持输出${output === "image" ? "图片" : "视频"}`);
+  }
+  if (!resolved.model.input.includes("text")) {
+    throw new GatewayError(400, `在线模型 ${resolved.model.label} 不接受文本输入`);
+  }
+  for (const item of request.references) {
+    const kind = mediaKind(item);
+    if (!resolved.model.input.includes(kind)) {
+      throw new GatewayError(400, `在线模型 ${resolved.model.label} 不接受${kind === "image" ? "图片" : "视频"}输入`);
+    }
+  }
+  if (output === "video" && request.references.some((item) => mediaKind(item) === "video")) {
+    throw new GatewayError(400, "视频生成只接受图片参考");
+  }
+  const width = Number(request.width) || 1024;
+  const height = Number(request.height) || 1024;
+  const started = Date.now();
+  const generated = [];
+  for (let index = 0; index < request.n; index += 1) {
+    const result = await generateOnlineModel({
+      onlineModelId: resolved.model.id,
+      output,
+      prompt: request.prompt,
+      width,
+      height,
+      media: request.references,
+    });
+    generated.push(result);
+  }
+  const preset = onlinePreset(resolved);
+  const options = {
+    prompt: request.prompt,
+    negativePrompt: request.negativePrompt,
+    width,
+    height,
+    steps: 1,
+    cfgScale: 1,
+    seed: request.seed,
+    seedMode: "fixed",
+    sampler: "",
+    scheduler: "",
+    batchSize: request.n,
+    strength: 0,
+    preview: false,
+    autoNsfw: true,
+    references: request.references.map((item) => item.data),
+    mode: request.references.length > 0 ? "edits" : "generations",
+    loras: [],
+  };
+  const images = generated.filter((item) => item.output === "image").map((item) => item.data);
+  const videos = generated.filter((item) => item.output === "video").map((item) => ({
+    mime: item.mime,
+    data: item.data,
+  }));
+  if (output === "image" && images.length !== request.n) {
+    throw new GatewayError(502, "在线模型没有返回足够数量的图片", "upstream_error");
+  }
+  if (output === "video" && videos.length === 0) {
+    throw new GatewayError(502, "在线模型没有返回视频", "upstream_error");
+  }
+  const saved = await saveGeneration({
+    channel: "online",
+    preset,
+    options,
+    images,
+    videos,
+    started,
+    finished: Date.now(),
+  });
+  const media = output === "image"
+    ? images.map((data, index) => ({
+        mime: generated[index].mime,
+        data,
+        resultId: saved.id,
+        index,
+      }))
+    : videos.map((video, index) => ({
+        mime: video.mime,
+        data: video.data,
+        resultId: saved.id,
+        index,
+      }));
+  return { media, result: saved, preset, options };
+}
+
+export async function routeMedia(route, body, output) {
+  const request = requestFromBody(body, output);
+  const inputKinds = new Set(request.references.map((item) => mediaKind(item)));
+  if (!route.input.includes("text")) {
+    throw new GatewayError(400, `路由 ${route.id} 不接受文本输入`);
+  }
+  for (const kind of inputKinds) {
+    if (!route.input.includes(kind)) {
+      throw new GatewayError(400, `路由 ${route.id} 不接受${kind === "image" ? "图片" : "视频"}输入`);
+    }
+  }
+  const errors = [];
+  for (const target of route.targets) {
+    try {
+      if (target.kind === "local") {
+        if (output !== "image") {
+          throw new GatewayError(400, "本地目标只支持图片输出");
+        }
+        const result = await runLocalImage(target, request);
+        return { media: result.images, result: result.result, preset: result.preset, options: result.options };
+      }
+      return await runOnlineTarget(target, request, output);
+    } catch (error) {
+      errors.push(`${target.id}：${error.message}`);
+    }
+  }
+  throw new GatewayError(502, `所有目标均失败：${errors.join("；")}`, "upstream_error");
+}

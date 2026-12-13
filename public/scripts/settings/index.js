@@ -5,7 +5,7 @@
 
 import { el } from "../core/dom.js";
 
-const SECTIONS = new Set(["model", "engine", "assistant", "web", "downloads"]);
+const SECTIONS = new Set(["model", "engine", "assistant", "web", "gateway", "downloads"]);
 const refreshers = new Map();
 let current = "model";
 

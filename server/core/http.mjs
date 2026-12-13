@@ -66,21 +66,32 @@ export function replyJson(response, status, payload) {
   response.end(JSON.stringify(payload));
 }
 
-export function readJsonBody(request) {
+export function readBodyBuffer(request, maxBytes = 64 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
+    let size = 0;
     request.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject(new HttpError(413, "请求体过大"));
+        request.destroy();
+        return;
+      }
       chunks.push(chunk);
     });
-    request.on("end", () => {
-      const text = Buffer.concat(chunks).toString("utf8");
-      try {
-        resolve(text === "" ? {} : JSON.parse(text));
-      } catch (error) {
-        reject(new HttpError(400, `请求体不是合法的 JSON：${error.message}`));
-      }
-    });
+    request.on("end", () => resolve(Buffer.concat(chunks)));
     request.on("error", reject);
+  });
+}
+
+export function readJsonBody(request) {
+  return readBodyBuffer(request).then((buffer) => {
+    const text = buffer.toString("utf8");
+    try {
+      return text === "" ? {} : JSON.parse(text);
+    } catch (error) {
+      throw new HttpError(400, `请求体不是合法的 JSON：${error.message}`);
+    }
   });
 }
 

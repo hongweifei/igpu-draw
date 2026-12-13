@@ -6,6 +6,7 @@
 import { readDocument, writeDocument } from "../core/documents.mjs";
 
 const MODALITIES = ["text", "image", "video"];
+const PROTOCOLS = ["openai", "anthropic", "gemini"];
 const DOCUMENT_KIND = "online-models";
 const REASONING = ["default", "low", "medium", "high"];
 const REASONING_STYLES = ["openai", "openrouter"];
@@ -65,6 +66,7 @@ function cleanProvider(item) {
     name,
     baseUrl: cleanBaseUrl(item.baseUrl),
     apiKey: cleanText(item.apiKey, 500),
+    protocol: PROTOCOLS.includes(item.protocol) ? item.protocol : "openai",
   };
 }
 

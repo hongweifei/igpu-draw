@@ -1,12 +1,13 @@
-// 在线模型生成：按模型声明的输出能力调用 OpenAI 兼容的文本、图片与视频接口。
+// 在线模型生成：按模型声明的输出能力调用供应商接口。
 //
-// 文本走 /chat/completions；图片走 /images/generations 或 /images/edits；
-// 视频优先走同步 /videos/generations，再回退到 /videos 作业接口。
-// 供应商地址与密钥来自统一在线模型配置，浏览器不接触密钥。
+// 文本统一交给上游网关适配 OpenAI、Anthropic 与 Gemini；
+// 图片、视频使用各供应商对应的协议，供应商地址与密钥来自统一在线模型配置。
 
 import { sleep } from "../core/util.mjs";
+import { errorDetail, joinUrl } from "../gateway/upstream/base.mjs";
+import { chatCompletion } from "../gateway/upstream/index.mjs";
+import { generateImage as generateGeminiImage } from "../gateway/upstream/gemini.mjs";
 import { onlineModel } from "../models/online.mjs";
-import { reasoningParams, reasoningText, splitContent } from "./reasoning.mjs";
 
 const TEXT_TIMEOUT_MS = 180000;
 const IMAGE_TIMEOUT_MS = 300000;
@@ -14,21 +15,6 @@ const VIDEO_TIMEOUT_MS = 600000;
 const VIDEO_POLL_MS = 3000;
 const MAX_MEDIA = 10;
 const MAX_VIDEO_BYTES = 120 * 1024 * 1024;
-
-function joinUrl(baseUrl, route) {
-  return `${baseUrl.replace(/\/+$/, "")}/${route.replace(/^\/+/, "")}`;
-}
-
-function errorDetail(text, status) {
-  let detail = text.slice(0, 500);
-  try {
-    const parsed = JSON.parse(text);
-    detail = parsed.error?.message ?? parsed.message ?? parsed.error ?? detail;
-  } catch {
-    // 非 JSON 响应保留原始片段。
-  }
-  return `在线接口返回 ${status}：${detail}`;
-}
 
 function headersFor(provider) {
   const headers = { "Content-Type": "application/json" };
@@ -136,58 +122,21 @@ function mediaContentParts(prompt, media) {
   return content;
 }
 
-function textFromMessage(content) {
-  if (typeof content === "string") {
-    return content.trim();
-  }
-  if (!Array.isArray(content)) {
-    return "";
-  }
-  return content
-    .map((part) => (typeof part === "string" ? part : part?.text ?? part?.content ?? ""))
-    .join("")
-    .trim();
-}
-
 async function generateText(provider, model, prompt, media) {
-  const response = await fetch(joinUrl(provider.baseUrl, "chat/completions"), {
-    method: "POST",
-    headers: headersFor(provider),
-    body: JSON.stringify({
-      model: model.name,
-      messages: [{ role: "user", content: mediaContentParts(prompt, media) }],
-      temperature: 0.7,
-      max_tokens: 2000,
-      ...reasoningParams(model),
-    }),
-    signal: AbortSignal.timeout(TEXT_TIMEOUT_MS),
+  const result = await chatCompletion(provider, model, {
+    messages: [{ role: "user", content: mediaContentParts(prompt, media) }],
+    temperature: 0.7,
+    maxTokens: 2000,
+    timeoutMs: TEXT_TIMEOUT_MS,
   });
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(errorDetail(text, response.status));
-  }
-  let payload;
-  try {
-    payload = JSON.parse(text);
-  } catch {
-    throw new Error("文本接口返回的不是 JSON");
-  }
-  const message = payload.choices?.[0]?.message ?? {};
-  const parts = splitContent(message.content);
-  const reasoning = [
-    reasoningText(message.reasoning_content ?? message.reasoning ?? message.reasoning_details ?? message.thinking ?? message.analysis),
-    parts.reasoning,
-  ].join("").trim();
-  const result = (
-    parts.text
-    || textFromMessage(payload.output_text ?? payload.text ?? payload.output)
-  ).trim();
-  if (result === "") {
+  const text = result.text.trim();
+  if (text === "") {
     throw new Error("文本接口没有返回内容");
   }
+  const reasoning = result.reasoning.trim();
   return {
     output: "text",
-    text: result,
+    text,
     ...(reasoning === "" ? {} : { reasoning }),
   };
 }
@@ -245,6 +194,13 @@ async function imageRequest(provider, model, prompt, media, size) {
 }
 
 async function generateImage(provider, model, prompt, media, size) {
+  if (provider.protocol === "gemini") {
+    const image = await generateGeminiImage(provider, model, prompt, media);
+    return { output: "image", ...image };
+  }
+  if (provider.protocol !== "openai") {
+    throw new Error("该供应商协议不支持图片生成");
+  }
   const request = await imageRequest(provider, model, prompt, media, size);
   const response = await fetch(request.url, request.options);
   const contentType = response.headers.get("content-type") ?? "";
@@ -421,6 +377,9 @@ async function generateVideoJob(provider, model, prompt, media, size) {
 }
 
 async function generateVideo(provider, model, prompt, media, size) {
+  if (provider.protocol !== "openai") {
+    throw new Error("该供应商协议不支持视频生成");
+  }
   const sync = await generateVideoSync(provider, model, prompt, media, size);
   return sync ?? await generateVideoJob(provider, model, prompt, media, size);
 }

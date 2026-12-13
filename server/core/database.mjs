@@ -119,6 +119,17 @@ const SCHEMA = `
     updated_at INTEGER NOT NULL
   ) STRICT;
 
+  CREATE TABLE IF NOT EXISTS gateway_keys (
+    id TEXT PRIMARY KEY,
+    key_hash TEXT NOT NULL UNIQUE,
+    scope_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS gateway_keys_scope ON gateway_keys(scope_id, created_at);
+
   CREATE TABLE IF NOT EXISTS resource_files (
     root_id TEXT NOT NULL,
     kind TEXT NOT NULL,
