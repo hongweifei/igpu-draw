@@ -1,17 +1,19 @@
-// AI 帮画：对话生成提示词、负向词，并从当前模型目录推荐运行方式。
+// AI 帮画：对话生成提示词与负向词，并使用手动选定的图像模型。
 
 import { postEventStream } from "../core/api.js";
 import { blobToBase64, el, setStatus } from "../core/dom.js";
 import { revealTab } from "../core/layout.js";
 import { writeSettings } from "../core/settings.js";
-import { CHAT_KEY, MODES, availablePresets, currentPreset, readStored, removeStored, state, writeStored } from "../core/store.js";
+import { CHAT_KEY, MODES, readStored, removeStored, state, writeStored } from "../core/store.js";
 import { create } from "../core/ui.js";
 import { addReferences } from "../generation/references.js";
 import {
   assistantConfigured,
+  assistantImagePresets,
   assistantSettings,
   assistantSettingsIssue,
   openAssistantSettings,
+  updateAssistantImageModel,
   updateAssistantStyle,
 } from "./settings.js";
 import {
@@ -19,6 +21,17 @@ import {
   onlineModelLabel,
   loadOnlineOptions,
 } from "../models/online-options.js";
+import { createPicker } from "./select.js";
+
+const STYLE_OPTIONS = [
+  { value: "auto", label: "自动", meta: "由助手判断" },
+  { value: "natural", label: "自然语言", meta: "连贯英文描述" },
+  { value: "tags", label: "标签式", meta: "英文逗号分隔" },
+];
+
+let imagePicker = null;
+let stylePicker = null;
+
 const INSPIRATIONS = [
   [
     {
@@ -97,21 +110,18 @@ let candidates = [];
 function toolHistoryText(call) {
   const args = call?.arguments ?? {};
   const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
-  const preset = typeof args.presetId === "string" && args.presetId !== "" ? ` · ${args.presetId}` : "";
-  return `[工具 ${call.name}${preset}：${prompt}]`;
+  return `[工具 ${call.name}：${prompt}]`;
 }
 
 function historyText(item) {
-  if (typeof item.history === "string" && item.history !== "") {
-    return item.history;
-  }
-  if (item.result === undefined) {
-    return item.content ?? "";
-  }
-  const calls = Array.isArray(item.result.toolCalls)
-    ? item.result.toolCalls.map(toolHistoryText).filter((value) => value !== "")
-    : [];
-  return [item.result.reply ?? "", ...calls].filter((value) => value !== "").join("\n");
+  const text = typeof item.history === "string" && item.history !== ""
+    ? item.history
+    : item.result === undefined
+      ? item.content ?? ""
+      : [item.result.reply ?? "", ...(Array.isArray(item.result.toolCalls)
+        ? item.result.toolCalls.map(toolHistoryText).filter((value) => value !== "")
+        : [])].filter((value) => value !== "").join("\n");
+  return text.replace(/\[工具 ([A-Za-z0-9_-]+) · [^：]+：/g, "[工具 $1：");
 }
 
 function persistChat() {
@@ -208,6 +218,35 @@ function mediaKind(file) {
 
 function selectedModel(settings = assistantSettings()) {
   return onlineModelById(settings.onlineModelId);
+}
+
+function selectedImagePreset(settings = assistantSettings()) {
+  return assistantImagePresets().find((preset) => preset.id === settings.imagePresetId) ?? null;
+}
+
+function renderImageModelOptions() {
+  if (imagePicker === null) {
+    return;
+  }
+  const settings = assistantSettings();
+  const presets = assistantImagePresets();
+  imagePicker.setOptions(
+    presets.map((preset) => ({
+      value: preset.id,
+      label: preset.label,
+      group: preset.channelLabel,
+      meta: preset.note,
+    })),
+    presets.some((preset) => preset.id === settings.imagePresetId) ? settings.imagePresetId : "",
+  );
+}
+
+function applyImagePreset(preset) {
+  if (preset === null || preset.id === state.presetId) {
+    return;
+  }
+  el.modelSelect.value = preset.id;
+  el.modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 function mediaAccepted(settings, kind) {
@@ -329,11 +368,11 @@ function filterCandidates(settings) {
 }
 
 function renderContext() {
-  const preset = currentPreset();
   const settings = assistantSettings();
+  const preset = selectedImagePreset(settings);
   const selected = selectedModel(settings);
   const chips = [
-    preset === null ? "未选择模型" : preset.label,
+    preset === null ? "未选择图像模型" : preset.label,
     MODES[state.mode].label,
     `${el.width.value} × ${el.height.value}`,
     selected === null ? "在线模型未配置" : `${selected.provider.name} · ${onlineModelLabel(selected.model)}`,
@@ -360,12 +399,14 @@ function renderContext() {
     chipNodes.push(create("span", "ai-context-chip is-warning", "助手不接收视频"));
   }
   if (preset !== null && state.references.length > 0 && preset.referenceLimit === 0) {
-    chipNodes.push(create("span", "ai-context-chip is-warning", "当前模型不支持参考图"));
+    chipNodes.push(create("span", "ai-context-chip is-warning", "选定图像模型不支持参考图"));
   } else if (preset !== null && state.references.length > preset.referenceLimit) {
     chipNodes.push(create("span", "ai-context-chip is-warning", `最多 ${preset.referenceLimit} 张参考图`));
   }
   el.aiDrawContext.replaceChildren(...chipNodes);
-  el.aiDrawAttach.textContent = attachmentLabel(settings);
+  const attachLabel = attachmentLabel(settings);
+  el.aiDrawAttach.title = attachLabel;
+  el.aiDrawAttach.setAttribute("aria-label", attachLabel);
   el.aiDrawAttach.hidden = acceptedMedia(settings).length === 0;
   el.aiDrawMedia.accept = acceptedMedia(settings)
     .map((kind) => (kind === "image" ? "image/png,image/jpeg,image/webp" : "video/mp4,video/webm"))
@@ -381,7 +422,8 @@ function greeting() {
 function refreshConfig() {
   const settings = assistantSettings();
   filterCandidates(settings);
-  el.aiDrawStyleSelect.value = settings.style === "tags" ? "tags" : "natural";
+  stylePicker?.setValue(["auto", "tags", "natural"].includes(settings.style) ? settings.style : "auto");
+  renderImageModelOptions();
   el.aiDrawSettings.textContent = assistantConfigured() ? "助手设置" : "配置助手";
   renderContext();
   if (messages.length === 0) {
@@ -393,11 +435,11 @@ function intro() {
   const box = create("div", "ai-draw-intro");
   box.append(
     create("p", "ai-draw-greeting", greeting()),
-    create("p", "hint", "直接说白话即可。我会写英文提示词与负向词，并从当前模型目录里推荐合适的运行方式。"),
+    create("p", "hint", "直接说白话即可。我会写英文提示词与负向词，并使用你选择的图像模型。"),
   );
   if (!assistantConfigured()) {
     box.append(
-      create("p", "hint", "助手尚未配置。先在右上角选择在线模型，保存后就能开始对话。"),
+      create("p", "hint", "助手尚未配置。先在右上角选择助手模型与图像模型，保存后就能开始对话。"),
     );
   }
   const cards = create("div", "ai-draw-cards");
@@ -430,13 +472,15 @@ function applyToolCall(result, call, options = {}) {
     setStatus("当前有作业正在运行", "结束或停止后再执行");
     return false;
   }
-  const preset = typeof args.presetId === "string"
-    ? state.catalog.presets.find((item) => item.id === args.presetId)
-    : undefined;
-  if (preset !== undefined && preset.id !== state.presetId) {
-    el.modelSelect.value = preset.id;
-    el.modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
-    setStatus("AI 已切换模型", preset.label);
+  const preset = selectedImagePreset();
+  if (preset === null) {
+    setStatus("未选择图像模型", "请在 AI 帮画或助手设置中选择图像模型");
+    openAssistantSettings("请选择图像模型。", el.assistantImageModel);
+    return false;
+  }
+  if (preset.id !== state.presetId) {
+    applyImagePreset(preset);
+    setStatus("AI 已切换到选定模型", preset.label);
   }
   if (!call.referencesApplied && Array.isArray(args.referenceIndices) && args.referenceIndices.length > 0) {
     const chosen = args.referenceIndices
@@ -498,11 +542,9 @@ function toolCard(result, call) {
     create("span", "ai-tool-call-detail", call.name === "generate_image" ? "调用本地图像生成工具" : "把提示词与参数填入画布"),
   );
   const chips = [];
-  const preset = state.catalog.presets.find((item) => item.id === call.arguments?.presetId);
+  const preset = state.catalog.presets.find((item) => item.id === state.presetId);
   if (preset !== undefined) {
-    chips.push(create("span", "ai-message-model", preset.id === state.presetId
-      ? `保持 ${preset.label}`
-      : `推荐 ${preset.label}`));
+    chips.push(create("span", "ai-message-model", `使用 ${preset.label}`));
   }
   if (result.mediaFallback) {
     chips.push(create("span", "ai-message-model is-warning", "附件未发送 · 模型不支持"));
@@ -696,25 +738,6 @@ function renderChat() {
   el.aiDrawChat.scrollTop = el.aiDrawChat.scrollHeight;
 }
 
-function compactPresets() {
-  return availablePresets().map((preset) => ({
-    id: preset.id,
-    label: preset.label,
-    note: preset.note,
-    channelLabel: preset.channelLabel,
-    promptStyleLabel: preset.promptStyleLabel,
-    referenceLimit: preset.referenceLimit,
-    mask: preset.mask,
-    steps: preset.steps,
-    width: preset.width,
-    height: preset.height,
-    modelLabel: preset.modelLabel,
-    family: preset.family,
-    custom: preset.custom,
-    weightsReady: preset.weightsReady,
-  }));
-}
-
 async function send() {
   if (busy) {
     return;
@@ -744,6 +767,12 @@ async function send() {
   if (selected === null) {
     showError("请选择在线模型。");
     openAssistantSettings("请选择在线模型。");
+    return;
+  }
+  const imagePreset = selectedImagePreset(settings);
+  if (imagePreset === null) {
+    showError("请选择图像模型。");
+    openAssistantSettings("请选择图像模型。", el.assistantImageModel);
     return;
   }
   if (content !== "" && !selected.model.input.includes("text")) {
@@ -780,9 +809,11 @@ async function send() {
   streaming = { reply: "", reasoning: "", mediaFallback: false, webStatus: null };
   busy = true;
   el.aiDrawSend.disabled = true;
-  el.aiDrawSend.textContent = "生成中";
+  el.aiDrawSend.textContent = "…";
+  el.aiDrawSend.title = "正在生成";
+  el.aiDrawSend.setAttribute("aria-label", "正在生成");
   renderChat();
-  setStatus("AI 正在生成", "提示词与模型建议会逐步显示");
+  setStatus("AI 正在生成", "提示词与绘图参数会逐步显示");
 
   let finished = false;
   let autoResult = null;
@@ -791,15 +822,15 @@ async function send() {
       .filter((item) => typeof item.trigger === "string" && item.trigger !== "")
       .map((item) => ({ label: item.label, trigger: item.trigger }));
     await postEventStream("/api/assistant/draw/stream", {
-      ...settings,
+      onlineModelId: settings.onlineModelId,
+      style: settings.style,
+      web: settings.web,
       description: content,
       history: previousMessages,
       media,
       loras,
-      presets: compactPresets(),
       context: {
-        mode: state.mode,
-        presetId: state.presetId,
+        mode: MODES[state.mode].label,
         width: Number(el.width.value),
         height: Number(el.height.value),
         referenceCount: state.references.length,
@@ -876,7 +907,7 @@ async function send() {
         if (Array.isArray(result.toolCalls) && result.toolCalls.length > 0) {
           autoResult = result;
         }
-        setStatus("AI 帮画已准备", result.reply || "提示词与推荐模型已就绪");
+        setStatus("AI 帮画已准备", result.reply || "提示词与图像参数已就绪");
       }
     });
     if (!finished) {
@@ -905,7 +936,9 @@ async function send() {
   } finally {
     busy = false;
     el.aiDrawSend.disabled = false;
-    el.aiDrawSend.textContent = "发送";
+    el.aiDrawSend.textContent = "↑";
+    el.aiDrawSend.title = "发送";
+    el.aiDrawSend.setAttribute("aria-label", "发送");
     if (streaming !== null) {
       streaming = null;
       renderChat();
@@ -976,9 +1009,30 @@ export function startAiDraw() {
   el.aiDrawSettings.addEventListener("click", () => {
     openAssistantSettings();
   });
-  el.aiDrawStyleSelect.addEventListener("change", () => {
-    updateAssistantStyle(el.aiDrawStyleSelect.value);
+  stylePicker = createPicker({
+    root: el.aiDrawStylePicker,
+    trigger: el.aiDrawStyleToggle,
+    value: el.aiDrawStyleValue,
+    panel: el.aiDrawStylePanel,
+    emptyLabel: "自动",
+    onChange: (style) => {
+      updateAssistantStyle(style);
+    },
   });
+  stylePicker.setOptions(STYLE_OPTIONS, assistantSettings().style);
+  imagePicker = createPicker({
+    root: el.aiDrawImagePicker,
+    trigger: el.aiDrawImageToggle,
+    value: el.aiDrawImageValue,
+    panel: el.aiDrawImagePanel,
+    emptyLabel: "选择图像模型",
+    onChange: (presetId) => {
+      updateAssistantImageModel(presetId);
+      applyImagePreset(selectedImagePreset());
+      renderContext();
+    },
+  });
+  renderImageModelOptions();
   el.aiDrawAttach.addEventListener("click", () => {
     el.aiDrawMedia.click();
   });
@@ -1010,5 +1064,6 @@ export function startAiDraw() {
   });
   document.addEventListener("assistant-settings-changed", refreshConfig);
   document.addEventListener("online-options-changed", refreshConfig);
+  document.addEventListener("catalog-updated", refreshConfig);
   document.addEventListener("model-selected", renderContext);
 }

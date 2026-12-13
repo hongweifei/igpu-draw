@@ -247,7 +247,7 @@
               <span class="ai-draw-entry-mark">AI</span>
               <span class="ai-draw-entry-copy">
                 <strong>AI 帮画</strong>
-                <span>说白话，帮你写提示词、选模型并生成</span>
+                <span>说白话，帮你写提示词、调参数并生成</span>
               </span>
               <span class="ai-draw-entry-go">开始</span>
             </button>
@@ -433,7 +433,7 @@
     <header class="modal-head">
       <div>
         <h3 id="aiDrawTitle">AI 帮画</h3>
-        <p class="hint">说白话，助手负责写提示词、选择模型并准备生成。</p>
+        <p class="hint">说白话，助手负责写提示词并准备生成；图像模型与助手模型手动选择。</p>
       </div>
       <div class="modal-actions">
         <button class="ghost small" id="aiDrawReset" type="button">新对话</button>
@@ -444,23 +444,44 @@
     <div class="ai-draw-context">
       <div class="ai-draw-context-chips" id="aiDrawContext"></div>
       <span class="ai-context-usage" id="aiDrawContextUsage" hidden></span>
-      <label class="ai-draw-format">
-        <span>格式</span>
-        <select id="aiDrawStyleSelect" aria-label="提示词格式">
-          <option value="natural">自然语言</option>
-          <option value="tags">标签式</option>
-        </select>
-      </label>
-      <input id="aiDrawMedia" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" multiple hidden>
-      <button class="ghost tiny" id="aiDrawAttach" type="button">添加图片</button>
     </div>
     <div class="ai-draw-candidates" id="aiDrawCandidates" hidden></div>
     <div class="ai-draw-body">
       <div class="ai-draw-chat" id="aiDrawChat" aria-live="polite"></div>
       <p class="form-error ai-draw-error" id="aiDrawError" role="alert" hidden></p>
       <form class="ai-draw-composer" id="aiDrawForm">
-        <textarea id="aiDrawInput" rows="2" placeholder="在这说你想画的任何东西，例如：雨夜霓虹街头的银发少女，电影感" title="Enter 发送，Shift + Enter 换行"></textarea>
-        <button class="primary ai-draw-send" id="aiDrawSend" type="submit">发送</button>
+        <div class="ai-draw-composer-box">
+          <textarea id="aiDrawInput" rows="2" placeholder="给助手发送消息，描述你想画的内容…" title="Enter 发送，Shift + Enter 换行"></textarea>
+          <div class="ai-draw-composer-foot">
+            <div class="ai-draw-composer-options">
+              <div class="ai-draw-select" id="aiDrawImagePicker">
+                <button class="ai-draw-select-trigger" id="aiDrawImageToggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="aiDrawImagePanel">
+                  <span class="ai-draw-select-key">图像</span>
+                  <span class="ai-draw-select-value" id="aiDrawImageValue">选择图像模型</span>
+                  <span class="ai-draw-select-caret" aria-hidden="true">⌄</span>
+                </button>
+                <div class="ai-draw-select-panel" id="aiDrawImagePanel" role="listbox" aria-label="图像模型" hidden></div>
+              </div>
+              <div class="ai-draw-select" id="aiDrawStylePicker">
+                <button class="ai-draw-select-trigger" id="aiDrawStyleToggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="aiDrawStylePanel">
+                  <span class="ai-draw-select-key">格式</span>
+                  <span class="ai-draw-select-value" id="aiDrawStyleValue">自动</span>
+                  <span class="ai-draw-select-caret" aria-hidden="true">⌄</span>
+                </button>
+                <div class="ai-draw-select-panel" id="aiDrawStylePanel" role="listbox" aria-label="提示词格式" hidden></div>
+              </div>
+            </div>
+            <div class="ai-draw-composer-actions">
+              <input id="aiDrawMedia" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" multiple hidden>
+              <button class="ai-draw-attach" id="aiDrawAttach" type="button" title="添加附件" aria-label="添加附件">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M8.5 12.5l5.9-5.9a3.1 3.1 0 0 1 4.4 4.4l-7.3 7.3a4.4 4.4 0 0 1-6.2-6.2l7.2-7.2"></path>
+                </svg>
+              </button>
+              <button class="ai-draw-send" id="aiDrawSend" type="submit" title="发送" aria-label="发送">↑</button>
+            </div>
+          </div>
+        </div>
       </form>
     </div>
   </div>
@@ -543,7 +564,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>AI 助手</h4>
-              <p class="hint">AI 帮画统一使用在线模型配置中的模型；这里只选择模型、提示词格式与绘图执行方式。</p>
+              <p class="hint">手动选择助手模型与图像模型；图像模型不会被助手自动更换。</p>
             </div>
           </header>
           <form class="modal-body assistant-form settings-pane-body" id="assistantForm" novalidate>
@@ -558,10 +579,16 @@
               <button class="ghost tiny" id="assistantManageModels" type="button">管理在线模型</button>
             </div>
             <label class="field">
+              <span class="field-label">图像模型</span>
+              <select id="assistantImageModel"></select>
+              <span class="hint">AI 帮画只使用这个模型，不会自动切换。</span>
+            </label>
+            <label class="field">
               <span class="field-label">提示词格式</span>
               <select id="assistantPromptStyle">
-                <option value="tags">标签式 · 英文逗号分隔标签</option>
+                <option value="auto">自动 · 助手自行判断</option>
                 <option value="natural">自然语言 · 连贯英文描述</option>
+                <option value="tags">标签式 · 英文逗号分隔标签</option>
               </select>
             </label>
             <label class="field">

@@ -105,41 +105,6 @@ function loraHints(payload) {
 
 // AI 帮画：把本地绘图工具交给模型，由模型决定何时生成或只准备提示词。
 const MAX_HISTORY = 40;
-const MAX_PRESETS = 80;
-
-function cleanPresets(value) {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const presets = [];
-  for (const item of value.slice(0, MAX_PRESETS)) {
-    if (typeof item !== "object" || item === null) {
-      continue;
-    }
-    const id = typeof item.id === "string" ? item.id.trim().slice(0, 120) : "";
-    const label = typeof item.label === "string" ? item.label.trim().slice(0, 120) : "";
-    if (id === "" || label === "") {
-      continue;
-    }
-    presets.push({
-      id,
-      label,
-      note: typeof item.note === "string" ? item.note.trim().slice(0, 180) : "",
-      channelLabel: typeof item.channelLabel === "string" ? item.channelLabel.trim().slice(0, 80) : "",
-      promptStyleLabel: typeof item.promptStyleLabel === "string" ? item.promptStyleLabel.trim().slice(0, 40) : "",
-      referenceLimit: Number.isFinite(Number(item.referenceLimit)) ? Number(item.referenceLimit) : 0,
-      mask: item.mask === true,
-      steps: Number.isFinite(Number(item.steps)) ? Number(item.steps) : null,
-      width: Number.isFinite(Number(item.width)) ? Number(item.width) : null,
-      height: Number.isFinite(Number(item.height)) ? Number(item.height) : null,
-      modelLabel: typeof item.modelLabel === "string" ? item.modelLabel.trim().slice(0, 120) : "",
-      family: typeof item.family === "string" ? item.family.trim().slice(0, 80) : "",
-      custom: item.custom === true,
-      weightsReady: item.weightsReady !== false,
-    });
-  }
-  return presets;
-}
 
 function cleanHistory(value) {
   if (!Array.isArray(value)) {
@@ -159,7 +124,6 @@ function cleanContext(value) {
   if (typeof value !== "object" || value === null) {
     return {
       mode: "",
-      presetId: "",
       width: null,
       height: null,
       referenceCount: 0,
@@ -169,7 +133,6 @@ function cleanContext(value) {
   }
   return {
     mode: typeof value.mode === "string" ? value.mode.slice(0, 40) : "",
-    presetId: typeof value.presetId === "string" ? value.presetId.slice(0, 120) : "",
     width: Number.isFinite(Number(value.width)) ? Number(value.width) : null,
     height: Number.isFinite(Number(value.height)) ? Number(value.height) : null,
     referenceCount: Number.isFinite(Number(value.referenceCount))
@@ -191,15 +154,7 @@ function buildDrawMessages(history, description, media, input) {
   ];
 }
 
-function drawToolSchema(presets, name, description) {
-  const presetIds = presets.map((preset) => preset.id);
-  const presetProperty = {
-    type: "string",
-    description: "要使用的模型 preset id，必须来自模型目录；留空表示保持当前模型。",
-  };
-  if (presetIds.length > 0) {
-    presetProperty.enum = presetIds;
-  }
+function drawToolSchema(name, description) {
   return {
     type: "function",
     function: {
@@ -210,7 +165,6 @@ function drawToolSchema(presets, name, description) {
         properties: {
           prompt: { type: "string", description: "英文图像提示词，只包含提示词本身。" },
           negative_prompt: { type: "string", description: "英文负向词。" },
-          preset_id: presetProperty,
           use_images: { type: "boolean", description: "是否参考了本轮候选图片来写提示词。" },
           reference_indices: {
             type: "array",
@@ -228,17 +182,15 @@ function drawToolSchema(presets, name, description) {
   };
 }
 
-function drawTools(presets) {
+function drawTools() {
   return [
     drawToolSchema(
-      presets,
       "generate_image",
-      "使用本地图像生成器立即绘图。只在用户明确要求画图、生成图片、出图或渲染时调用。",
+      "使用用户选定的图像模型立即绘图。只在用户明确要求画图、生成图片、出图或渲染时调用。",
     ),
     drawToolSchema(
-      presets,
       "write_prompt",
-      "把提示词、负向词、推荐模型与参考图填入画布，但不启动生成。用于用户只想准备提示词、调整参数或仍在讨论画面的情况。",
+      "把提示词、负向词与参考图填入画布，但不启动生成。用于用户只想准备提示词、调整参数或仍在讨论画面的情况。",
     ),
   ];
 }
@@ -280,15 +232,13 @@ function webTools() {
   ];
 }
 
-function allTools(presets, webEnabled) {
-  return [...drawTools(presets), ...(webEnabled ? webTools() : [])];
+function allTools(webEnabled) {
+  return [...drawTools(), ...(webEnabled ? webTools() : [])];
 }
 
-function buildAssistantPrompt({ presets, context, media, expectedMedia, input, loras, webEnabled }) {
-  const modelLines = presets.map((preset) => JSON.stringify(preset)).join("\n");
-  const current = presets.find((preset) => preset.id === context.presetId) ?? null;
+function buildAssistantPrompt({ context, media, expectedMedia, input, loras, webEnabled }) {
   const lines = [
-    "你是 iGPU Draw 的「AI 帮画」助手，负责把用户的创作意图变成可直接使用的英文提示词，并决定何时调用本地绘图工具。",
+    "你是 iGPU Draw 的「AI 帮画」助手，负责把用户的创作意图变成可直接使用的英文提示词，并决定何时调用画布工具。",
     webEnabled
       ? "你可以使用四个工具：generate_image 用于立即绘图；write_prompt 只把提示词与参数填入画布；web_search 搜索公开网页；fetch_url 读取指定网页。"
       : "你可以使用两个工具：generate_image 用于立即绘图；write_prompt 只把提示词与参数填入画布。本轮用户关闭了联网能力，不要尝试搜索或读取网页。",
@@ -304,21 +254,21 @@ function buildAssistantPrompt({ presets, context, media, expectedMedia, input, l
       ]
       : []),
     "- 只是聊天、解释能力或询问使用方法时，不调用工具，直接用中文回复。",
-    "- 一次绘图回复最多调用一个绘图工具。不要输出 JSON、工具调用文本或代码块。",
+    "- 一次回复最多调用一个绘图工具。不要输出 JSON、工具调用文本或代码块。",
     "- 工具的 prompt 只包含英文提示词，不要中文解释或 Markdown。",
-    "- preset_id 只能从模型目录选择；当前模型适合时保持当前模型，没有把握时留空。",
-    "- 用户要求改图、继承角色、保持构图或局部重绘时，选择支持参考图的模型，并在 reference_indices 中列出候选图片序号。",
+    "- 图像模型由用户选定；不要选择、推荐、更换、介绍或猜测图像模型。",
+    "- 生成参数默认沿用当前画布；用户明确要求时才调整宽度、高度或张数。",
+    "- 用户要求改图、继承角色、保持构图或局部重绘时，在 reference_indices 中列出候选图片序号。",
     "- 图片只用于观察风格或氛围时，use_images 为 true，reference_indices 可以为空。",
-    `- 提示词格式：${context.styleLabel ?? "自然语言"}。`,
+    ...(context.styleLabel === null || context.styleLabel === undefined
+      ? []
+      : [`- 提示词格式：${context.styleLabel}。`]),
     `- 本轮候选附件：${media.images} 张图片、${media.videos} 个视频。`,
     `- 当前已有生成参考图：${context.referenceCount} 张。`,
     `- 当前在线模型输入支持：${[input.text ? "文本" : "", input.image ? "图片" : "", input.video ? "视频" : ""].filter((item) => item !== "").join("、")}。`,
   ];
   if (expectedMedia > 0 && media.images + media.videos === 0) {
     lines.push("- 本轮附件没有发送给模型，请只根据文字理解需求。");
-  }
-  if (current !== null) {
-    lines.push(`- 当前模型：${current.id}（${current.label}，${current.channelLabel}）。`);
   }
   if (context.mode !== "") {
     lines.push(`- 当前模式：${context.mode}。`);
@@ -336,22 +286,23 @@ function buildAssistantPrompt({ presets, context, media, expectedMedia, input, l
     const triggers = loras.map((item) => `${item.label}（触发词：${item.trigger}）`).join("、");
     lines.push(`- 已启用 LoRA：${triggers}。触发词原样写入 prompt。`);
   }
-  lines.push("模型目录（每行一个 JSON）：", modelLines === "" ? "（没有可用模型）" : modelLines);
   return lines.join("\n");
 }
 
-async function openDrawStream(provider, model, history, description, initialMedia, input, presets, context, loras, style, webEnabled, signal) {
+async function openDrawStream(provider, model, history, description, initialMedia, input, context, loras, style, webEnabled, signal) {
   const expectedMedia = acceptedMedia(initialMedia, input).length;
   let media = acceptedMedia(initialMedia, input);
   let mediaFallback = false;
   let contextUsage = null;
   let system = "";
   let messages = [];
-  const tools = allTools(presets, webEnabled);
+  const tools = allTools(webEnabled);
   const request = async () => {
     system = buildAssistantPrompt({
-      presets,
-      context: { ...context, styleLabel: style === "tags" ? "标签式" : "自然语言" },
+      context: {
+        ...context,
+        styleLabel: style === "auto" ? null : style === "tags" ? "标签式" : "自然语言",
+      },
       media: mediaCounts(media),
       expectedMedia,
       input,
@@ -541,7 +492,7 @@ async function executeWebTool(call, sendEvent, model) {
   return { step: { type: "error", message: error }, payload: { error } };
 }
 
-function cleanToolCalls(parts, presets, imageCount) {
+function cleanToolCalls(parts, imageCount) {
   const calls = [...parts.values()]
     .sort((left, right) => left.index - right.index)
     .map((part) => {
@@ -558,8 +509,6 @@ function cleanToolCalls(parts, presets, imageCount) {
         return null;
       }
       const negative = args.negative_prompt ?? args.negativePrompt ?? "";
-      const requestedPreset = typeof args.preset_id === "string" ? args.preset_id : "";
-      const presetId = presets.some((preset) => preset.id === requestedPreset) ? requestedPreset : "";
       const rawIndices = Array.isArray(args.reference_indices) ? args.reference_indices : [];
       const referenceIndices = [...new Set(rawIndices
         .map((item) => Number(item))
@@ -572,7 +521,6 @@ function cleanToolCalls(parts, presets, imageCount) {
         arguments: {
           prompt: args.prompt.trim(),
           negativePrompt: typeof negative === "string" ? negative.trim() : "",
-          presetId,
           useImages: imageCount > 0 && args.use_images === true,
           referenceIndices,
           width: width !== null && width >= 64 && width <= 4096 ? width : null,
@@ -602,11 +550,10 @@ export async function streamDrawAssistant(payload, response) {
   if (description === "" && media.length === 0) {
     throw new Error("请说明你想画的内容或添加附件");
   }
-  const presets = cleanPresets(payload.presets);
   const context = cleanContext(payload.context);
   const loras = loraHints(payload.loras);
   const history = cleanHistory(payload.history);
-  const style = payload.style === "tags" ? "tags" : "natural";
+  const style = ["auto", "tags", "natural"].includes(payload.style) ? payload.style : "auto";
   const webEnabled = payload.web !== false;
 
   const controller = new AbortController();
@@ -626,7 +573,6 @@ export async function streamDrawAssistant(payload, response) {
       description,
       media,
       input,
-      presets,
       context,
       loras,
       style,
@@ -698,7 +644,7 @@ export async function streamDrawAssistant(payload, response) {
       const web = webEnabled
         ? calls.filter((call) => call.name === "web_search" || call.name === "fetch_url")
         : [];
-      const direct = cleanToolCalls(parts, presets, sentCounts.images);
+      const direct = cleanToolCalls(parts, sentCounts.images);
       if (web.length === 0) {
         toolCalls = direct;
         break;

@@ -1,7 +1,7 @@
-// AI 助手设置：从统一在线模型配置中选择模型，并设置提示词格式与绘图执行方式。
+// AI 助手设置：手动选择助手模型与图像模型，并设置提示词格式与绘图执行方式。
 
 import { el, setStatus } from "../core/dom.js";
-import { ASSISTANT_KEY, readStored, removeStored, writeStored } from "../core/store.js";
+import { ASSISTANT_KEY, availablePresets, currentPreset, readStored, removeStored, writeStored } from "../core/store.js";
 import { openModelManager } from "../models/manager.js";
 import { closeSettings, isSettingsSection, registerSettingsSection, showSettings } from "../settings/index.js";
 import {
@@ -14,14 +14,27 @@ import {
 
 let previousFocus = null;
 
+export function assistantImagePresets() {
+  return availablePresets().filter((preset) => preset.channel !== "online" || preset.online?.output === "image");
+}
+
 function storedSettings() {
   const stored = readStored(ASSISTANT_KEY);
+  const presets = assistantImagePresets();
+  const current = currentPreset();
+  const storedPreset = typeof stored?.imagePresetId === "string" ? stored.imagePresetId.trim() : "";
+  const imagePresetId = presets.some((preset) => preset.id === storedPreset)
+    ? storedPreset
+    : presets.some((preset) => preset.id === current?.id) ? current.id : "";
   if (stored === null || typeof stored !== "object") {
-    return { onlineModelId: "", style: "natural", toolMode: "auto", web: true };
+    return { onlineModelId: "", imagePresetId, style: "auto", toolMode: "auto", web: true };
   }
+  // 旧设置没有图像模型字段，视为尚未选择格式，首次读取时回到自动格式。
+  const legacy = typeof stored.imagePresetId !== "string";
   return {
     onlineModelId: typeof stored.onlineModelId === "string" ? stored.onlineModelId.trim() : "",
-    style: stored.style === "tags" ? "tags" : "natural",
+    imagePresetId,
+    style: !legacy && ["auto", "tags", "natural"].includes(stored.style) ? stored.style : "auto",
     toolMode: stored.toolMode === "confirm" ? "confirm" : "auto",
     web: stored.web !== false,
   };
@@ -30,7 +43,10 @@ function storedSettings() {
 function formSettings() {
   return {
     onlineModelId: el.assistantOnlineModel.value,
-    style: el.assistantPromptStyle.value === "tags" ? "tags" : "natural",
+    imagePresetId: el.assistantImageModel.value,
+    style: ["auto", "tags", "natural"].includes(el.assistantPromptStyle.value)
+      ? el.assistantPromptStyle.value
+      : "auto",
     toolMode: el.assistantToolMode.value === "confirm" ? "confirm" : "auto",
     web: el.assistantWebEnabled.checked === true,
   };
@@ -51,6 +67,13 @@ export function assistantSettingsIssue(settings) {
   if (!resolved.model.input.includes("text") || !resolved.model.output.includes("text")) {
     return { field: el.assistantOnlineModel, message: "AI 帮画需要文本输入与文本输出能力。" };
   }
+  if (settings.imagePresetId === "") {
+    return { field: el.assistantImageModel, message: "请选择图像模型。" };
+  }
+  const preset = assistantImagePresets().find((item) => item.id === settings.imagePresetId);
+  if (preset === undefined) {
+    return { field: el.assistantImageModel, message: "选择的图像模型当前不可用，请重新选择。" };
+  }
   return null;
 }
 
@@ -60,7 +83,16 @@ export function assistantConfigured() {
 
 export function updateAssistantStyle(style) {
   const settings = storedSettings();
-  const next = { ...settings, style: style === "tags" ? "tags" : "natural" };
+  const next = { ...settings, style: ["auto", "tags", "natural"].includes(style) ? style : "auto" };
+  writeStored(ASSISTANT_KEY, next);
+  document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: next }));
+}
+
+export function updateAssistantImageModel(presetId) {
+  if (!assistantImagePresets().some((preset) => preset.id === presetId)) {
+    return;
+  }
+  const next = { ...storedSettings(), imagePresetId: presetId };
   writeStored(ASSISTANT_KEY, next);
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: next }));
 }
@@ -125,11 +157,42 @@ function renderModelOptions(settings) {
   updateCapabilities();
 }
 
+function renderImageOptions(settings) {
+  const presets = assistantImagePresets();
+  const groups = new Map();
+  for (const preset of presets) {
+    const label = preset.channelLabel;
+    const group = groups.get(label) ?? [];
+    group.push(preset);
+    groups.set(label, group);
+  }
+  el.assistantImageModel.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = presets.length === 0 ? "没有可用的图像模型" : "请选择图像模型";
+  el.assistantImageModel.append(placeholder);
+  for (const [label, items] of groups) {
+    const optgroup = document.createElement("optgroup");
+    optgroup.label = label;
+    for (const preset of items) {
+      const option = document.createElement("option");
+      option.value = preset.id;
+      option.textContent = preset.label;
+      optgroup.append(option);
+    }
+    el.assistantImageModel.append(optgroup);
+  }
+  el.assistantImageModel.value = presets.some((preset) => preset.id === settings.imagePresetId)
+    ? settings.imagePresetId
+    : "";
+}
+
 function fillForm(settings) {
   el.assistantPromptStyle.value = settings.style;
   el.assistantToolMode.value = settings.toolMode;
   el.assistantWebEnabled.checked = settings.web !== false;
   renderModelOptions(settings);
+  renderImageOptions(settings);
   clearError();
 }
 
@@ -142,6 +205,7 @@ async function refreshOptions(settings) {
     el.assistantModelCapabilities.textContent = `读取在线模型失败：${error.message}`;
     showError(`读取在线模型失败：${error.message}`, null);
   }
+  renderImageOptions(formSettings());
 }
 
 export function openAssistantSettings(message = "", field = null) {
@@ -153,7 +217,7 @@ export function openAssistantSettings(message = "", field = null) {
     showError(message, field);
   }
   void refreshOptions(settings);
-  el.assistantOnlineModel.focus();
+  (field ?? el.assistantOnlineModel).focus();
 }
 
 function hideAssistantSettings() {
@@ -182,9 +246,13 @@ function saveAssistantSettings() {
   }
   writeStored(ASSISTANT_KEY, settings);
   const resolved = onlineModelById(settings.onlineModelId);
+  const preset = assistantImagePresets().find((item) => item.id === settings.imagePresetId);
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: settings }));
   hideAssistantSettings();
-  setStatus("助手设置已保存", resolved === null ? "" : onlineModelLabel(resolved.model));
+  setStatus(
+    "助手设置已保存",
+    [resolved === null ? "" : onlineModelLabel(resolved.model), preset?.label ?? ""].filter((item) => item !== "").join(" · "),
+  );
 }
 
 function clearAssistantSettings() {
@@ -194,6 +262,8 @@ function clearAssistantSettings() {
   el.assistantToolMode.value = "auto";
   el.assistantWebEnabled.checked = true;
   el.assistantOnlineModel.value = "";
+  el.assistantImageModel.value = "";
+  el.assistantPromptStyle.value = "auto";
   hideAssistantSettings();
   setStatus("助手设置已清除", "");
 }
@@ -211,12 +281,25 @@ export function startAssistantSettings() {
     clearError();
     updateCapabilities();
   });
+  el.assistantImageModel.addEventListener("change", () => {
+    clearError();
+  });
   el.assistantPromptStyle.addEventListener("change", () => {
     clearError();
   });
   document.addEventListener("online-options-changed", () => {
     if (isSettingsSection("assistant")) {
       renderModelOptions(formSettings());
+    }
+  });
+  document.addEventListener("model-catalog-changed", () => {
+    if (isSettingsSection("assistant")) {
+      renderImageOptions(formSettings());
+    }
+  });
+  document.addEventListener("catalog-updated", () => {
+    if (isSettingsSection("assistant")) {
+      renderImageOptions(formSettings());
     }
   });
   registerSettingsSection("assistant", () => {

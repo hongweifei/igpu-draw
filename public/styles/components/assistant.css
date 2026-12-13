@@ -66,6 +66,7 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  background: var(--bg-app);
 }
 
 .ai-draw-chat {
@@ -252,32 +253,274 @@
   flex: 0 0 auto;
   margin: 0;
   padding: 8px 18px 0;
-  background: var(--bg-surface);
+  background: transparent;
 }
 
 .ai-draw-composer {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
   flex: 0 0 auto;
-  padding: 12px 18px 16px;
-  background: var(--bg-surface);
+  padding: 10px 18px 16px;
+  background: transparent;
+}
+
+.ai-draw-composer-box {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  background: transparent;
+  box-shadow: var(--shadow-1);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ai-draw-composer-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .ai-draw-composer textarea {
-  flex: 1;
-  min-height: 46px;
+  width: 100%;
+  min-height: 54px;
   max-height: 150px;
-  resize: vertical;
+  padding: 14px 14px 2px;
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  line-height: 1.55;
+}
+
+.ai-draw-composer textarea:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.ai-draw-composer-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 2px 9px 9px 11px;
+}
+
+.ai-draw-composer-options {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.ai-draw-select {
+  position: relative;
+  min-width: 0;
+}
+
+.ai-draw-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  max-width: min(248px, 62vw);
+  padding: 0 9px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg-inset);
+  color: var(--text-2);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ai-draw-select-trigger:hover,
+.ai-draw-select-trigger[aria-expanded="true"] {
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
+}
+
+.ai-draw-select-trigger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ai-draw-select-key {
+  flex: 0 0 auto;
+  color: var(--text-3);
+}
+
+.ai-draw-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-draw-select-value.is-placeholder {
+  color: var(--text-3);
+}
+
+.ai-draw-select-caret {
+  flex: 0 0 auto;
+  margin-left: 1px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ai-draw-select-panel {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 292px;
+  max-width: calc(100vw - 32px);
+  max-height: 280px;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-3);
+}
+
+#aiDrawStylePanel {
+  left: auto;
+  right: 0;
+  width: 190px;
+}
+
+.ai-draw-select-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-draw-select-group-head {
+  padding: 7px 8px 3px;
+  color: var(--text-3);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.ai-draw-select-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-draw-select-item:hover,
+.ai-draw-select-item:focus-visible {
+  outline: none;
+  background: var(--bg-hover);
+}
+
+.ai-draw-select-item.selected {
+  background: var(--accent-soft);
+}
+
+.ai-draw-select-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ai-draw-select-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.ai-draw-select-item-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.ai-draw-select-check {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: 12px;
+  opacity: 0;
+}
+
+.ai-draw-select-item.selected .ai-draw-select-check {
+  opacity: 1;
+}
+
+.ai-draw-composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ai-draw-attach {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.ai-draw-attach:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.ai-draw-attach svg {
+  width: 18px;
+  height: 18px;
 }
 
 .ai-draw-send {
-  flex: 0 0 auto;
-  min-width: 72px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease, transform 0.1s ease;
+}
+
+.ai-draw-send:hover:not(:disabled) {
+  background: var(--accent-strong, var(--accent));
+  transform: translateY(-1px);
 }
 
 .ai-draw-send[disabled] {
   opacity: 0.55;
+  cursor: default;
 }
 
 .ai-draw-message-spinner {
@@ -426,33 +669,6 @@
 .ai-context-usage.is-warning {
   background: var(--warn-soft);
   color: var(--warn);
-}
-
-.ai-draw-format {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: 0 0 auto;
-  margin-left: auto;
-  color: var(--text-3);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-.ai-draw-format select {
-  min-width: 84px;
-  height: 26px;
-  padding: 0 24px 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background-color: var(--bg-surface);
-  color: var(--text-2);
-  font-size: var(--text-xs);
-}
-
-.ai-draw-context > .ghost {
-  margin-left: 0;
-  flex: 0 0 auto;
 }
 
 .ai-message-thinking {
