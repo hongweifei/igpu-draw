@@ -164,6 +164,19 @@ body.preview-active .creation-viewport > .job-card {
   word-break: break-all;
 }
 
+.engine-path-config {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.engine-path-config input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
 .engine-acceleration {
   margin: 0;
   color: var(--accent);

@@ -5,6 +5,7 @@
 // 引擎是工作台的一部分，缺什么就装什么，路径可以写进 engines.json。
 
 import { existsSync, readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ENGINES_DIR, ROOT } from "../core/paths.mjs";
@@ -14,13 +15,25 @@ import { resolveThennoiseInstall } from "./thenoise-release.mjs";
 import { ryzenAiInstallDirs } from "./ryzenai.mjs";
 
 const LOCAL_APP_DATA = process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local");
+const APP_DATA = process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming");
 
 function comfyuiExternalDirs() {
   const home = os.homedir();
   const candidates = [
     process.env.COMFYUI_DIR,
     ...(process.platform === "win32"
-      ? [path.join(LOCAL_APP_DATA, "Comfy-Desktop", "ComfyUI-Installs", "ComfyUI", "ComfyUI")]
+      ? [
+        path.join(LOCAL_APP_DATA, "Comfy-Desktop", "ComfyUI-Installs", "ComfyUI", "ComfyUI"),
+        path.join(LOCAL_APP_DATA, "Programs", "ComfyUI", "resources", "ComfyUI"),
+        path.join(LOCAL_APP_DATA, "ComfyUI"),
+        path.join(APP_DATA, "ComfyUI"),
+        path.join(home, "ComfyUI"),
+        path.join(home, "ComfyUI_windows_portable", "ComfyUI"),
+        path.join(home, "Downloads", "ComfyUI_windows_portable", "ComfyUI"),
+        path.join(home, "Documents", "ComfyUI"),
+        "C:\\ComfyUI",
+        "C:\\ComfyUI_windows_portable\\ComfyUI",
+      ]
       : []),
     ...(process.platform === "darwin"
       ? [path.join(home, "ComfyUI"), path.join(home, "Documents", "ComfyUI")]
@@ -153,6 +166,30 @@ function configuredPaths() {
     throw new Error("engines.json 的内容必须是对象");
   }
   return parsed;
+}
+
+// 将引擎目录写入本机 engines.json。保留其他引擎的配置，只更新当前项。
+export async function configureEnginePath(engine, rawPath) {
+  const value = typeof rawPath === "string" ? rawPath.trim().replace(/^"(.*)"$/, "$1") : "";
+  if (value === "") {
+    throw new Error("请填写引擎目录");
+  }
+  const directory = path.resolve(value);
+  if (!existsSync(path.join(directory, engine.marker))) {
+    throw new Error(`目录中缺少 ${engine.marker}：${directory}`);
+  }
+  const file = path.join(ROOT, "engines.json");
+  let config = {};
+  if (existsSync(file)) {
+    const parsed = JSON.parse(readFileSync(file, "utf8"));
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("engines.json 的内容必须是对象");
+    }
+    config = parsed;
+  }
+  config[engine.id] = directory;
+  await writeFile(file, `${JSON.stringify(config, null, 2)}\n`, "utf8");
+  return { directory };
 }
 
 function environmentPath(engine) {

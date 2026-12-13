@@ -26,6 +26,36 @@ function stateBadge(engine) {
   return { text: "未安装", kind: "missing" };
 }
 
+function buildPathConfig(engine) {
+  const row = create("div", "engine-path-config");
+  const input = create("input");
+  input.type = "text";
+  input.placeholder = "引擎目录，例如 C:\\ComfyUI";
+  input.setAttribute("aria-label", `${engine.label} 目录`);
+  input.value = engine.source === "配置指定" ? engine.directory : "";
+  const button = makeButton(engine.installed ? "更改路径" : "设置路径", "ghost small", async () => {
+    const value = input.value.trim();
+    if (value === "") {
+      setStatus("请填写引擎目录", engine.label);
+      input.focus();
+      return;
+    }
+    button.disabled = true;
+    try {
+      const result = await postJson(`/api/engines/${engine.id}/configure`, { path: value });
+      setStatus("引擎路径已更新", result.directory);
+      document.dispatchEvent(new CustomEvent("model-files-changed"));
+      document.dispatchEvent(new CustomEvent("model-catalog-changed"));
+      await refreshEngines();
+    } catch (error) {
+      setStatus("引擎路径设置失败", error.message);
+      button.disabled = false;
+    }
+  });
+  row.append(input, button);
+  return row;
+}
+
 function buildEngineItem(engine) {
   const item = create("article", "engine-item");
 
@@ -110,6 +140,10 @@ function buildEngineItem(engine) {
   if (engine.compatible === false) {
     item.append(create("p", "hint", "当前硬件不满足该引擎的厂商要求，已跳过安装与启动。"));
     return item;
+  }
+
+  if (!engine.installed) {
+    item.append(buildPathConfig(engine));
   }
 
   const actions = create("div", "engine-actions");

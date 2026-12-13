@@ -5,7 +5,7 @@
 // 缓存，面板刷新不会反复读取几 GB 权重的文件头。
 
 import { compareByChannel, hardwareProfile } from "../core/hardware.mjs";
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { weightsReady } from "../backends/vigenflow.mjs";
@@ -55,7 +55,7 @@ function cachedMetadata(file, info) {
   return metadata;
 }
 
-function collect(directory, prefix, entries) {
+function collect(directory, prefix, entries, extra = null) {
   let items;
   try {
     items = readdirSync(directory, { withFileTypes: true });
@@ -66,7 +66,7 @@ function collect(directory, prefix, entries) {
     const relative = prefix === "" ? item.name : `${prefix}/${item.name}`;
     const full = path.join(directory, item.name);
     if (item.isDirectory()) {
-      collect(full, relative, entries);
+      collect(full, relative, entries, extra);
       continue;
     }
     if (!item.isFile() || !MODEL_EXTENSIONS.has(formatOf(item.name))) {
@@ -79,7 +79,7 @@ function collect(directory, prefix, entries) {
       continue;
     }
     const metadata = cachedMetadata(full, info);
-    entries.push({
+    const entry = {
       path: relative,
       label: readableLabel(relative),
       bytes: info.size,
@@ -88,7 +88,12 @@ function collect(directory, prefix, entries) {
       title: metadata.title,
       architecture: metadata.architecture,
       baseModel: metadata.baseModel,
-    });
+    };
+    if (extra !== null) {
+      entry.extra = true;
+      entry.sourceDirectory = extra.directory;
+    }
+    entries.push(entry);
   }
 }
 
@@ -145,6 +150,26 @@ function scanRoot(root) {
       }
     }
   }
+
+  // ComfyUI 的 extra_model_paths.yaml 可能把模型放在共享目录；这些文件同样
+  // 出现在模型文件与自定义模型下拉框中，但删除操作只针对主模型目录。
+  const seen = new Set(items.map((item) => item.path));
+  for (const extra of root.extraPaths ?? []) {
+    if (!existsSync(extra.directory) || extra.category === "loras") {
+      continue;
+    }
+    const before = items.length;
+    collect(extra.directory, extra.category, items, extra);
+    for (let index = before; index < items.length; index += 1) {
+      if (seen.has(items[index].path)) {
+        items.splice(index, 1);
+        index -= 1;
+      } else {
+        seen.add(items[index].path);
+      }
+    }
+  }
+
   for (const item of items) {
     item.root = root.id;
   }

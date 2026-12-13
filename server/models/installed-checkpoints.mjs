@@ -72,6 +72,15 @@ function promptStyle(label) {
 
 function baseModels(label) {
   const lower = label.toLowerCase();
+  if (lower.includes("flux")) {
+    return ["Flux.1"];
+  }
+  if (lower.includes("sd3") || lower.includes("stable diffusion 3")) {
+    return ["SD3.5"];
+  }
+  if (lower.includes("sd15") || lower.includes("sd1.5") || lower.includes("v1-5")) {
+    return ["SD1.5"];
+  }
   if (lower.includes("pony")) {
     return ["Pony"];
   }
@@ -82,6 +91,20 @@ function baseModels(label) {
     return ["Illustrious"];
   }
   return ["SDXL 1.0"];
+}
+
+function checkpointSettings(label) {
+  const lower = label.toLowerCase();
+  if (lower.includes("flux")) {
+    return { steps: 4, cfgScale: 1, width: 1024, height: 1024, sizeMultiple: 16, maxSize: 2048 };
+  }
+  if (lower.includes("sd3") || lower.includes("stable diffusion 3")) {
+    return { steps: 28, cfgScale: 4.5, width: 1024, height: 1024, sizeMultiple: 16, maxSize: 2048 };
+  }
+  if (lower.includes("sd15") || lower.includes("sd1.5") || lower.includes("v1-5")) {
+    return { steps: 20, cfgScale: 7, width: 512, height: 512, sizeMultiple: 64, maxSize: 1024 };
+  }
+  return { steps: 28, cfgScale: 7, width: 1024, height: 1024, sizeMultiple: 64, maxSize: 2048 };
 }
 
 export function installedCheckpointPresets() {
@@ -107,6 +130,7 @@ export function installedCheckpointPresets() {
     const stem = path.basename(loader, path.extname(loader));
     const label = labelFor(loader, loaderStems.get(stem) > 1);
     const id = `comfy-checkpoint-${createHash("sha1").update(loader).digest("hex").slice(0, 12)}`;
+    const settings = checkpointSettings(label);
     presets.push({
       id,
       label: `${label}（ComfyUI）`,
@@ -115,12 +139,7 @@ export function installedCheckpointPresets() {
       modelId: id,
       family: label,
       promptStyle: promptStyle(label),
-      steps: 28,
-      cfgScale: 7,
-      width: 1024,
-      height: 1024,
-      sizeMultiple: 64,
-      maxSize: 2048,
+      ...settings,
       channel: "comfyui",
       siteBaseModels: baseModels(label),
       config: {

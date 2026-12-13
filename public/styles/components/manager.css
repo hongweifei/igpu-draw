@@ -900,6 +900,28 @@
   border-color: var(--border-subtle);
 }
 
+.resource-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+}
+
+.resource-notice p {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.resource-notice button {
+  flex: 0 0 auto;
+}
+
 .resource-empty {
   padding: 14px;
   color: var(--text-3);

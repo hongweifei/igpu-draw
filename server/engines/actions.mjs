@@ -7,7 +7,7 @@ import { findPreset } from "../models/catalog.mjs";
 import { byEngine } from "../backends/index.mjs";
 import { installEngine, installState } from "./installer.mjs";
 import { enginePriority, hardwareProfile } from "../core/hardware.mjs";
-import { ENGINES, engineCompatible, engineStates, engineSupported, findEngine } from "./registry.mjs";
+import { ENGINES, configureEnginePath, engineCompatible, engineStates, engineSupported, findEngine } from "./registry.mjs";
 import { installedVersion } from "./version.mjs";
 import { prepareStates, prepareWeights, weightModels } from "./weights.mjs";
 
@@ -56,6 +56,11 @@ export async function engineAction(id, action, body) {
     backend.stop();
     const task = await installEngine(id);
     return { id, status: "installing", taskId: task.id };
+  }
+
+  if (action === "configure") {
+    const configured = await configureEnginePath(engine, body.path);
+    return { id, status: "configured", directory: configured.directory };
   }
 
   if (action === "prepare") {

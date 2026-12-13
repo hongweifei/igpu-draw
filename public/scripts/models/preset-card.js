@@ -189,6 +189,16 @@ function actionsFor(preset, sources) {
       onClick: () => loadPreset(preset),
     });
   }
+  if (preset.channel === "comfyui" && preset.rootAvailable !== true) {
+    actions.push({
+      label: "设置路径",
+      primary: true,
+      onClick: () => {
+        hideModelManager();
+        void openEnginePanel();
+      },
+    });
+  }
   if (preset.openvino?.installable === true) {
     if (preset.ready === true) {
       actions.push({

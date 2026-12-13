@@ -181,11 +181,18 @@ export function selectorField(label, name, value, values) {
 
 
 export function modelFileOptions(rootId, category, stripCategory = false) {
+  const aliases = {
+    diffusion_models: ["diffusion_models", "unet"],
+    text_encoders: ["text_encoders", "clip"],
+    upscale_models: ["upscale_models", "upscalers"],
+  }[category] ?? [category];
   const root = modelState.baseView?.roots?.find((item) => item.id === rootId);
-  const group = root?.categories?.find((item) => item.id === category);
-  return (group?.items ?? []).map((item) => {
-    const value = stripCategory && item.path.startsWith(`${category}/`)
-      ? item.path.slice(category.length + 1)
+  const items = aliases.flatMap((name) =>
+    root?.categories?.find((item) => item.id === name)?.items ?? []);
+  return items.map((item) => {
+    const prefix = `${item.path.split("/")[0]}/`;
+    const value = stripCategory && item.path.startsWith(prefix)
+      ? item.path.slice(prefix.length)
       : item.path;
     return { value, label: item.path };
   });

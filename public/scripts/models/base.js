@@ -1,6 +1,7 @@
 // 模型页签：模型、运行方式、模型文件与装载状态。
 
 import { getJson, postJson } from "../core/api.js";
+import { openEnginePanel } from "../engines/index.js";
 import { el, setStatus } from "../core/dom.js";
 import { showToast } from "../core/toast.js";
 import { create, makeButton } from "../core/ui.js";
@@ -45,6 +46,9 @@ function buildModelRow(item, root) {
   if (meta !== "") {
     copy.append(create("span", "resource-meta", meta));
   }
+  if (item.extra === true) {
+    copy.append(create("span", "resource-meta", `额外路径 · ${item.sourceDirectory ?? ""}`));
+  }
   if (item.usedBy.length > 0) {
     const used = create("span", "resource-tags");
     for (const label of item.usedBy) {
@@ -54,7 +58,7 @@ function buildModelRow(item, root) {
   }
   row.append(copy);
 
-  if (item.usedBy.length === 0) {
+  if (item.extra !== true && item.usedBy.length === 0) {
     const attach = makeButton("接入", "ghost tiny", async () => {
       attach.disabled = true;
       try {
@@ -78,27 +82,29 @@ function buildModelRow(item, root) {
     row.append(attach);
   }
 
-  const remove = makeButton("删除", "ghost tiny danger-text", () => {
-    const confirmed = window.confirm(
-      `删除模型文件？\n\n${root.label}：${item.path}\n\n只删除该模型目录中的文件，下载缓存不会删除。此操作无法撤销。`,
-    );
-    if (!confirmed) {
-      return;
-    }
-    remove.disabled = true;
-    postJson("/api/models/delete", { root: root.id, path: item.path })
-      .then(() => {
-        statusText(`已删除：${item.path}`);
-        setStatus("模型已删除", item.path);
-        return loadBase();
-      })
-      .catch((error) => {
-        remove.disabled = false;
-        statusText(`删除失败：${error.message}`);
-        setStatus("模型删除失败", error.message);
-      });
-  });
-  row.append(remove);
+  if (item.extra !== true) {
+    const remove = makeButton("删除", "ghost tiny danger-text", () => {
+      const confirmed = window.confirm(
+        `删除模型文件？\n\n${root.label}：${item.path}\n\n只删除该模型目录中的文件，下载缓存不会删除。此操作无法撤销。`,
+      );
+      if (!confirmed) {
+        return;
+      }
+      remove.disabled = true;
+      postJson("/api/models/delete", { root: root.id, path: item.path })
+        .then(() => {
+          statusText(`已删除：${item.path}`);
+          setStatus("模型已删除", item.path);
+          return loadBase();
+        })
+        .catch((error) => {
+          remove.disabled = false;
+          statusText(`删除失败：${error.message}`);
+          setStatus("模型删除失败", error.message);
+        });
+    });
+    row.append(remove);
+  }
   return row;
 }
 
@@ -271,10 +277,15 @@ function libraryFilters(models) {
 function buildModelSection(models, sources) {
   const fragment = document.createDocumentFragment();
   const engineView = modelState.libraryFilter.startsWith("channel:");
+  const comfyView = modelState.libraryFilter === "channel:comfyui";
   const toolbar = create("div", "resource-toolbar");
-  toolbar.append(makeButton("新建模型", "ghost small", () => {
+  const createModel = makeButton(comfyView ? "组合组件模型" : "新建模型", "ghost small", () => {
     void openCustomEditor();
-  }));
+  });
+  if (comfyView) {
+    createModel.title = "选择 UNet、CLIP、VAE 与工作流，接入 ComfyUI 组件模型";
+  }
+  toolbar.append(createModel);
   toolbar.append(makeButton("运行参数", "ghost small", () => {
     openModelSettings();
   }));
@@ -304,6 +315,22 @@ function buildModelSection(models, sources) {
     "模型库",
     engineView ? "按推理引擎列出全部运行方式" : "按模型系列分组；同一系列的不同运行方式放在一起",
   ));
+
+  if (!roots().some((root) => root.id === "comfyui")) {
+    const notice = create("div", "resource-notice");
+    notice.append(
+      create(
+        "p",
+        "",
+        "ComfyUI 的模型由本地文件决定。配置安装目录后会自动发现检查点；组件式模型与 GGUF 文件可在模型文件中组合。",
+      ),
+    );
+    notice.append(makeButton("设置 ComfyUI 路径", "primary small", () => {
+      document.dispatchEvent(new CustomEvent("model-manager-close"));
+      void openEnginePanel();
+    }));
+    fragment.append(notice);
+  }
 
   const filters = libraryFilters(models);
   if (!filters.some((filter) => filter.id === modelState.libraryFilter)) {
