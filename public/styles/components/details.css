@@ -105,6 +105,31 @@
   -webkit-user-drag: none;
 }
 
+.viewer-preview-wait {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
+.viewer-preview-wait[hidden] {
+  display: none;
+}
+
+.viewer-preview-wait .preview-spinner {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-color: rgba(255, 255, 255, 0.22);
+  border-top-color: var(--accent);
+}
+
 .viewer-canvas.zoomed {
   cursor: grab;
 }

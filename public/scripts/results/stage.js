@@ -34,7 +34,7 @@ export function createResultStage(options = {}) {
   cover.append(coverLabel, reveal);
   const previewWait = create("div", "viewer-preview-wait");
   previewWait.hidden = true;
-  previewWait.append(create("span", "preview-spinner"), create("span", "", "等待首帧"));
+  previewWait.append(create("span", "preview-spinner"), create("span", "", "等待首帧预览"));
   canvas.append(image, video, cover, previewWait);
 
   const count = create("span", "viewer-stage-index");
