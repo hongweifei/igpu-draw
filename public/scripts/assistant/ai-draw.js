@@ -128,6 +128,7 @@ function persistChat() {
         content: content.slice(0, 12000),
         history: history.slice(0, 16000),
         ...(item.result?.reasoning === undefined ? {} : { reasoning: item.result.reasoning.slice(0, 16000) }),
+        ...(Array.isArray(item.result?.webSteps) ? { webSteps: item.result.webSteps } : {}),
       };
     })
     .filter((item) => item !== null);
@@ -159,6 +160,7 @@ function restoreChat() {
           reply: content,
           toolCalls: [],
           ...(typeof item.reasoning === "string" && item.reasoning !== "" ? { reasoning: item.reasoning } : {}),
+          ...(Array.isArray(item.webSteps) ? { webSteps: item.webSteps } : {}),
         },
       };
     });
@@ -549,11 +551,52 @@ function reasoningDetails(text, open = false) {
   return details;
 }
 
+function webDetails(webSteps) {
+  if (!Array.isArray(webSteps) || webSteps.length === 0) {
+    return null;
+  }
+  const details = create("details", "ai-message-web");
+  details.append(create("summary", "", "联网搜索与浏览"));
+  for (const step of webSteps) {
+    if (step.type === "search") {
+      const block = create("div", "ai-web-step");
+      block.append(create("strong", "", `搜索：${step.query}`));
+      for (const item of (step.results ?? []).slice(0, 6)) {
+        const link = create("a", "", item.title || item.url);
+        link.href = item.url;
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        block.append(link);
+      }
+      if (typeof step.error === "string" && step.error !== "") {
+        block.append(create("p", "ai-web-error", step.error));
+      }
+      details.append(block);
+    } else if (step.type === "fetch") {
+      const block = create("div", "ai-web-step");
+      const link = create("a", "", step.title || step.url);
+      link.href = step.url;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      block.append(create("strong", "", "网页："), link);
+      if (typeof step.error === "string" && step.error !== "") {
+        block.append(create("p", "ai-web-error", step.error));
+      }
+      details.append(block);
+    }
+  }
+  return details;
+}
+
 function resultBubble(result) {
   const message = create("div", "ai-message assistant");
   const thinking = reasoningDetails(result.reasoning);
   if (thinking !== null) {
     message.append(thinking);
+  }
+  const web = webDetails(result.webSteps);
+  if (web !== null) {
+    message.append(web);
   }
   message.append(create("p", "ai-message-reply", result.reply || "已准备好结果。"));
   const calls = Array.isArray(result.toolCalls) ? result.toolCalls : [];
@@ -606,11 +649,12 @@ function updateStreaming() {
       streamNodes.thinkingText.textContent = streaming.reasoning;
     }
   }
-  streamNodes.status.textContent = streaming.mediaFallback
-    ? "附件未发送，正在改用文字…"
-    : hasReasoning && !hasReply
-      ? "正在思考…"
-      : "正在生成…";
+  streamNodes.status.textContent = streaming.webStatus
+    ?? (streaming.mediaFallback
+      ? "附件未发送，正在改用文字…"
+      : hasReasoning && !hasReply
+        ? "正在思考…"
+        : "正在生成…");
   el.aiDrawChat.scrollTop = el.aiDrawChat.scrollHeight;
 }
 
@@ -733,7 +777,7 @@ async function send() {
   renderContext();
   el.aiDrawInput.value = "";
   el.aiDrawInput.style.height = "";
-  streaming = { reply: "", reasoning: "", mediaFallback: false };
+  streaming = { reply: "", reasoning: "", mediaFallback: false, webStatus: null };
   busy = true;
   el.aiDrawSend.disabled = true;
   el.aiDrawSend.textContent = "生成中";
@@ -780,6 +824,9 @@ async function send() {
         }
         if (data.field === "reply" && typeof data.value === "string") {
           streaming.reply = data.value;
+          if (data.value !== "") {
+            streaming.webStatus = null;
+          }
         }
         updateStreaming();
         return;
@@ -787,6 +834,23 @@ async function send() {
       if (event === "reasoning") {
         if (streaming !== null && typeof data.value === "string") {
           streaming.reasoning = data.value;
+          updateStreaming();
+        }
+        return;
+      }
+      if (event === "web") {
+        if (streaming !== null) {
+          if (data.phase === "running") {
+            streaming.webStatus = data.type === "search"
+              ? `正在搜索：${data.query ?? ""}`
+              : `正在读取：${data.url ?? ""}`;
+          } else if (data.phase === "done") {
+            streaming.webStatus = data.type === "search"
+              ? `已搜索：${data.query ?? ""}`
+              : `已读取：${data.title || data.url || ""}`;
+          } else if (data.phase === "error") {
+            streaming.webStatus = `联网失败：${data.message ?? ""}`;
+          }
           updateStreaming();
         }
         return;

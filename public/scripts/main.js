@@ -15,6 +15,7 @@ import { startModelPicker } from "./models/picker.js";
 import { startModels } from "./models/manager.js";
 import { startModelSite } from "./sites/model-site.js";
 import { startAssistantSettings } from "./assistant/settings.js";
+import { startWebConfig } from "./assistant/web-config.js";
 import { startAiDraw } from "./assistant/ai-draw.js";
 import { renderReferences } from "./generation/references.js";
 import { startPreview } from "./generation/preview.js";
@@ -59,6 +60,7 @@ async function boot() {
 
   bindEvents();
   startAssistantSettings();
+  startWebConfig();
   startAiDraw();
   startInspector();
   startLayout();

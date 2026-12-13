@@ -501,6 +501,17 @@
           <option value="confirm">先确认 · 在对话中点击执行</option>
         </select>
       </label>
+      <label class="field checkbox-field">
+        <span class="field-label">联网能力</span>
+        <span class="switch">
+          <input id="assistantWebEnabled" type="checkbox" checked>
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+        </span>
+      </label>
+      <p class="hint assistant-web-hint">允许助手搜索公开网页、读取网页正文并引用来源；关闭后只使用本地绘图和模型已有知识。</p>
+      <div class="assistant-web-actions">
+        <button class="ghost tiny" id="assistantWebSettings" type="button">配置搜索服务</button>
+      </div>
       <p class="hint">在线模型的供应商、接口与输入输出能力在模型管理中统一维护。</p>
     </form>
     <footer class="modal-foot">
@@ -509,6 +520,28 @@
       <span class="modal-foot-actions">
         <button class="ghost small" id="assistantCancel" type="button">取消</button>
         <button class="primary small" id="assistantSave" type="submit" form="assistantForm">保存</button>
+      </span>
+    </footer>
+  </div>
+</div>
+
+<div class="overlay" id="webSearchOverlay" hidden>
+  <div class="modal web-search-modal" role="dialog" aria-modal="true" aria-labelledby="webSearchTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="webSearchTitle">联网搜索服务</h3>
+        <p class="hint">按顺序尝试启用的服务；免密钥服务可直接使用，填写 Key 后使用个人配额。</p>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-button" id="webSearchClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="modal-body web-search-body" id="webSearchBody"></div>
+    <footer class="modal-foot">
+      <span class="hint" id="webSearchStatus" role="status">正在读取联网服务…</span>
+      <span class="modal-foot-actions">
+        <button class="ghost small" id="webSearchCancel" type="button">取消</button>
+        <button class="primary small" id="webSearchSave" type="button">保存联网服务</button>
       </span>
     </footer>
   </div>

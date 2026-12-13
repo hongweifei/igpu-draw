@@ -16,12 +16,13 @@ let previousFocus = null;
 function storedSettings() {
   const stored = readStored(ASSISTANT_KEY);
   if (stored === null || typeof stored !== "object") {
-    return { onlineModelId: "", style: "natural", toolMode: "auto" };
+    return { onlineModelId: "", style: "natural", toolMode: "auto", web: true };
   }
   return {
     onlineModelId: typeof stored.onlineModelId === "string" ? stored.onlineModelId.trim() : "",
     style: stored.style === "tags" ? "tags" : "natural",
     toolMode: stored.toolMode === "confirm" ? "confirm" : "auto",
+    web: stored.web !== false,
   };
 }
 
@@ -30,6 +31,7 @@ function formSettings() {
     onlineModelId: el.assistantOnlineModel.value,
     style: el.assistantPromptStyle.value === "tags" ? "tags" : "natural",
     toolMode: el.assistantToolMode.value === "confirm" ? "confirm" : "auto",
+    web: el.assistantWebEnabled.checked === true,
   };
 }
 
@@ -125,6 +127,7 @@ function renderModelOptions(settings) {
 function fillForm(settings) {
   el.assistantPromptStyle.value = settings.style;
   el.assistantToolMode.value = settings.toolMode;
+  el.assistantWebEnabled.checked = settings.web !== false;
   renderModelOptions(settings);
   clearError();
 }
@@ -187,6 +190,8 @@ function clearAssistantSettings() {
   removeStored(ASSISTANT_KEY);
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: null }));
   el.assistantPromptStyle.value = "natural";
+  el.assistantToolMode.value = "auto";
+  el.assistantWebEnabled.checked = true;
   el.assistantOnlineModel.value = "";
   hideAssistantSettings();
   setStatus("助手设置已清除", "");
