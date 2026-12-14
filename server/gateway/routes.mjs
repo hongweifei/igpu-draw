@@ -1,7 +1,8 @@
 // 网关自动路由：每个在线模型与每个可直接运行的本地预设都是一条路由。
 //
 // 在线模型使用 online/<供应商>/<模型名称>，本地模型使用 local/<通道>/<模型名称>；
-// 重复标识追加数字后缀。网关始终启用，不再保存独立的启停状态。
+// 重复标识追加数字后缀。网关始终启用，但每条路由可以按账号关闭；关闭的
+// 路由不出现在对外模型清单和请求解析中。
 
 import { currentScope, withScope } from "../core/scopes.mjs";
 import { allPresets, presetLoraLimit, presetReferenceLimit } from "../models/catalog.mjs";
@@ -9,6 +10,7 @@ import { onlineModelsView } from "../models/online.mjs";
 import { withReadiness } from "../models/readiness.mjs";
 import { gatewayKeys } from "./keys.mjs";
 import { gatewayRouteStats } from "./stats.mjs";
+import { disabledGatewayRoutes } from "./route-settings.mjs";
 
 const CHANNEL_KEYS = {
   npu: "vigenflow",
@@ -88,6 +90,7 @@ function localRoute(preset) {
 async function buildAutoRoutes() {
   const routes = [];
   const used = new Set();
+  const disabled = disabledGatewayRoutes();
   for (const model of onlineModelsView().models) {
     const route = onlineRoute(model);
     let id = route.id;
@@ -97,7 +100,7 @@ async function buildAutoRoutes() {
       suffix += 1;
     }
     used.add(id);
-    routes.push({ ...route, id });
+    routes.push({ ...route, id, enabled: !disabled.has(id) });
   }
   const ready = await withReadiness({ presets: allPresets() });
   const localPresets = ready.presets.filter((preset) => preset.channel !== "online" && preset.usable === true);
@@ -110,12 +113,17 @@ async function buildAutoRoutes() {
       suffix += 1;
     }
     used.add(id);
-    routes.push({ ...route, id });
+    routes.push({ ...route, id, enabled: !disabled.has(id) });
   }
   return routes;
 }
 
+// 对外路由只返回启用的条目；管理页需要看到全部条目及其开关。
 export function autoRoutes(scope = currentScope()) {
+  return withScope(scope, async () => (await buildAutoRoutes()).filter((route) => route.enabled));
+}
+
+function allAutoRoutes(scope = currentScope()) {
   return withScope(scope, () => buildAutoRoutes());
 }
 
@@ -132,11 +140,12 @@ export function gatewayModelView(route) {
     input: route.input,
     output: route.output,
     loraLimit: route.loraLimit,
+    enabled: route.enabled !== false,
   };
 }
 
 export async function gatewayView(scope = currentScope()) {
-  const routes = await autoRoutes(scope);
+  const routes = await allAutoRoutes(scope);
   const stats = gatewayRouteStats(scope);
   return {
     keys: gatewayKeys(scope),

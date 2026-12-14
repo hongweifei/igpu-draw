@@ -157,7 +157,12 @@ function modelRow(model) {
   const copy = create("div", "gateway-model-copy");
   const head = create("div", "gateway-model-head");
   const ident = create("code", "", model.id);
-  head.append(create("strong", "", model.label), ident);
+  const enabled = model.enabled !== false;
+  head.append(
+    create("strong", "", model.label),
+    ident,
+    create("span", enabled ? "gateway-enabled" : "gateway-disabled", enabled ? "已启用" : "已关闭"),
+  );
   copy.append(head);
   const source = model.target === "local" ? "本地模型" : `在线模型 · ${model.provider || "未知供应商"}`;
   copy.append(create("span", "gateway-model-meta", `${source} · ${capability(model)}`));
@@ -187,6 +192,32 @@ function modelRow(model) {
     copy.append(stats);
   }
   row.append(copy);
+
+  const toggle = create("label", "switch gateway-model-switch");
+  toggle.title = enabled ? "关闭该路由" : "启用该路由";
+  const checkbox = create("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = enabled;
+  checkbox.setAttribute("aria-label", `${enabled ? "关闭" : "启用"}路由 ${model.id}`);
+  const track = create("span", "switch-track");
+  track.append(create("span", "switch-thumb"));
+  toggle.append(checkbox, track);
+  checkbox.addEventListener("change", async () => {
+    const next = checkbox.checked;
+    checkbox.disabled = true;
+    try {
+      await postJson("/api/gateway/route", { id: model.id, enabled: next });
+      model.enabled = next;
+      render();
+      el.gatewayStatus.textContent = `${next ? "已启用" : "已关闭"}路由：${model.id}`;
+    } catch (error) {
+      checkbox.checked = !next;
+      checkbox.disabled = false;
+      el.gatewayStatus.textContent = `路由开关失败：${error.message}`;
+    }
+  });
+  row.append(toggle);
+
   const copyId = makeButton("复制标识", "ghost tiny", async () => {
     await navigator.clipboard.writeText(model.id);
     el.gatewayStatus.textContent = `已复制：${model.id}`;
@@ -227,8 +258,9 @@ function modelsCard() {
   const card = create("section", "gateway-models");
   const head = create("div", "resource-heading");
   head.append(create("h3", "", "自动路由"));
-  head.append(create("span", "hint", "在线模型与当前可运行的本地模型自动列出，不需要手动配置"));
-  head.append(create("span", "counter", String(view.models.length)));
+  head.append(create("span", "hint", "在线模型与当前可运行的本地模型自动列出；关闭的路由不参与请求"));
+  const enabledCount = view.models.filter((model) => model.enabled !== false).length;
+  head.append(create("span", "counter", `${enabledCount} / ${view.models.length}`));
   card.append(head);
 
   const used = view.models.filter((model) => model.stats !== null && model.stats !== undefined && model.stats.requests > 0);
@@ -277,8 +309,9 @@ function exampleCard() {
   head.append(create("h3", "", "调用示例"));
   head.append(create("span", "hint", "使用任意网关令牌调用自动路由"));
   card.append(head);
-  const image = view.models.find((model) => model.target === "local" && model.output.includes("image"))
-    ?? view.models.find((model) => model.output.includes("image"));
+  const activeModels = view.models.filter((model) => model.enabled !== false);
+  const image = activeModels.find((model) => model.target === "local" && model.output.includes("image"))
+    ?? activeModels.find((model) => model.output.includes("image"));
   const code = create("pre", "gateway-code");
   if (image !== undefined) {
     const loras = image.target === "local" && image.loraLimit > 0
@@ -289,7 +322,7 @@ function exampleCard() {
   -H "Content-Type: application/json" \\
   -d '{"model": "${image.id}", "prompt": "a quiet room"${loras}}'`;
   } else {
-    const text = view.models.find((model) => model.output.includes("text"));
+    const text = activeModels.find((model) => model.output.includes("text"));
     code.textContent = `curl ${BASE_URL}/chat/completions \\
   -H "Authorization: Bearer <网关令牌>" \\
   -H "Content-Type: application/json" \\
@@ -318,7 +351,8 @@ function render() {
   el.gatewayBody.append(intro, keyCard(), mcpCard(), modelsCard(), exampleCard());
 
   el.gatewayBody.scrollTop = scroll;
-  el.gatewayStatus.textContent = `${view.models.length} 个自动路由 · 网关始终启用`;
+  const enabledCount = view.models.filter((model) => model.enabled !== false).length;
+  el.gatewayStatus.textContent = `${enabledCount} / ${view.models.length} 条路由启用 · 网关始终启用`;
 }
 
 export async function loadGateway() {
