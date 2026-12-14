@@ -529,3 +529,33 @@
 .gateway-model-switch {
   flex: 0 0 auto;
 }
+
+.gateway-model-switches {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.gateway-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.gateway-switch-label {
+  color: var(--text-2);
+}
+
+@media (max-width: 720px) {
+  .gateway-model {
+    flex-wrap: wrap;
+  }
+
+  .gateway-model-switches {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

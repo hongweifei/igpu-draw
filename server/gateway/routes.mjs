@@ -10,7 +10,7 @@ import { onlineModelsView } from "../models/online.mjs";
 import { withReadiness } from "../models/readiness.mjs";
 import { gatewayKeys } from "./keys.mjs";
 import { gatewayRouteStats } from "./stats.mjs";
-import { disabledGatewayRoutes } from "./route-settings.mjs";
+import { disabledGatewayRoutes, globalDisabledGatewayRoutes } from "./route-settings.mjs";
 
 const CHANNEL_KEYS = {
   npu: "vigenflow",
@@ -91,6 +91,7 @@ async function buildAutoRoutes() {
   const routes = [];
   const used = new Set();
   const disabled = disabledGatewayRoutes();
+  const globalDisabled = globalDisabledGatewayRoutes();
   for (const model of onlineModelsView().models) {
     const route = onlineRoute(model);
     let id = route.id;
@@ -100,7 +101,13 @@ async function buildAutoRoutes() {
       suffix += 1;
     }
     used.add(id);
-    routes.push({ ...route, id, enabled: !disabled.has(id) });
+    routes.push({
+      ...route,
+      id,
+      globalEnabled: !globalDisabled.has(id),
+      userEnabled: !disabled.has(id),
+      enabled: !disabled.has(id) && !globalDisabled.has(id),
+    });
   }
   const ready = await withReadiness({ presets: allPresets() });
   const localPresets = ready.presets.filter((preset) => preset.channel !== "online" && preset.usable === true);
@@ -113,7 +120,13 @@ async function buildAutoRoutes() {
       suffix += 1;
     }
     used.add(id);
-    routes.push({ ...route, id, enabled: !disabled.has(id) });
+    routes.push({
+      ...route,
+      id,
+      globalEnabled: !globalDisabled.has(id),
+      userEnabled: !disabled.has(id),
+      enabled: !disabled.has(id) && !globalDisabled.has(id),
+    });
   }
   return routes;
 }
@@ -140,6 +153,8 @@ export function gatewayModelView(route) {
     input: route.input,
     output: route.output,
     loraLimit: route.loraLimit,
+    globalEnabled: route.globalEnabled !== false,
+    userEnabled: route.userEnabled !== false,
     enabled: route.enabled !== false,
   };
 }

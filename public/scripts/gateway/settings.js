@@ -1,6 +1,7 @@
 // 网关设置：始终启用、自动路由、可随时查看的令牌与调用示例。
 
 import { getJson, postJson } from "../core/api.js";
+import { isAdmin } from "../core/session.js";
 import { formatCount } from "../core/format.js";
 import { el } from "../core/dom.js";
 import { create, makeButton } from "../core/ui.js";
@@ -152,16 +153,39 @@ function keyCard() {
   return card;
 }
 
+function routeSwitch(label, checked, disabled, title, onChange) {
+  const wrapper = create("div", "gateway-switch");
+  wrapper.append(create("span", "gateway-switch-label", label));
+  const toggle = create("label", "switch");
+  toggle.title = title;
+  const checkbox = create("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = checked;
+  checkbox.disabled = disabled;
+  checkbox.setAttribute("aria-label", title);
+  const track = create("span", "switch-track");
+  track.append(create("span", "switch-thumb"));
+  toggle.append(checkbox, track);
+  checkbox.addEventListener("change", () => {
+    void onChange(checkbox);
+  });
+  wrapper.append(toggle);
+  return wrapper;
+}
+
 function modelRow(model) {
   const row = create("div", "gateway-model");
   const copy = create("div", "gateway-model-copy");
   const head = create("div", "gateway-model-head");
   const ident = create("code", "", model.id);
-  const enabled = model.enabled !== false;
+  const globalEnabled = model.globalEnabled !== false;
+  const userEnabled = model.userEnabled !== false;
+  const enabled = globalEnabled && userEnabled;
+  const state = globalEnabled ? (userEnabled ? "已启用" : "个人关闭") : "全局关闭";
   head.append(
     create("strong", "", model.label),
     ident,
-    create("span", enabled ? "gateway-enabled" : "gateway-disabled", enabled ? "已启用" : "已关闭"),
+    create("span", enabled ? "gateway-enabled" : "gateway-disabled", state),
   );
   copy.append(head);
   const source = model.target === "local" ? "本地模型" : `在线模型 · ${model.provider || "未知供应商"}`;
@@ -193,30 +217,54 @@ function modelRow(model) {
   }
   row.append(copy);
 
-  const toggle = create("label", "switch gateway-model-switch");
-  toggle.title = enabled ? "关闭该路由" : "启用该路由";
-  const checkbox = create("input");
-  checkbox.type = "checkbox";
-  checkbox.checked = enabled;
-  checkbox.setAttribute("aria-label", `${enabled ? "关闭" : "启用"}路由 ${model.id}`);
-  const track = create("span", "switch-track");
-  track.append(create("span", "switch-thumb"));
-  toggle.append(checkbox, track);
-  checkbox.addEventListener("change", async () => {
-    const next = checkbox.checked;
-    checkbox.disabled = true;
-    try {
-      await postJson("/api/gateway/route", { id: model.id, enabled: next });
-      model.enabled = next;
-      render();
-      el.gatewayStatus.textContent = `${next ? "已启用" : "已关闭"}路由：${model.id}`;
-    } catch (error) {
-      checkbox.checked = !next;
-      checkbox.disabled = false;
-      el.gatewayStatus.textContent = `路由开关失败：${error.message}`;
-    }
-  });
-  row.append(toggle);
+  const switches = create("div", "gateway-model-switches");
+  switches.append(routeSwitch(
+    "个人",
+    userEnabled,
+    !globalEnabled,
+    !globalEnabled
+      ? "该路由尚未由管理员开放"
+      : (userEnabled ? `关闭个人路由 ${model.id}` : `启用个人路由 ${model.id}`),
+    async (checkbox) => {
+      const next = checkbox.checked;
+      checkbox.disabled = true;
+      try {
+        await postJson("/api/gateway/route", { id: model.id, enabled: next });
+        model.userEnabled = next;
+        model.enabled = next && model.globalEnabled !== false;
+        render();
+        el.gatewayStatus.textContent = `${next ? "已启用" : "已关闭"}个人路由：${model.id}`;
+      } catch (error) {
+        checkbox.checked = !next;
+        checkbox.disabled = false;
+        el.gatewayStatus.textContent = `路由个人开关失败：${error.message}`;
+      }
+    },
+  ));
+  if (isAdmin()) {
+    switches.append(routeSwitch(
+      "全局",
+      globalEnabled,
+      false,
+      globalEnabled ? `全局关闭路由 ${model.id}` : `全局开放路由 ${model.id}`,
+      async (checkbox) => {
+        const next = checkbox.checked;
+        checkbox.disabled = true;
+        try {
+          await postJson("/api/gateway/route/global", { id: model.id, enabled: next });
+          model.globalEnabled = next;
+          model.enabled = next && model.userEnabled !== false;
+          render();
+          el.gatewayStatus.textContent = `${next ? "已全局开放" : "已全局关闭"}路由：${model.id}`;
+        } catch (error) {
+          checkbox.checked = !next;
+          checkbox.disabled = false;
+          el.gatewayStatus.textContent = `路由全局开关失败：${error.message}`;
+        }
+      },
+    ));
+  }
+  row.append(switches);
 
   const copyId = makeButton("复制标识", "ghost tiny", async () => {
     await navigator.clipboard.writeText(model.id);
@@ -258,7 +306,9 @@ function modelsCard() {
   const card = create("section", "gateway-models");
   const head = create("div", "resource-heading");
   head.append(create("h3", "", "自动路由"));
-  head.append(create("span", "hint", "在线模型与当前可运行的本地模型自动列出；关闭的路由不参与请求"));
+  head.append(create("span", "hint", isAdmin()
+    ? "全局开关决定所有账号是否开放；个人开关只影响当前账号。关闭的路由不参与请求"
+    : "管理员未开放的路由不可启用；个人开关只影响当前账号"));
   const enabledCount = view.models.filter((model) => model.enabled !== false).length;
   head.append(create("span", "counter", `${enabledCount} / ${view.models.length}`));
   card.append(head);
