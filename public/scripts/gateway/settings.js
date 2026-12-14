@@ -1,6 +1,7 @@
 // 网关设置：始终启用、自动路由、可随时查看的令牌与调用示例。
 
 import { getJson, postJson } from "../core/api.js";
+import { formatCount } from "../core/format.js";
 import { el } from "../core/dom.js";
 import { create, makeButton } from "../core/ui.js";
 import { registerSettingsSection } from "../settings/index.js";
@@ -10,6 +11,27 @@ const LABELS = { text: "文本", image: "图片", video: "视频" };
 
 let view = null;
 const revealed = new Set();
+
+function formatDuration(ms) {
+  const value = Math.max(0, Number(ms) || 0);
+  return value < 1000 ? `${Math.round(value)} 毫秒` : `${(value / 1000).toFixed(1)} 秒`;
+}
+
+function formatTime(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("zh-CN");
+}
+
+function usageText(stats) {
+  const parts = [];
+  if (stats.totalTokens > 0) {
+    parts.push(`${formatCount(stats.totalTokens)} tokens`);
+  }
+  if (stats.mediaCount > 0) {
+    parts.push(`${formatCount(stats.mediaCount)} 个媒体`);
+  }
+  return parts.join(" · ");
+}
 
 function capability(model) {
   const input = model.input.map((item) => LABELS[item] ?? item).join("、");
@@ -142,6 +164,28 @@ function modelRow(model) {
   if (model.loraLimit > 0) {
     copy.append(create("span", "gateway-model-meta", `支持 ${model.loraLimit} 个 LoRA`));
   }
+  if (model.stats === null || model.stats === undefined || model.stats.requests === 0) {
+    copy.append(create("span", "gateway-model-stats", "暂无请求"));
+  } else {
+    const rate = Math.round((model.stats.successes / model.stats.requests) * 100);
+    const usage = usageText(model.stats);
+    const stats = create(
+      "span",
+      "gateway-model-stats",
+      `请求 ${model.stats.requests} · 成功率 ${rate}% · 平均 ${formatDuration(model.stats.avgMs)} · 最近 ${formatTime(model.stats.lastUsedAt)}${usage === "" ? "" : ` · 用量 ${usage}`}`,
+    );
+    const details = [];
+    if (model.stats.totalTokens > 0) {
+      details.push(`提示 ${formatCount(model.stats.promptTokens)} tokens · 生成 ${formatCount(model.stats.completionTokens)} tokens`);
+    }
+    if (model.stats.lastError) {
+      details.push(`最近失败：${model.stats.lastError}`);
+    }
+    if (details.length > 0) {
+      stats.title = details.join(" · ");
+    }
+    copy.append(stats);
+  }
   row.append(copy);
   const copyId = makeButton("复制标识", "ghost tiny", async () => {
     await navigator.clipboard.writeText(model.id);
@@ -158,6 +202,24 @@ function modelsCard() {
   head.append(create("span", "hint", "在线模型与当前可运行的本地模型自动列出，不需要手动配置"));
   head.append(create("span", "counter", String(view.models.length)));
   card.append(head);
+
+  const used = view.models.filter((model) => model.stats !== null && model.stats !== undefined && model.stats.requests > 0);
+  if (used.length > 0) {
+    const requests = used.reduce((sum, model) => sum + model.stats.requests, 0);
+    const successes = used.reduce((sum, model) => sum + model.stats.successes, 0);
+    const totalMs = used.reduce((sum, model) => sum + model.stats.totalMs, 0);
+    const tokens = used.reduce((sum, model) => sum + model.stats.totalTokens, 0);
+    const media = used.reduce((sum, model) => sum + model.stats.mediaCount, 0);
+    const usage = [tokens > 0 ? `${formatCount(tokens)} tokens` : "", media > 0 ? `${formatCount(media)} 个媒体` : ""]
+      .filter((value) => value !== "")
+      .join(" · ");
+    const summary = create(
+      "p",
+      "gateway-model-summary",
+      `共 ${requests} 次请求 · 成功率 ${Math.round((successes / requests) * 100)}% · 平均 ${formatDuration(totalMs / requests)}${usage === "" ? "" : ` · 用量 ${usage}`}`,
+    );
+    card.append(summary);
+  }
 
   if (view.models.length === 0) {
     card.append(create("p", "hint", "还没有可用的在线模型或本地模型。配置在线模型或准备本地模型后会自动出现。"));

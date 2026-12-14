@@ -11,6 +11,7 @@ import { openRouteChat, routeChat } from "./chat.mjs";
 import { mediaUrl, routeMedia } from "./media.mjs";
 import { scopeFromGatewayKey } from "./keys.mjs";
 import { GatewayError, gatewayModels, resolveRoute } from "./resolve.mjs";
+import { recordGatewayRoute } from "./stats.mjs";
 
 const JSON_LIMIT = 64 * 1024 * 1024;
 const MAX_IMAGES = 8;
@@ -209,10 +210,41 @@ function streamChunk(id, model, delta, finishReason = null) {
   };
 }
 
-async function streamChat(response, request, route, body) {
+async function trackRoute(scope, route, operation, extra = null) {
+  const started = Date.now();
+  try {
+    const result = await operation();
+    recordGatewayRoute(scope, route.id, {
+      ok: true,
+      ms: Date.now() - started,
+      ...(extra === null ? {} : extra(result)),
+    });
+    return result;
+  } catch (error) {
+    recordGatewayRoute(scope, route.id, {
+      ok: false,
+      ms: Date.now() - started,
+      error: error.message,
+    });
+    throw error;
+  }
+}
+
+async function streamChat(response, request, route, body, scope) {
+  const started = Date.now();
   const controller = new AbortController();
   response.on("close", () => controller.abort());
-  const { stream } = await openRouteChat(route, body, { signal: controller.signal });
+  let stream;
+  try {
+    ({ stream } = await openRouteChat(route, body, { signal: controller.signal }));
+  } catch (error) {
+    recordGatewayRoute(scope, route.id, {
+      ok: false,
+      ms: Date.now() - started,
+      error: error.message,
+    });
+    throw error;
+  }
   response.writeHead(200, {
     "content-type": "text/event-stream; charset=utf-8",
     "cache-control": "no-cache, no-transform",
@@ -228,6 +260,7 @@ async function streamChat(response, request, route, body) {
   };
   write(streamChunk(id, route.id, { role: "assistant", content: "" }));
   let finishReason = null;
+  let usage = null;
   try {
     for await (const event of stream) {
       if (event.type === "text") {
@@ -248,6 +281,7 @@ async function streamChat(response, request, route, body) {
         write(streamChunk(id, route.id, { tool_calls: [call] }));
       } else if (event.type === "end") {
         finishReason = event.finishReason ?? "stop";
+        usage = event.usage ?? null;
       }
     }
     write(streamChunk(id, route.id, {}, finishReason));
@@ -255,7 +289,17 @@ async function streamChat(response, request, route, body) {
       response.write("data: [DONE]\n\n");
       response.end();
     }
+    recordGatewayRoute(scope, route.id, {
+      ok: true,
+      ms: Date.now() - started,
+      usage,
+    });
   } catch (error) {
+    recordGatewayRoute(scope, route.id, {
+      ok: false,
+      ms: Date.now() - started,
+      error: error.message,
+    });
     if (!response.writableEnded) {
       write({ error: { message: error.message, type: error.type ?? "upstream_error", code: null } });
       response.write("data: [DONE]\n\n");
@@ -276,10 +320,15 @@ async function handle(request, response, url, origin, scope) {
     const body = await readJson(request);
     const route = await resolveRoute(scope, body.model, "text");
     if (body.stream === true) {
-      await streamChat(response, request, route, body);
+      await streamChat(response, request, route, body, scope);
       return;
     }
-    const { result } = await routeChat(route, body);
+    const { result } = await trackRoute(
+      scope,
+      route,
+      () => routeChat(route, body),
+      (value) => ({ usage: value.result.usage ?? null }),
+    );
     response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
     response.end(JSON.stringify({
       id: `chatcmpl-${randomUUID()}`,
@@ -299,7 +348,12 @@ async function handle(request, response, url, origin, scope) {
   if (request.method === "POST" && url.pathname === "/v1/images/generations") {
     const body = await readJson(request);
     const route = await resolveRoute(scope, body.model, "image");
-    const generated = await routeMedia(route, body, "image");
+    const generated = await trackRoute(
+      scope,
+      route,
+      () => routeMedia(route, body, "image"),
+      (value) => ({ media: value.media.length }),
+    );
     const responseFormat = body.response_format === "url" ? "url" : "b64_json";
     response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
     response.end(JSON.stringify({
@@ -312,7 +366,12 @@ async function handle(request, response, url, origin, scope) {
   if (request.method === "POST" && url.pathname === "/v1/images/edits") {
     const body = await multipartBody(request);
     const route = await resolveRoute(scope, body.model, "image");
-    const generated = await routeMedia(route, body, "image");
+    const generated = await trackRoute(
+      scope,
+      route,
+      () => routeMedia(route, body, "image"),
+      (value) => ({ media: value.media.length }),
+    );
     const responseFormat = body.response_format === "url" ? "url" : "b64_json";
     response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
     response.end(JSON.stringify({
@@ -325,7 +384,12 @@ async function handle(request, response, url, origin, scope) {
   if (request.method === "POST" && url.pathname === "/v1/videos/generations") {
     const body = await readJson(request);
     const route = await resolveRoute(scope, body.model, "video");
-    const generated = await routeMedia(route, body, "video");
+    const generated = await trackRoute(
+      scope,
+      route,
+      () => routeMedia(route, body, "video"),
+      (value) => ({ media: value.media.length }),
+    );
     const responseFormat = body.response_format === "url" ? "url" : "b64_json";
     response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
     response.end(JSON.stringify({

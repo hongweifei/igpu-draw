@@ -407,6 +407,20 @@
   font-size: var(--text-xs);
 }
 
+.gateway-model-stats,
+.gateway-model-summary {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.gateway-model-summary {
+  margin: 0;
+}
+
+.gateway-model-stats {
+  font-family: var(--font-mono);
+}
+
 .gateway-example {
   display: flex;
   flex-direction: column;

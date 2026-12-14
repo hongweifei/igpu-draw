@@ -8,6 +8,7 @@ import { allPresets, presetLoraLimit, presetReferenceLimit } from "../models/cat
 import { onlineModelsView } from "../models/online.mjs";
 import { withReadiness } from "../models/readiness.mjs";
 import { gatewayKeys } from "./keys.mjs";
+import { gatewayRouteStats } from "./stats.mjs";
 
 const CHANNEL_KEYS = {
   npu: "vigenflow",
@@ -136,8 +137,12 @@ export function gatewayModelView(route) {
 
 export async function gatewayView(scope = currentScope()) {
   const routes = await autoRoutes(scope);
+  const stats = gatewayRouteStats(scope);
   return {
     keys: gatewayKeys(scope),
-    models: routes.map(gatewayModelView),
+    models: routes.map((route) => ({
+      ...gatewayModelView(route),
+      stats: stats[route.id] ?? null,
+    })),
   };
 }

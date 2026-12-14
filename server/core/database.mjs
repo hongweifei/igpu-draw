@@ -153,6 +153,24 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS download_requests_status_created ON download_requests(status, created_at DESC);
   CREATE INDEX IF NOT EXISTS gateway_keys_scope ON gateway_keys(scope_id, created_at);
 
+  CREATE TABLE IF NOT EXISTS gateway_route_stats (
+    scope_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    route_id TEXT NOT NULL,
+    requests INTEGER NOT NULL DEFAULT 0,
+    successes INTEGER NOT NULL DEFAULT 0,
+    failures INTEGER NOT NULL DEFAULT 0,
+    total_ms INTEGER NOT NULL DEFAULT 0,
+    last_ms INTEGER NOT NULL DEFAULT 0,
+    prompt_tokens INTEGER NOT NULL DEFAULT 0,
+    completion_tokens INTEGER NOT NULL DEFAULT 0,
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    media_count INTEGER NOT NULL DEFAULT 0,
+    last_ok INTEGER NOT NULL DEFAULT 1,
+    last_error TEXT,
+    last_used_at INTEGER NOT NULL,
+    PRIMARY KEY (scope_id, route_id)
+  ) STRICT;
+
   CREATE TABLE IF NOT EXISTS resource_files (
     root_id TEXT NOT NULL,
     kind TEXT NOT NULL,
@@ -178,7 +196,7 @@ const SCHEMA = `
   ) STRICT;
 `;
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 8;
 let connection = null;
 let transactionDepth = 0;
 
@@ -191,6 +209,21 @@ function ensureDefaultUser(database) {
   database.prepare(
     "INSERT INTO users (id, name, name_key, password_salt, password_hash, role, disabled, created_at) VALUES (?, ?, ?, '', '', 'admin', 0, ?)",
   ).run("local", "本地用户", "本地用户", now);
+}
+
+function ensureGatewayStatsColumns(database) {
+  const columns = database.prepare("PRAGMA table_info(gateway_route_stats)").all();
+  const additions = [
+    ["prompt_tokens", "INTEGER NOT NULL DEFAULT 0"],
+    ["completion_tokens", "INTEGER NOT NULL DEFAULT 0"],
+    ["total_tokens", "INTEGER NOT NULL DEFAULT 0"],
+    ["media_count", "INTEGER NOT NULL DEFAULT 0"],
+  ];
+  for (const [name, definition] of additions) {
+    if (!columns.some((column) => column.name === name)) {
+      database.exec(`ALTER TABLE gateway_route_stats ADD COLUMN ${name} ${definition}`);
+    }
+  }
 }
 
 function ensureGatewayKeyColumns(database) {
@@ -250,6 +283,7 @@ function open() {
     database.exec("ALTER TABLE results ADD COLUMN timings TEXT NOT NULL DEFAULT '{}'");
   }
   ensureGatewayKeyColumns(database);
+  ensureGatewayStatsColumns(database);
   ensureAccountColumns(database);
   ensureDefaultUser(database);
   database.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);

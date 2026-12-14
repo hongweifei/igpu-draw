@@ -48,7 +48,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。模型与 LoRA 文件由统一资源索引扫描并保存在 SQLite，模型文件按类别分组并提供分类筛选，列表支持服务端搜索与分页，适合大量文件。
 - **账号与权限**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、在线模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时设置的首个账号自动成为管理员；管理员可以创建账号、调整角色、停用账号、重置密码与删除账号，新注册账号默认为成员。引擎安装、模型下载、模型文件删除、下载管理器、模型装载与卸载只允许管理员执行；成员可以导入本地模型与 LoRA 文件并接入使用，也可以在模型站点与 LoRA 站点提交下载申请，由管理员审批后进入下载队列。成员使用已就绪的模型生成并管理自己的内容；相同的待审批申请只保留一条，后提交者会收到已有申请的提示。自助注册可以通过 `IGPU_DRAW_ALLOW_REGISTRATION` 关闭。
 - **在线模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力，并设置图片生成的参考图上限；OpenAI 兼容的图片编辑按 `image[]` 发送多张参考图，Gemini 按多个内联图片发送。供应商可选择 OpenAI 兼容、Anthropic Messages 或 Google Gemini 协议，文本模型可以设置思考强度、思考参数（OpenAI `reasoning_effort` 或 OpenRouter `reasoning`）与上下文窗口；响应中的 `reasoning_content`、`reasoning`、`thinking` 等内容会单独显示。配置按账号保存。在线图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
-- **网关**：对外提供 OpenAI 兼容接口（`/v1/models`、`/v1/chat/completions`、`/v1/images/generations`、`/v1/images/edits` 与 `/v1/videos/generations`）。路由自动来自当前账号的在线模型配置与可直接运行的本地预设，不需要手动维护；`/v1/models` 列出全部自动路由，`model` 使用自动标识，省略时图片优先本地模型、文本优先在线模型。本地图片生成支持 `loras` 数组（文件、强度、触发词），在线模型不接受 LoRA。网关始终启用；令牌按账号创建、查看、重新生成、撤销并显示最近使用时间，完整 Bearer 令牌保存在本机数据库中，可以随时查看和复制。
+- **网关**：对外提供 OpenAI 兼容接口（`/v1/models`、`/v1/chat/completions`、`/v1/images/generations`、`/v1/images/edits` 与 `/v1/videos/generations`）。路由自动来自当前账号的在线模型配置与可直接运行的本地预设，不需要手动维护；`/v1/models` 列出全部自动路由，`model` 使用自动标识，省略时图片优先本地模型、文本优先在线模型。本地图片生成支持 `loras` 数组（文件、强度、触发词），在线模型不接受 LoRA。网关始终启用；令牌按账号创建、查看、重新生成、撤销并显示最近使用时间，完整 Bearer 令牌保存在本机数据库中，可以随时查看和复制。设置页同时按路由显示请求量、成功率、平均耗时、令牌用量、媒体用量与最近使用时间。
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。Hugging Face 模型会对 `HF_ENDPOINT`、`HF_MIRROR` 与官方地址并发测速，按实际下载速度选择镜像并自动回退；OpenVINO 权重下载使用同一套测速，转换使用配置的 Hugging Face 镜像端点。
 - **AI 帮画**：以多模态对话理解创作意图并流式回复；助手模型与图像模型都在助手设置中手动选择，图像模型不会被助手自动更换，助手提示词也不携带图像模型信息。提示词格式支持自动、自然语言与标签式；默认使用自动，自动模式不注入格式提示，由助手自行判断。图像模型默认使用当前模型。输入区把图像模型、格式、附件与发送按钮整合在同一条无底色对话框内；图像模型按通道分组选择。助手按所选模型的输入能力发送文本、图片或视频，图片附件可以直接从内容库选择。模型返回思考内容时，对话中会显示可折叠的思考过程，最终回复与工具调用保持独立。助手可以调用 `web_search` 搜索公开网页、调用 `fetch_url` 读取网页正文，并在对话中列出引用来源；联网能力可在助手设置中关闭。默认使用 Firecrawl 与 Keenable 的免密钥额度，失败时自动回退到本机网页读取；助手设置中的「配置搜索服务」可以启用或停用 Firecrawl、Keenable、Tavily、Exa、SearXNG，填写接口地址与 API Key。也可通过 `FIRECRAWL_API_KEY`、`KEENABLE_API_KEY`、`TAVILY_API_KEY`、`EXA_API_KEY` 使用个人配额。对话按账号保存在浏览器本地，刷新后恢复；上下文按模型窗口预算，优先保留最近消息，超出时省略较早内容并在界面显示用量。需要创作时，助手通过原生工具把英文提示词、负向词、图像参数与参考图填入画布，并决定立即绘图还是只准备提示词。附件被接口拒绝时自动改用纯文本。
 - **创作画布**：创作页直接显示最近结果，支持缩放、拖动、图片切换与详情侧栏；生成进度与实时预览叠加在画布内，集成图生图、局部重绘、复用参数、收藏与下载。当前模型不支持的能力会禁用并说明原因。
@@ -330,7 +330,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 | GET | `/api/online-models` | 在线模型供应商、模型与能力汇总 |
 | POST | `/api/online-models/save` | 保存完整的供应商与模型配置 |
 | POST | `/api/online/generate` | 使用在线模型生成文本、图片或视频 |
-| GET | `/api/gateway` | 网关状态、自动路由与令牌 |
+| GET | `/api/gateway` | 网关状态、自动路由、令牌与统计 |
 | POST | `/api/gateway/key` | 创建网关令牌 |
 | POST | `/api/gateway/key/delete` | 撤销网关令牌 |
 | POST | `/api/gateway/key/rotate` | 重新生成网关令牌 |
@@ -387,7 +387,7 @@ curl http://127.0.0.1:8765/v1/images/generations \
 
 - 服务只监听 `127.0.0.1`。`/api` 需要登录会话，`/v1` 需要网关 Bearer 令牌；不要把服务直接暴露到局域网或公网。
 - Civitai API Key 只保存在当前浏览器会话，不写入模型目录或数据库。
-- 在线模型的供应商地址与 API Key、联网搜索服务的开关、接口地址与 API Key、网关令牌保存在 SQLite 数据库中，可以随时查看；数据库文件未加密，依赖本机文件权限。生成结果与 LoRA 文件仍保存在文件系统；`data/` 不进入版本库。
+- 在线模型的供应商地址与 API Key、联网搜索服务的开关、接口地址与 API Key、网关令牌与路由统计保存在 SQLite 数据库中，令牌可以随时查看；数据库文件未加密，依赖本机文件权限。生成结果与 LoRA 文件仍保存在文件系统；`data/` 不进入版本库。
 - AI 帮画只在浏览器本地保存所选助手模型、图像模型、提示词格式、绘图执行方式与联网开关；供应商地址与 API Key 分别由在线模型配置和联网服务配置管理。联网工具拒绝本机与内网地址，抓取内容作为不可信数据处理。
 - 私密空间使用浏览器本地 PIN 校验，结果文件仍然保存在磁盘上；它不是磁盘加密。
 - 生成的图片可能包含 NSFW 内容，请自行确认存储、展示与分发范围。
@@ -641,7 +641,7 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 
 `engines/`, `data/`, and `tunableop_results*.csv` are local runtime data and are excluded from version control.
 
-Accounts, sessions, online models, gateway tokens, web search, custom models, user workflows, result metadata, download history, LoRA metadata, and the model/LoRA file index share `data/igpu-draw.sqlite`, backed by Node's built-in SQLite. Passwords are stored as salted scrypt hashes; login sessions keep only SHA-256 digests, with random tokens in cookies. First launch sets the first account password. Civitai models are grouped by category and base model under `models/<category>/civitai/<base-model>/`, while LoRAs live under `models/loras/civitai/<base-model>/`. Generated images and videos live under `data/results/users/<account>/<year>/<month>/<day>/<result-id>/`, and external recipes and Ryzen AI weights also live under `data/`. Set `IGPU_DRAW_DATA` to change the data directory; `data/` is excluded from version control. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the server continues to listen only on the loopback address.
+Accounts, sessions, online models, gateway tokens and route statistics, web search, custom models, user workflows, result metadata, download history, LoRA metadata, and the model/LoRA file index share `data/igpu-draw.sqlite`, backed by Node's built-in SQLite. Passwords are stored as salted scrypt hashes; login sessions keep only SHA-256 digests, with random tokens in cookies. First launch sets the first account password. Civitai models are grouped by category and base model under `models/<category>/civitai/<base-model>/`, while LoRAs live under `models/loras/civitai/<base-model>/`. Generated images and videos live under `data/results/users/<account>/<year>/<month>/<day>/<result-id>/`, and external recipes and Ryzen AI weights also live under `data/`. Set `IGPU_DRAW_DATA` to change the data directory; `data/` is excluded from version control. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the server continues to listen only on the loopback address.
 
 ### Core API
 
@@ -664,7 +664,7 @@ Accounts, sessions, online models, gateway tokens, web search, custom models, us
 | GET | `/api/online-models` | Online providers, models, and capability summary |
 | POST | `/api/online-models/save` | Save the complete provider and model configuration |
 | POST | `/api/online/generate` | Generate text, images, or video with an online model |
-| GET | `/api/gateway` | Gateway state, automatic routes, and tokens |
+| GET | `/api/gateway` | Gateway state, automatic routes, tokens, and statistics |
 | POST | `/api/gateway/key` | Create a gateway token |
 | POST | `/api/gateway/key/delete` | Revoke a gateway token |
 | POST | `/api/gateway/key/rotate` | Regenerate a gateway token |
@@ -716,7 +716,7 @@ See `server/api/` for the `/api` route table and `server/gateway/` for the exter
 
 - The server binds to `127.0.0.1` and requires a password login. Sessions are stored server-side and all API requests are scoped to the authenticated account; exposing the service beyond the loopback interface still requires your own network controls.
 - Civitai API keys stay in the current browser session and are not written to model directories or the database.
-- Online provider endpoints and API keys, web search toggles, endpoints, and keys, and gateway tokens live in the SQLite database. Gateway tokens can be viewed at any time. Generated results and LoRA files remain on the filesystem. The database is not encrypted and relies on local file permissions; `data/` is excluded from version control.
+- Online provider endpoints and API keys, web search toggles, endpoints, and keys, and gateway tokens live in the SQLite database. Gateway tokens and route statistics can be viewed at any time. Generated results and LoRA files remain on the filesystem. The database is not encrypted and relies on local file permissions; `data/` is excluded from version control.
 - The AI drawing assistant stores only the selected assistant model, image model, prompt style, drawing execution mode, and networking toggle in browser local storage; provider endpoints and API keys are managed by the online model and web search configurations. Web tools reject localhost and private network targets, and treat fetched pages as untrusted data.
 - The private space uses a browser-local PIN check. Result files remain on disk; it is not disk encryption.
 - Generated images may contain NSFW content. Confirm where they are stored, displayed, and distributed.
