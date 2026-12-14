@@ -8,7 +8,8 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { LORA_DIR, MODEL_DIR } from "../core/paths.mjs";
+import { LORA_DIR } from "../core/paths.mjs";
+import { modelFilePath } from "../models/roots.mjs";
 import { hardwareProfile } from "../core/hardware.mjs";
 import { ENGINE_MANIFEST, engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { detectTarget } from "../engines/thenoise-release.mjs";
@@ -295,11 +296,11 @@ export async function load(preset, context = null, report = true) {
     "--port",
     String(PORT),
     "--dit",
-    path.join(MODEL_DIR, spec.dit),
+    modelFilePath(spec.dit),
     "--vae",
-    path.join(MODEL_DIR, spec.vae),
+    modelFilePath(spec.vae),
     "--text-encoder",
-    path.join(MODEL_DIR, spec.textEncoder),
+    modelFilePath(spec.textEncoder),
     "--lora-dir",
     LORA_DIR,
     "--device",
@@ -312,7 +313,7 @@ export async function load(preset, context = null, report = true) {
     ["--text-projection", spec.textProjection],
   ]) {
     if (typeof value === "string" && value !== "") {
-      args.push(flag, path.join(MODEL_DIR, value));
+      args.push(flag, modelFilePath(value));
     }
   }
   const { command, args: launchArgs } = launchCommand(directory, args);

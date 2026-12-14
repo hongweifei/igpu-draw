@@ -41,7 +41,7 @@ node tools/build-dist.mjs --with-node --version 0.2.0
 - Windows 的 `start.cmd` 使用包内的 `node.exe`；Linux 和 macOS 的 `start.sh` 使用包内的 `node`。
 - 启动脚本在图形会话中自动打开 `http://127.0.0.1:8765`；无 `DISPLAY`/`WAYLAND_DISPLAY` 的服务器不尝试打开浏览器，并打印访问地址。可在 `.env` 中设置 `IGPU_DRAW_OPEN_BROWSER=0` 关闭或 `1` 强制。
 - 默认使用包内目录：`models/`、`engines/`、`data/`；数据库、生成结果与临时文件统一放在 `data/` 下。
-- 已经设置的 `MODEL_DIR`、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA` 优先，不会被启动脚本覆盖。
+- 已经设置的 `MODEL_DIRS`（或 `MODEL_DIR`）、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA` 优先，不会被启动脚本覆盖。
 - 模型和引擎按需下载或安装，不塞进压缩包。
 - 便携包附带 Node.js 的许可证文件。
 - Linux 和 macOS 解压后执行 `chmod +x start.sh && ./start.sh`。

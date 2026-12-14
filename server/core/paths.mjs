@@ -27,12 +27,30 @@ export const RYZENAI_CA_PATH = path.join(DATA_DIR, "ryzenai-ca.pem");
 // 引擎目录同样接受绝对路径、相对路径与 ~ 开头的家目录写法。
 export const ENGINES_DIR = path.resolve(expandHome(process.env.IGPU_DRAW_ENGINES ?? path.join(ROOT, "engines")));
 
-// MODEL_DIR 接受绝对路径、相对路径（相对启动目录）与 ~ 开头的家目录写法。
-function resolveModelDir() {
-  const configured = process.env.MODEL_DIR?.trim();
-  const value = configured === undefined || configured === "" ? path.join(ROOT, "..", "models") : configured;
-  return path.resolve(expandHome(value));
+// MODEL_DIRS 使用系统路径分隔符配置多个模型根目录；第一项是主目录，安装与下载写入这里。
+// MODEL_DIR 保留为单目录写法，MODEL_DIRS 存在时优先使用 MODEL_DIRS。
+function resolveModelDirs() {
+  const configuredDirs = process.env.MODEL_DIRS?.trim();
+  const configuredDir = process.env.MODEL_DIR?.trim();
+  const values = configuredDirs === undefined || configuredDirs === ""
+    ? [configuredDir === undefined || configuredDir === "" ? path.join(ROOT, "..", "models") : configuredDir]
+    : configuredDirs.split(path.delimiter);
+  const directories = [];
+  for (const value of values) {
+    const trimmed = value.trim();
+    if (trimmed === "") {
+      continue;
+    }
+    const directory = path.resolve(expandHome(trimmed));
+    if (!directories.includes(directory)) {
+      directories.push(directory);
+    }
+  }
+  return directories.length === 0
+    ? [path.resolve(expandHome(path.join(ROOT, "..", "models")))]
+    : directories;
 }
 
-export const MODEL_DIR = resolveModelDir();
+export const MODEL_DIRS = resolveModelDirs();
+export const MODEL_DIR = MODEL_DIRS[0];
 export const LORA_DIR = path.join(MODEL_DIR, "loras");

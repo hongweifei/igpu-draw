@@ -286,18 +286,21 @@ export function scanModelResources({ force = false } = {}) {
       const existing = existingFiles("model", root.id);
       const seen = new Set();
       const changes = [];
-      await collectFiles({
-        kind: "model",
-        rootId: root.id,
-        directory: root.directory,
-        prefix: "",
-        extra: false,
-        sourceDirectory: root.directory,
-        seen,
-        existing,
-        changes,
-        visited: await visitedDirs(root.directory),
-      });
+      const directories = root.directories ?? [root.directory];
+      for (const [index, directory] of directories.entries()) {
+        await collectFiles({
+          kind: "model",
+          rootId: root.id,
+          directory,
+          prefix: "",
+          extra: index > 0,
+          sourceDirectory: directory,
+          seen,
+          existing,
+          changes,
+          visited: await visitedDirs(directory),
+        });
+      }
       for (const extra of root.extraPaths ?? []) {
         if (extra.category === "loras") {
           continue;
@@ -376,6 +379,7 @@ export function modelRootStats(roots) {
       id: root.id,
       label: root.label,
       directory: root.directory,
+      directories: root.directories ?? [root.directory],
       owner: root.owner,
       available: root.available,
       primaryExists: root.primaryExists,

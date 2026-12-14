@@ -6,7 +6,7 @@
 
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { MODEL_DIR } from "../../core/paths.mjs";
+import { MODEL_DIR, MODEL_DIRS } from "../../core/paths.mjs";
 import { KNOWN_SOURCES } from "../known-sources.mjs";
 import { readThenoiseRecipesSync } from "../thenoise-recipes.mjs";
 import { walkModelFiles } from "../scan-sync.mjs";
@@ -46,11 +46,13 @@ const LOCAL_EXTENSIONS = new Set([".safetensors", ".ckpt", ".pt", ".pth", ".gguf
 // 索引以文件名为键：配方只给出文件名，符号链接目录与真实目录中的同名文件等价。
 function localModelFiles() {
   const index = new Map();
-  walkModelFiles(MODEL_DIR, { maxDepth: 3, extensions: LOCAL_EXTENSIONS }, ({ name, relative }) => {
-    if (!index.has(name)) {
-      index.set(name, relative);
-    }
-  });
+  for (const directory of MODEL_DIRS) {
+    walkModelFiles(directory, { maxDepth: 3, extensions: LOCAL_EXTENSIONS }, ({ name, relative }) => {
+      if (!index.has(name)) {
+        index.set(name, relative);
+      }
+    });
+  }
   return index;
 }
 

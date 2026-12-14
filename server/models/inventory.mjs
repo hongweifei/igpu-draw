@@ -304,9 +304,8 @@ export async function deleteModel(rootId, relative) {
 export async function openModelRoot(rootId) {
   const root = rootById(typeof rootId === "string" && rootId !== "" ? rootId : "workbench");
   const extra = (root.extraPaths ?? []).find((item) => existsSync(item.directory));
-  const directory = existsSync(root.directory)
-    ? root.directory
-    : extra?.directory;
+  const directory = [root.directory, ...(root.directories ?? [])]
+    .find((item) => existsSync(item)) ?? extra?.directory;
   if (directory === undefined) {
     throw new Error(`模型目录不存在：${root.directory}`);
   }

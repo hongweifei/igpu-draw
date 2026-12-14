@@ -121,7 +121,7 @@ chmod +x start.sh
 ./start.sh
 ```
 
-`start.sh` 与 `node server/index.mjs` 使用相同的源码默认目录：模型目录为仓库同级的 `models`，引擎与数据目录为项目内的 `engines`、`data`。分发包的启动脚本则默认使用包内的 `models`、`engines`、`data`。两种用法都支持 `MODEL_DIR`、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA`、`PORT` 覆盖。
+`start.sh` 与 `node server/index.mjs` 使用相同的源码默认目录：模型目录为仓库同级的 `models`，引擎与数据目录为项目内的 `engines`、`data`。分发包的启动脚本则默认使用包内的 `models`、`engines`、`data`。两种用法都支持 `MODEL_DIRS`（单目录时可继续使用 `MODEL_DIR`）、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA`、`PORT` 覆盖。
 
 然后访问 <http://127.0.0.1:8765>。
 
@@ -195,7 +195,7 @@ Linux 与 macOS 的包解压后执行 `chmod +x start.sh && ./start.sh`。
 
 默认工作台模型目录是仓库根目录同级的 `models`（仓库内写作 `../models`，Windows 上等价于 `..\models`）。Linux 与 macOS 的完整路径示例是 `/home/<用户>/models` 或 `/Users/<用户>/models`。
 
-源码启动（`./start.sh` 或 `node server/index.mjs`）默认使用仓库同级的 `models`；分发包默认使用包内的 `models`。可以通过 `MODEL_DIR` 指向其他位置，支持绝对路径、相对启动目录的路径和 `~/models` 这类家目录写法。引擎与数据目录默认分别是项目（或分发包）内的 `engines`、`data`，可用 `IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA` 覆盖。目录约定：
+源码启动（`./start.sh` 或 `node server/index.mjs`）默认使用仓库同级的 `models`；分发包默认使用包内的 `models`。`MODEL_DIRS` 可以配置多个模型根目录，使用系统路径分隔符：Windows 为 `;`，Linux 与 macOS 为 `:`。第一项是主目录，模型下载与安装写入这里；其余目录只参与扫描，同名文件按目录顺序取第一项。只配置一个目录时也可以继续使用 `MODEL_DIR`；两种写法都支持绝对路径、相对启动目录的路径和 `~/models` 这类家目录写法。引擎与数据目录默认分别是项目（或分发包）内的 `engines`、`data`，可用 `IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA` 覆盖。目录约定：
 
 ```text
 models/
@@ -209,7 +209,7 @@ models/
 └─ loras/
 ```
 
-ComfyUI 使用自己的 `models` 目录；工作台会按平台发现 ComfyUI 安装，也会读取 `extra_model_paths.yaml` 中的额外路径。`base_path` 与各分类路径都支持 `~/` 家目录写法和相对 ComfyUI 安装目录的路径；符号链接目录会被跟随，隐藏目录（`.` 开头）不进入模型清单。模型站点下载时可以选择工作台目录或 ComfyUI 目录。
+所有工作台模型目录使用相同的分类结构，可以直接指向已有的 SD WebUI 模型目录。stable-diffusion.cpp 会为每个目录传递 `--model-dir`，TheNoise 按相对路径解析到实际目录。ComfyUI 使用自己的 `models` 目录；工作台会按平台发现 ComfyUI 安装，也会读取 `extra_model_paths.yaml` 中的额外路径。`base_path` 与各分类路径都支持 `~/` 家目录写法和相对 ComfyUI 安装目录的路径；符号链接目录会被跟随，隐藏目录（`.` 开头）不进入模型清单。模型站点下载时可以选择工作台目录或 ComfyUI 目录。
 
 模型页签的「打开目录」与下载管理器的「打开目录」使用系统命令：Windows 调用 `explorer.exe`，macOS 调用 `open`，Linux 调用 `xdg-open`。命令缺失或启动失败时界面会显示错误与目标路径，不会中断服务；Linux 上需要安装提供 `xdg-open` 的 `xdg-utils`。
 
@@ -295,7 +295,8 @@ Linux 引擎的系统依赖：
 |---|---|---|
 | `PORT` | `8765` | HTTP 服务端口 |
 | `HOST` | `127.0.0.1` | 监听地址；设为 `0.0.0.0` 可供局域网访问 |
-| `MODEL_DIR` | 仓库同级 `models`（分发包为包内 `models`） | 工作台模型根目录 |
+| `MODEL_DIRS` | 未设置 | 多个工作台模型根目录，使用系统路径分隔符；第一项写入下载与安装 |
+| `MODEL_DIR` | 仓库同级 `models`（分发包为包内 `models`） | 单目录写法；`MODEL_DIRS` 未设置时生效 |
 | `IGPU_DRAW_ENGINES` | `./engines` | 引擎根目录 |
 | `IGPU_DRAW_DATA` | `./data` | 统一数据目录：SQLite、生成结果、临时文件与配方缓存 |
 | `IGPU_DRAW_ALLOW_REGISTRATION` | `true` | 是否允许登录页自助注册账号 |
@@ -554,7 +555,7 @@ chmod +x start.sh
 ./start.sh
 ```
 
-`start.sh` and `node server/index.mjs` share the same source defaults: `models` next to the repository, and `engines`/`data` inside the project. A distribution package instead defaults to its bundled `models`, `engines`, and `data`. Both accept `MODEL_DIR`, `IGPU_DRAW_ENGINES`, `IGPU_DRAW_DATA`, and `PORT` overrides.
+`start.sh` and `node server/index.mjs` share the same source defaults: `models` next to the repository, and `engines`/`data` inside the project. A distribution package instead defaults to its bundled `models`, `engines`, and `data`. Both accept `MODEL_DIRS` (or `MODEL_DIR` for a single root), `IGPU_DRAW_ENGINES`, `IGPU_DRAW_DATA`, and `PORT` overrides.
 
 Open <http://127.0.0.1:8765>.
 
@@ -632,7 +633,7 @@ Default workbench model root (relative to the repository root):
 ../models
 ```
 
-Source runs (`./start.sh` or `node server/index.mjs`) default to `models` next to the repository; a distribution package defaults to its bundled `models`. Override it with `MODEL_DIR`; absolute paths, paths relative to the working directory, and `~/models` are accepted. On Windows this is `..\models`, and on Linux it is typically `/home/<user>/models`. Engine and data directories default to `engines` and `data` inside the project or package, overridable with `IGPU_DRAW_ENGINES` and `IGPU_DRAW_DATA`. Directory convention:
+Source runs (`./start.sh` or `node server/index.mjs`) default to `models` next to the repository; a distribution package defaults to its bundled `models`. `MODEL_DIRS` accepts multiple model roots separated by the platform path delimiter (`;` on Windows, `:` on Linux and macOS); the first root receives downloads and installs, and later roots are scanned in order. A single root can use `MODEL_DIR` instead. Both accept absolute paths, paths relative to the working directory, and `~/models`. On Windows the default is `..\models`; on Linux it is typically `/home/<user>/models`. Engine and data directories default to `engines` and `data` inside the project or package, overridable with `IGPU_DRAW_ENGINES` and `IGPU_DRAW_DATA`. Directory convention:
 
 ```text
 models/
@@ -732,7 +733,8 @@ Engines live under `engines/<id>` by default. VigenFlow's package lives in `engi
 |---|---|---|
 | `PORT` | `8765` | HTTP port |
 | `HOST` | `127.0.0.1` | Listen address; set `0.0.0.0` for LAN access |
-| `MODEL_DIR` | sibling `models` (bundled `models` in a package) | Workbench model root |
+| `MODEL_DIRS` | unset | Workbench model roots separated by the platform path delimiter; the first receives downloads and installs |
+| `MODEL_DIR` | sibling `models` (bundled `models` in a package) | Single-root form, used when `MODEL_DIRS` is unset |
 | `IGPU_DRAW_ENGINES` | `./engines` | Engine root |
 | `IGPU_DRAW_DATA` | `./data` | Unified data directory: SQLite, results, temporary files, and recipe cache |
 | `IGPU_DRAW_ALLOW_REGISTRATION` | `true` | Allow self-registration from the login screen |

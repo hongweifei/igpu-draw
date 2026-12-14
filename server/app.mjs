@@ -12,7 +12,7 @@ import { isTrustedMutation, replyJson, serveStatic } from "./core/http.mjs";
 import { handleGateway } from "./gateway/http.mjs";
 import { handleMcp } from "./mcp/http.mjs";
 import { collectMetrics, readCpu } from "./core/metrics.mjs";
-import { HOST, MODEL_DIR, PORT, PUBLIC_DIR } from "./core/paths.mjs";
+import { HOST, MODEL_DIRS, PORT, PUBLIC_DIR } from "./core/paths.mjs";
 
 installSystemCAs();
 
@@ -77,7 +77,7 @@ server.listen(PORT, HOST, () => {
   if (wildcard) {
     console.log(`监听地址：${HOST}:${PORT}，局域网可通过本机地址访问`);
   }
-  console.log(`模型目录：${MODEL_DIR}`);
+  console.log(`模型目录：${MODEL_DIRS.join("，")}`);
 });
 
 process.on("exit", stopAll);

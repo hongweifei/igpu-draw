@@ -62,7 +62,7 @@ function buildModelRow(item, root) {
   }
   row.append(copy);
 
-  if (item.extra !== true && item.usedBy.length === 0) {
+  if ((item.extra !== true || root.id === "workbench") && item.usedBy.length === 0) {
     const attach = makeButton("接入", "ghost tiny", async () => {
       attach.disabled = true;
       try {
@@ -148,6 +148,15 @@ function buildRootSection(root) {
   if (!root.available) {
     section.append(create("p", "hint", "该推理引擎没有暴露模型目录。"));
     return section;
+  }
+  const extraDirectories = (root.directories ?? []).slice(1);
+  if (extraDirectories.length > 0) {
+    const extras = create("div", "resource-extra-paths");
+    extras.append(create("span", "resource-meta", "额外模型目录"));
+    for (const directory of extraDirectories) {
+      extras.append(create("code", "resource-path", directory));
+    }
+    section.append(extras);
   }
   if (root.extraPaths.length > 0) {
     const extras = create("div", "resource-extra-paths");

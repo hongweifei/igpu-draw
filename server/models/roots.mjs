@@ -1,12 +1,13 @@
-// 基础模型的存放位置：工作台模型目录与 ComfyUI 的模型搜索路径。
+// 基础模型的存放位置：工作台模型目录、ComfyUI 的模型搜索路径与 OpenVINO。
 //
-// TheNoise 与 stable-diffusion.cpp 直接读工作台模型目录；ComfyUI 使用自己的
-// models 目录，并可能通过 extra_model_paths.yaml 增加搜索路径。预设依赖按
-// 通道解析；ComfyUI 依赖会检查主目录与额外路径，安装则写入 ComfyUI 主目录。
+// 工作台可以有多个模型根目录，第一项用于安装与下载，其余目录按顺序参与
+// 扫描与路径解析。TheNoise 与 stable-diffusion.cpp 直接读工作台模型目录；
+// ComfyUI 使用自己的 models 目录，并可能通过 extra_model_paths.yaml 增加
+// 搜索路径。预设依赖按通道解析；ComfyUI 依赖会检查主目录与额外路径。
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { MODEL_DIR } from "../core/paths.mjs";
+import { MODEL_DIR, MODEL_DIRS } from "../core/paths.mjs";
 import { expandHome } from "../core/platform.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { openvinoModelRoot } from "./openvino/paths.mjs";
@@ -97,14 +98,16 @@ function extraPaths(home) {
 }
 
 export function modelRoots() {
+  const primaryExists = existsSync(MODEL_DIR);
   const roots = [
     {
       id: "workbench",
       label: "工作台模型",
       directory: MODEL_DIR,
+      directories: MODEL_DIRS,
       owner: "TheNoise / stable-diffusion.cpp",
-      available: existsSync(MODEL_DIR),
-      primaryExists: existsSync(MODEL_DIR),
+      available: MODEL_DIRS.some((directory) => existsSync(directory)),
+      primaryExists,
       extraPaths: [],
     },
   ];
@@ -165,12 +168,15 @@ export function findModelInRoot(root, relative) {
   const tail = parts.slice(1).join("/");
   const categories = categoriesFor(category);
   const candidates = [];
-  for (const name of categories) {
-    candidates.push({
-      file: path.join(root.directory, name, tail),
-      directory: path.join(root.directory, name),
-      label: "主模型目录",
-    });
+  const directories = root.directories ?? [root.directory];
+  for (const [index, directory] of directories.entries()) {
+    for (const name of categories) {
+      candidates.push({
+        file: path.join(directory, name, tail),
+        directory: path.join(directory, name),
+        label: index === 0 ? "主模型目录" : "额外模型目录",
+      });
+    }
   }
   for (const extra of root.extraPaths ?? []) {
     if (categories.includes(extra.category)) {
@@ -191,6 +197,16 @@ export function findModelInRoot(root, relative) {
     }
   }
   return null;
+}
+
+// 运行通道可能需要绝对文件路径；在工作台的所有模型目录中按相对路径解析。
+export function modelFilePath(relative) {
+  if (path.isAbsolute(relative)) {
+    return relative;
+  }
+  const root = modelRoots().find((item) => item.id === "workbench");
+  const found = findModelInRoot(root ?? null, relative);
+  return found?.file ?? path.join(MODEL_DIR, relative);
 }
 
 export function safeModelPath(root, value) {

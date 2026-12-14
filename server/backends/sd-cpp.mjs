@@ -5,7 +5,7 @@
 
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { MODEL_DIR } from "../core/paths.mjs";
+import { MODEL_DIR, MODEL_DIRS } from "../core/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { executableName } from "../engines/platform.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
@@ -95,8 +95,6 @@ function startServer(directory) {
   const args = [
     "--listen-port",
     String(PORT),
-    "--model-dir",
-    MODEL_DIR,
     "--log-level",
     "warn",
     "--auto-fit",
@@ -106,6 +104,9 @@ function startServer(directory) {
     "--flash-attn",
     "auto",
   ];
+  for (const directory of MODEL_DIRS) {
+    args.push("--model-dir", directory);
+  }
   if (CACHE_MODE !== "") {
     args.push("--cache-mode", CACHE_MODE);
   }
@@ -164,6 +165,20 @@ export async function summary() {
   return { ...state, presetId: loadedPresetId, samplers: namesOf(samplers), schedulers: namesOf(schedulers) };
 }
 
+async function resolveModelIds(models) {
+  if (MODEL_DIRS.length <= 1) {
+    return models;
+  }
+  const catalog = await request("/sdcpp/v1/model-files", undefined, 20000);
+  const files = Array.isArray(catalog.files) ? catalog.files : [];
+  const resolved = {};
+  for (const [slot, relative] of Object.entries(models)) {
+    const file = files.find((item) => item.relative_path === relative || item.id === relative);
+    resolved[slot] = file?.id ?? relative;
+  }
+  return resolved;
+}
+
 export async function load(preset, context = null, report = true) {
   if (report) {
     context?.progress?.({ stage: "loading", completed: 0, total: 1, detail: "启动 stable-diffusion.cpp" });
@@ -177,14 +192,15 @@ export async function load(preset, context = null, report = true) {
   if (models === undefined) {
     throw new Error(`${preset.label} 没有 stable-diffusion.cpp 的权重配置`);
   }
+  const selection = await resolveModelIds(models);
   const loaded = state.state === "ready"
     && state.recipe === preset.recipe
-    && Object.entries(models).every(([slot, file]) => state.models?.[slot] === file);
+    && Object.entries(selection).every(([slot, file]) => state.models?.[slot] === file);
   if (!loaded) {
     if (report) {
       context?.progress?.({ stage: "loading", completed: 0, total: 1, detail: "装载权重" });
     }
-    await request("/sdcpp/v1/models/load", { recipe: preset.recipe, models }, 300000);
+    await request("/sdcpp/v1/models/load", { recipe: preset.recipe, models: selection }, 300000);
   }
   loadedPresetId = preset.id;
   if (report) {
