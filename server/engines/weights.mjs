@@ -84,7 +84,7 @@ function prepareView(directory) {
     id: directory,
     taskId: task.id,
     directory,
-    running: task.status === "queued" || task.status === "running",
+    running: task.status === "queued" || task.status === "running" || task.status === "paused",
     status: task.status,
     phase: task.phase,
     detail: task.detail,
@@ -207,6 +207,22 @@ function runPrepare(ctx, { directory, executable, force }) {
   });
 }
 
+// 权重准备任务的可重建执行器；服务重启后下载管理器用它恢复任务。
+export function prepareRunner(model, force = false) {
+  return async (ctx) => {
+    const directory = weightsDirectory(model);
+    const executable = path.join(engineHome("vigenflow"), "prepare", "prepare_base.exe");
+    if (!existsSync(executable)) {
+      throw new Error("VigenFlow 发行包里缺少 prepare/prepare_base.exe");
+    }
+    if (weightsRoot() === null) {
+      throw new Error("VigenFlow 没有找到权重根目录，先安装 VigenFlow 程序包");
+    }
+    stopVigenflow();
+    return runPrepare(ctx, { directory, executable, force });
+  };
+}
+
 export function prepareWeights(model, force = false) {
   const directory = weightsDirectory(model);
   const executable = path.join(engineHome("vigenflow"), "prepare", "prepare_base.exe");
@@ -233,6 +249,6 @@ export function prepareWeights(model, force = false) {
     network: false,
     pausable: false,
     retryable: true,
-    runner: (ctx) => runPrepare(ctx, { directory, executable, force }),
+    runner: prepareRunner(model, force),
   });
 }

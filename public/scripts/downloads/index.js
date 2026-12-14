@@ -211,7 +211,7 @@ function buildTask(task) {
     parts.push(task.detail);
   }
   if (task.restored) {
-    parts.push("上次运行已中断");
+    parts.push(task.status === "paused" ? "上次运行已暂停" : "上次运行已中断");
   }
   if (task.queuePosition !== null) {
     parts.push(`队列第 ${task.queuePosition} 位`);

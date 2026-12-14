@@ -170,7 +170,7 @@ function restore() {
     const resumable = item.status === "failed"
       && typeof item.target === "string"
       && item.target !== ""
-      && existsSync(`${item.target}.part`);
+      && (existsSync(`${item.target}.part`) || existsSync(`${item.target}.partial`));
     const recoverable = interrupted || stale || resumable;
     const task = {
       id: item.id,
@@ -232,17 +232,29 @@ function restore() {
         },
       };
     }
-    const runner = recoverable
+    let runner = recoverable
       ? retryRunner(task)
       : null;
+    if (
+      runner === null
+      && task.kind === "prepare"
+      && typeof meta.model === "string"
+      && meta.model !== ""
+      && (interrupted || item.status === "failed")
+    ) {
+      runner = async (ctx) => {
+        const { prepareRunner } = await import("../engines/weights.mjs");
+        return prepareRunner(meta.model, meta.force === true)(ctx);
+      };
+    }
     if (runner !== null && task.target !== "") {
       task.runner = runner;
       task.status = "paused";
       task.phase = "服务重启，任务已暂停";
-      task.detail = "已保留下载进度，可以继续";
+      task.detail = task.kind === "prepare" ? "已保留已下载的部分，可以继续" : "已保留下载进度，可以继续";
       task.error = null;
       task.finishedAt = null;
-      task.pausable = true;
+      task.pausable = task.kind !== "prepare";
       task.cancellable = true;
       task.retryable = true;
     }

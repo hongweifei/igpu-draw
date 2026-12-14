@@ -327,6 +327,12 @@ function buildWeightsBlock(models, prepares) {
       const percent = job.total > 0 ? Math.round((job.received / job.total) * 100) : 0;
       row.append(create("span", "engine-weight-progress", `${job.phase}${job.total > 0 ? ` · ${percent}%` : ""}`));
     }
+    if (job?.status === "paused") {
+      const resume = makeButton("在下载管理器中继续", "ghost small", () => {
+        document.dispatchEvent(new CustomEvent("open-downloads"));
+      });
+      row.append(resume);
+    }
 
     if (!entry.ready && (job === undefined || !job.running)) {
       const prepare = makeButton("准备权重", "ghost small", () => {
