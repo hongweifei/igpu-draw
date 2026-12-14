@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { ENGINES_DIR } from "../core/paths.mjs";
 import { readMachineSetting, writeMachineSetting } from "../core/machine-settings.mjs";
+import { expandHome } from "../core/platform.mjs";
 import { engineCompatible as hardwareEngineCompatible, hardwareProfile } from "../core/hardware.mjs";
 import { resolveSdCppInstall, resolveVigenflowInstall } from "./releases.mjs";
 import { resolveThennoiseInstall } from "./thenoise-release.mjs";
@@ -26,7 +27,11 @@ const APP_DATA = process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roam
 function comfyuiExternalDirs() {
   const home = os.homedir();
   const candidates = [
-    process.env.COMFYUI_DIR,
+    ...(typeof process.env.COMFYUI_DIR === "string" && process.env.COMFYUI_DIR.trim() !== ""
+      ? [path.resolve(expandHome(process.env.COMFYUI_DIR.trim()))]
+      : []),
+    // ComfyCLI 的默认工作区是 ~/comfy，ComfyUI 仓库位于 ~/comfy/ComfyUI。
+    path.join(home, "comfy", "ComfyUI"),
     ...(process.platform === "win32"
       ? [
         path.join(LOCAL_APP_DATA, "Comfy-Desktop", "ComfyUI-Installs", "ComfyUI", "ComfyUI"),
@@ -136,7 +141,7 @@ export const ENGINES = [
     versionPattern: /__version__\s*=\s*["']([^"']+)/,
     note: "节点化工作流，按本机 PyTorch 后端使用 CUDA、ROCm、XPU 或 Metal",
     install: null,
-    installHint: "安装 ComfyUI 并准备对应厂商的 PyTorch：NVIDIA 用 CUDA，AMD 用 ROCm，Intel 用 XPU，macOS 用 Metal",
+    installHint: "安装 ComfyUI 并准备对应厂商的 PyTorch：NVIDIA 用 CUDA，AMD 用 ROCm，Intel 用 XPU，macOS 用 Metal。无 GUI 服务器可用 uv tool install comfy-cli，再 comfy install；默认 ~/comfy/ComfyUI 会被自动发现",
     external: comfyuiExternalDirs(),
   },
   {
@@ -205,7 +210,7 @@ export async function configureEnginePath(engine, rawPath) {
   if (value === "") {
     throw new Error("请填写引擎目录");
   }
-  const directory = path.resolve(value);
+  const directory = path.resolve(expandHome(value));
   if (!existsSync(path.join(directory, engine.marker))) {
     throw new Error(`目录中缺少 ${engine.marker}：${directory}`);
   }
@@ -218,7 +223,7 @@ export async function configureEnginePath(engine, rawPath) {
 function environmentPath(engine) {
   const key = `IGPU_DRAW_ENGINE_${engine.id.toUpperCase().replace(/-/g, "_")}`;
   const value = process.env[key];
-  return value === undefined || value === "" ? null : value;
+  return value === undefined || value === "" ? null : path.resolve(expandHome(value));
 }
 
 // 引擎权重目录：跟着程序包走，放在程序包目录的上一级。

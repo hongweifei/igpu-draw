@@ -133,6 +133,41 @@ ssh -L 8765:127.0.0.1:8765 -L 8188:127.0.0.1:8188 <用户>@<服务器>
 
 随后在本机浏览器打开 <http://127.0.0.1:8765>。需要直接走局域网时设置 `HOST=0.0.0.0`，并自行配置防火墙与访问控制；无 TLS 时优先使用 SSH 隧道或 Tailscale。启动脚本在无 `DISPLAY`/`WAYLAND_DISPLAY` 时不会尝试打开浏览器；`IGPU_DRAW_OPEN_BROWSER=0` 可显式关闭，`1` 可强制尝试。无桌面环境下“打开目录”等系统文件管理器操作会失败并显示路径，浏览器上传、服务端本机路径导入和网络下载不受影响。
 
+### 无 GUI 安装 ComfyUI
+
+使用官方 [ComfyCLI](https://github.com/Comfy-Org/comfy-cli)，并通过 `uv tool` 隔离安装：
+
+```bash
+uv tool install comfy-cli
+```
+
+Windows PowerShell、macOS 与 Linux 使用同一条命令；确保 `uv` 与 ComfyCLI 的 bin 目录在 `PATH` 中。安装 ComfyUI 时按硬件选择参数：
+
+```bash
+# NVIDIA；RTX 50 系建议 CUDA 13.0
+comfy --skip-prompt install --nvidia --cuda-version 13.0 --fast-deps
+
+# AMD Linux
+comfy --skip-prompt install --amd --fast-deps
+
+# Apple Silicon
+comfy --skip-prompt install --m-series --fast-deps
+
+# CPU
+comfy --skip-prompt install --cpu --fast-deps
+```
+
+默认安装到 `~/comfy/ComfyUI`（Windows 为 `%USERPROFILE%\comfy\ComfyUI`），工作台会自动发现这个路径；也可以用 `COMFYUI_DIR` 指定其他位置。后台启动与状态检查：
+
+```bash
+comfy launch --background --listen 127.0.0.1 --port 8188
+comfy system-stats
+comfy logs
+comfy stop
+```
+
+ComfyCLI 会创建 ComfyUI 目录内的 `.venv`，工作台启动 ComfyUI 时会直接使用。ComfyCLI 当前提供 NVIDIA、AMD、Apple Silicon 与 CPU 安装参数；Intel XPU 仍需按 ComfyUI 官方的 XPU PyTorch 方式准备。
+
 ### 分发构建
 
 ```bash
@@ -278,6 +313,7 @@ Linux 引擎的系统依赖：
 | `IGPU_DRAW_COMFYUI_BACKEND` | 自动检测 | 覆盖 ComfyUI 后端：`cuda`、`rocm`、`xpu`、`mps` 或 `cpu` |
 | `OPENVINO_DEVICE` | `GPU` | OpenVINO 设备：`GPU`、`NPU`、`CPU` 或 `AUTO` |
 | `OPENVINO_PYTHON` | `python` / `python3` | 创建 OpenVINO 虚拟环境时使用的 Python |
+| `COMFYUI_DIR` | 自动发现 | ComfyUI 目录；ComfyCLI 默认 `~/comfy/ComfyUI` |
 | `COMFYUI_ATTENTION` | `auto` | 注意力后端：`auto`、`pytorch` 或 AMD ROCm 下的 `ck` |
 | `THENOISE_TARGET` | 自动检测 | 强制 TheNoise 发行包目标，例如 `gfx1152` 或 `cuda` |
 | `SD_CPP_BACKEND` | `vulkan` | Linux stable-diffusion.cpp 构建：`vulkan`、`rocm` 或 `cpu` |
@@ -530,6 +566,41 @@ ssh -L 8765:127.0.0.1:8765 -L 8188:127.0.0.1:8188 <user>@<server>
 
 Then open <http://127.0.0.1:8765> locally. For direct LAN access, set `HOST=0.0.0.0` and configure firewall and access control; prefer an SSH tunnel or Tailscale without TLS. The start script skips opening a browser when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set; `IGPU_DRAW_OPEN_BROWSER=0` disables it explicitly, and `1` forces it. On a headless host, “open folder” actions fail with the path shown; browser uploads, server-side path imports, and network downloads still work.
 
+### Install ComfyUI without a desktop
+
+Use the official [ComfyCLI](https://github.com/Comfy-Org/comfy-cli) through an isolated `uv tool` installation:
+
+```bash
+uv tool install comfy-cli
+```
+
+The same command works on Windows PowerShell, macOS, and Linux; make sure `uv` and the ComfyCLI bin directory are on `PATH`. Install ComfyUI with the matching hardware flag:
+
+```bash
+# NVIDIA; RTX 50 series should use CUDA 13.0
+comfy --skip-prompt install --nvidia --cuda-version 13.0 --fast-deps
+
+# AMD Linux
+comfy --skip-prompt install --amd --fast-deps
+
+# Apple Silicon
+comfy --skip-prompt install --m-series --fast-deps
+
+# CPU
+comfy --skip-prompt install --cpu --fast-deps
+```
+
+The default location is `~/comfy/ComfyUI` (`%USERPROFILE%\comfy\ComfyUI` on Windows), which the workbench detects automatically; set `COMFYUI_DIR` to use another location. Background launch and inspection:
+
+```bash
+comfy launch --background --listen 127.0.0.1 --port 8188
+comfy system-stats
+comfy logs
+comfy stop
+```
+
+ComfyCLI creates a `.venv` inside the ComfyUI directory, which the workbench uses when it starts ComfyUI. ComfyCLI currently offers NVIDIA, AMD, Apple Silicon, and CPU install flags; Intel XPU still needs ComfyUI's official XPU PyTorch setup.
+
 ### Distribution
 
 ```bash
@@ -679,6 +750,7 @@ Engines live under `engines/<id>` by default. VigenFlow's package lives in `engi
 | `IGPU_DRAW_COMFYUI_BACKEND` | auto-detected | Override the ComfyUI backend: `cuda`, `rocm`, `xpu`, `mps`, or `cpu` |
 | `OPENVINO_DEVICE` | `GPU` | OpenVINO device: `GPU`, `NPU`, `CPU`, or `AUTO` |
 | `OPENVINO_PYTHON` | `python` / `python3` | Python used to create the OpenVINO virtual environment |
+| `COMFYUI_DIR` | auto-detected | ComfyUI directory; ComfyCLI defaults to `~/comfy/ComfyUI` |
 | `COMFYUI_ATTENTION` | `auto` | Attention backend: `auto`, `pytorch`, or `ck` on AMD ROCm |
 | `THENOISE_TARGET` | auto-detected | Force the TheNoise bundle target, such as `gfx1152` or `cuda` |
 | `SD_CPP_BACKEND` | `vulkan` | Linux stable-diffusion.cpp bundle: `vulkan`, `rocm`, or `cpu` |

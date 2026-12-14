@@ -62,6 +62,8 @@ Linux 引擎的系统依赖：
 
 引擎默认安装到 `engines/<id>`；VigenFlow 程序包在 `engines/vigenflow/runtime`，权重根在 `engines/vigenflow/all_model_weights`。
 
+ComfyUI 不随分发包携带。无图形会话的服务器可以先用 `uv tool install comfy-cli`，再按显卡执行 `comfy --skip-prompt install --nvidia|--amd|--m-series|--cpu --fast-deps`；默认安装位置 `~/comfy/ComfyUI` 会被工作台自动发现，也可以用 `COMFYUI_DIR` 指定。ComfyCLI 需要单独安装，不进入工作台的依赖。
+
 ## 发布流程
 
 `.github/workflows/release.yml` 在标签 `v*` 或手动触发时构建三个平台的分发包：

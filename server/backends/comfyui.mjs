@@ -21,6 +21,7 @@ import { readMachineSetting } from "../core/machine-settings.mjs";
 import { loadWorkflow } from "../workflows/index.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { IS_WINDOWS, venvLayout } from "../engines/platform.mjs";
+import { killTree, portOwnerPid } from "../engines/processes.mjs";
 import { sleep } from "../core/util.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
 import { applyLoras, resolveLoraFiles } from "./comfyui-lora.mjs";
@@ -324,8 +325,13 @@ export async function ensure(context = null) {
 export function stop() {
   loadedPresetId = null;
   if (serverProcess !== null) {
-    serverProcess.kill();
+    killTree(serverProcess.pid);
     serverProcess = null;
+  }
+  // ComfyUI 可能由 ComfyCLI 或桌面版先启动；停止时也要回收占用端口的遗留进程。
+  const owner = portOwnerPid(PORT, "main.py");
+  if (owner !== null) {
+    killTree(owner);
   }
 }
 

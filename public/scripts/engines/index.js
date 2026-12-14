@@ -16,13 +16,13 @@ let enginePlatform = null;
 
 function pathPlaceholder() {
   if (enginePlatform === "win32") {
-    return "C:\\ComfyUI";
+    return "C:\\Users\\<账号>\\comfy\\ComfyUI";
   }
   if (enginePlatform === "darwin") {
-    return "/Applications/ComfyUI";
+    return "~/comfy/ComfyUI";
   }
   if (enginePlatform === "linux") {
-    return "/opt/ComfyUI";
+    return "~/comfy/ComfyUI";
   }
   return "引擎目录";
 }
