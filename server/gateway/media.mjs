@@ -32,6 +32,26 @@ function parseSize(value) {
   return { width: Number(match[1]), height: Number(match[2]) };
 }
 
+function requestLoras(value) {
+  if (value === undefined || value === null || value === "") {
+    return [];
+  }
+  if (Array.isArray(value)) {
+    return value;
+  }
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // 统一转换为下面的格式错误。
+    }
+  }
+  throw new GatewayError(400, "loras 需要是 JSON 数组");
+}
+
 function requestFromBody(body, output) {
   if (body === null || typeof body !== "object") {
     throw new GatewayError(400, "请求体需要是 JSON 对象");
@@ -55,6 +75,7 @@ function requestFromBody(body, output) {
     steps: Number.isFinite(Number(body.steps)) ? Number(body.steps) : undefined,
     references,
     mask: typeof body.mask === "string" ? body.mask : "",
+    loras: requestLoras(body.loras),
     timeoutMs: Number(body.timeout_ms) || undefined,
   };
 }
@@ -76,6 +97,9 @@ function onlinePreset(resolved) {
 }
 
 async function runOnlineTarget(target, request, output) {
+  if (request.loras.length > 0) {
+    throw new GatewayError(400, "在线模型不支持 LoRA");
+  }
   const resolved = onlineModel(target.id);
   if (resolved === null) {
     throw new GatewayError(404, `在线模型不存在：${target.id}`);
@@ -197,6 +221,9 @@ export async function routeMedia(route, body, output) {
       }
       return await runOnlineTarget(target, request, output);
     } catch (error) {
+      if (route.targets.length === 1) {
+        throw error;
+      }
       errors.push(`${target.id}：${error.message}`);
     }
   }

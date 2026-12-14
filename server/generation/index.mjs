@@ -10,7 +10,7 @@ import { activeJobView, startJob } from "./jobs.mjs";
 const LORA_WEIGHT_MIN = -2;
 const LORA_WEIGHT_MAX = 2;
 
-function validateLoras(preset, options) {
+export function validateLoras(preset, options) {
   if (options.loras !== undefined && !Array.isArray(options.loras)) {
     throw new Error("LoRA 参数格式不正确");
   }

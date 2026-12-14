@@ -1,9 +1,9 @@
 // 网关的本地目标：把图片请求交给现有生成作业，并读回保存后的媒体。
 
 import { readFile } from "node:fs/promises";
-import { sleep } from "../core/util.mjs";
+import { cleanText, sleep } from "../core/util.mjs";
 import { activeJobView, cancelJob, jobView } from "../generation/jobs.mjs";
-import { submit } from "../generation/index.mjs";
+import { submit, validateLoras } from "../generation/index.mjs";
 import { findPreset } from "../models/catalog.mjs";
 import { getResultImage } from "../results/index.mjs";
 import { GatewayError } from "./resolve.mjs";
@@ -14,6 +14,71 @@ const DEFAULT_TIMEOUT_MS = 900000;
 
 function randomSeed() {
   return Math.floor(Math.random() * 2147483648);
+}
+
+function defaultLoraId(preset, file) {
+  if (preset.channel === "thenoise") {
+    return file.replace(/\.safetensors$/i, "");
+  }
+  if (preset.channel === "npu") {
+    return (file.split("/").pop() ?? file).replace(/\.safetensors$/i, "");
+  }
+  return file;
+}
+
+export function normalizeGatewayLoras(preset, value) {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new GatewayError(400, "loras 需要是数组");
+  }
+  const seen = new Set();
+  const loras = value.slice(0, 50).map((item) => {
+    let file;
+    let id;
+    let label;
+    let trigger;
+    let weight;
+    if (typeof item === "string") {
+      file = item.trim().replace(/\\/g, "/");
+      id = defaultLoraId(preset, file);
+      label = "";
+      trigger = "";
+      weight = 1;
+    } else if (item !== null && typeof item === "object") {
+      file = cleanText(item.file ?? item.id, 500).replace(/\\/g, "/");
+      id = cleanText(item.id, 500) || defaultLoraId(preset, file);
+      label = cleanText(item.label, 200);
+      trigger = cleanText(item.trigger, 500);
+      weight = item.weight === undefined ? 1 : Number(item.weight);
+    } else {
+      throw new GatewayError(400, "LoRA 条目需要是字符串或对象");
+    }
+    if (file === "") {
+      throw new GatewayError(400, "LoRA 条目缺少文件标识");
+    }
+    const key = `file:${file}`;
+    const idKey = `id:${id}`;
+    if (seen.has(key) || seen.has(idKey)) {
+      throw new GatewayError(400, `LoRA ${file} 重复选择`);
+    }
+    seen.add(key);
+    seen.add(idKey);
+    return {
+      id,
+      file,
+      label: label === "" ? (file.split("/").pop() ?? file) : label,
+      trigger,
+      weight,
+    };
+  });
+  try {
+    validateLoras(preset, { loras });
+  } catch (error) {
+    throw new GatewayError(400, error.message);
+  }
+  return loras;
 }
 
 function allowedSteps(preset, requested) {
@@ -95,6 +160,7 @@ export async function runLocalImage(target, request) {
   const mask = typeof request.mask === "string" ? request.mask : "";
   const count = Math.max(1, Math.min(4, Math.round(Number(request.n) || 1)));
   const seed = Number.isInteger(Number(request.seed)) ? Number(request.seed) : randomSeed();
+  const loras = normalizeGatewayLoras(preset, request.loras);
   const options = {
     prompt: request.prompt,
     negativePrompt: request.negativePrompt ?? "",
@@ -112,7 +178,7 @@ export async function runLocalImage(target, request) {
     autoNsfw: true,
     references,
     mode: mask !== "" ? "inpaint" : references.length > 0 ? "edits" : "generations",
-    loras: [],
+    loras,
   };
   if (mask !== "") {
     options.mask = mask;

@@ -125,6 +125,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS gateway_keys (
     id TEXT PRIMARY KEY,
     key_hash TEXT NOT NULL UNIQUE,
+    token TEXT NOT NULL DEFAULT '',
     scope_id TEXT NOT NULL,
     name TEXT NOT NULL,
     prefix TEXT NOT NULL,
@@ -177,7 +178,7 @@ const SCHEMA = `
   ) STRICT;
 `;
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 let connection = null;
 let transactionDepth = 0;
 
@@ -190,6 +191,13 @@ function ensureDefaultUser(database) {
   database.prepare(
     "INSERT INTO users (id, name, name_key, password_salt, password_hash, role, disabled, created_at) VALUES (?, ?, ?, '', '', 'admin', 0, ?)",
   ).run("local", "本地用户", "本地用户", now);
+}
+
+function ensureGatewayKeyColumns(database) {
+  const columns = database.prepare("PRAGMA table_info(gateway_keys)").all();
+  if (!columns.some((column) => column.name === "token")) {
+    database.exec("ALTER TABLE gateway_keys ADD COLUMN token TEXT NOT NULL DEFAULT ''");
+  }
 }
 
 function ensureAccountColumns(database) {
@@ -241,6 +249,7 @@ function open() {
   if (!resultColumns.some((column) => column.name === "timings")) {
     database.exec("ALTER TABLE results ADD COLUMN timings TEXT NOT NULL DEFAULT '{}'");
   }
+  ensureGatewayKeyColumns(database);
   ensureAccountColumns(database);
   ensureDefaultUser(database);
   database.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);

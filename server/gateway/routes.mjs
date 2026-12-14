@@ -1,0 +1,143 @@
+// 网关自动路由：每个在线模型与每个可直接运行的本地预设都是一条路由。
+//
+// 在线模型使用 online/<供应商>/<模型名称>，本地模型使用 local/<通道>/<模型名称>；
+// 重复标识追加数字后缀。网关始终启用，不再保存独立的启停状态。
+
+import { currentScope, withScope } from "../core/scopes.mjs";
+import { allPresets, presetLoraLimit, presetReferenceLimit } from "../models/catalog.mjs";
+import { onlineModelsView } from "../models/online.mjs";
+import { withReadiness } from "../models/readiness.mjs";
+import { gatewayKeys } from "./keys.mjs";
+
+const CHANNEL_KEYS = {
+  npu: "vigenflow",
+  "sd-cpp": "sd-cpp",
+  thenoise: "thenoise",
+  comfyui: "comfyui",
+  openvino: "openvino",
+  ryzenai: "ryzenai",
+};
+
+const CHANNEL_NAMES = {
+  npu: "VigenFlow",
+  ryzenai: "Ryzen AI",
+  thenoise: "TheNoise",
+  comfyui: "ComfyUI",
+  "sd-cpp": "stable-diffusion.cpp",
+  openvino: "OpenVINO",
+};
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function slug(value) {
+  return String(value ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 96);
+}
+
+function localName(preset) {
+  const channel = CHANNEL_NAMES[preset.channel];
+  const label = channel === undefined
+    ? String(preset.label ?? "")
+    : String(preset.label ?? "").replace(new RegExp(`\\s*[（(]${escapeRegExp(channel)}[）)]\\s*$`), "");
+  return slug(label) || slug(preset.id) || "model";
+}
+
+function onlineName(model) {
+  const name = slug(model.name);
+  if (name !== "" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(name)) {
+    return name;
+  }
+  return slug(model.label) || name || "model";
+}
+
+function onlineRoute(model) {
+  const provider = slug(model.providerName) || "provider";
+  return {
+    id: `online/${provider}/${onlineName(model)}`,
+    providerName: model.providerName,
+    label: model.label,
+    input: model.input,
+    output: model.output,
+    loraLimit: 0,
+    targets: [{ kind: "online", id: model.id, label: `${model.label}（${model.providerName}）` }],
+  };
+}
+
+function localRoute(preset) {
+  const input = ["text"];
+  if (presetReferenceLimit(preset) > 0) {
+    input.push("image");
+  }
+  const channel = CHANNEL_KEYS[preset.channel] ?? preset.channel;
+  return {
+    id: `local/${channel}/${localName(preset)}`,
+    label: preset.label,
+    input,
+    output: ["image"],
+    loraLimit: presetLoraLimit(preset),
+    targets: [{ kind: "local", id: preset.id, label: preset.label }],
+  };
+}
+
+async function buildAutoRoutes() {
+  const routes = [];
+  const used = new Set();
+  for (const model of onlineModelsView().models) {
+    const route = onlineRoute(model);
+    let id = route.id;
+    let suffix = 2;
+    while (used.has(id)) {
+      id = `${route.id}-${suffix}`;
+      suffix += 1;
+    }
+    used.add(id);
+    routes.push({ ...route, id });
+  }
+  const ready = await withReadiness({ presets: allPresets() });
+  const localPresets = ready.presets.filter((preset) => preset.channel !== "online" && preset.usable === true);
+  for (const preset of localPresets) {
+    const route = localRoute(preset);
+    let id = route.id;
+    let suffix = 2;
+    while (used.has(id)) {
+      id = `${route.id}-${suffix}`;
+      suffix += 1;
+    }
+    used.add(id);
+    routes.push({ ...route, id });
+  }
+  return routes;
+}
+
+export function autoRoutes(scope = currentScope()) {
+  return withScope(scope, () => buildAutoRoutes());
+}
+
+export function gatewayModelView(route) {
+  const target = route.targets[0];
+  return {
+    id: route.id,
+    object: "model",
+    created: 0,
+    owned_by: "igpu-draw",
+    label: route.label,
+    target: target.kind,
+    provider: route.providerName ?? "",
+    input: route.input,
+    output: route.output,
+    loraLimit: route.loraLimit,
+  };
+}
+
+export async function gatewayView(scope = currentScope()) {
+  const routes = await autoRoutes(scope);
+  return {
+    keys: gatewayKeys(scope),
+    models: routes.map(gatewayModelView),
+  };
+}

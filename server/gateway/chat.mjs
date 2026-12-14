@@ -86,6 +86,9 @@ export async function routeChat(route, body) {
       const result = await chatCompletion(resolved.provider, resolved.model, request);
       return { result, target };
     } catch (error) {
+      if (route.targets.length === 1) {
+        throw error;
+      }
       errors.push(`${target.id}：${error.message}`);
     }
   }
@@ -101,6 +104,9 @@ export async function openRouteChat(route, body, { signal = null } = {}) {
       const stream = await openChatStream(resolved.provider, resolved.model, request);
       return { stream, target, request };
     } catch (error) {
+      if (route.targets.length === 1) {
+        throw error;
+      }
       errors.push(`${target.id}：${error.message}`);
     }
   }

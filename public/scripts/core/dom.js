@@ -101,8 +101,6 @@ export const el = {
   webSearchCancel: document.getElementById("webSearchCancel"),
   gatewayBody: document.getElementById("gatewayBody"),
   gatewayStatus: document.getElementById("gatewayStatus"),
-  gatewaySave: document.getElementById("gatewaySave"),
-  gatewayCancel: document.getElementById("gatewayCancel"),
   gatewayRefresh: document.getElementById("gatewayRefresh"),
   assistantOnlineModel: document.getElementById("assistantOnlineModel"),
   assistantModelCapabilities: document.getElementById("assistantModelCapabilities"),

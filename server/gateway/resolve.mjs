@@ -1,6 +1,6 @@
-// 网关路由解析：按对外路由标识与输出类型选择路由。
+// 网关路由解析：按自动路由标识与输出类型选择目标。
 
-import { gatewayConfig } from "./config.mjs";
+import { autoRoutes, gatewayModelView } from "./routes.mjs";
 
 export class GatewayError extends Error {
   constructor(status, message, type = "invalid_request_error") {
@@ -10,44 +10,34 @@ export class GatewayError extends Error {
   }
 }
 
-export function gatewayModels(scope) {
-  const config = gatewayConfig(scope);
-  if (!config.enabled) {
-    throw new GatewayError(403, "网关未启用", "permission_error");
-  }
-  return config.routes
-    .filter((route) => route.enabled)
-    .map((route) => ({
-      id: route.id,
-      object: "model",
-      created: 0,
-      owned_by: "igpu-draw",
-      label: route.label,
-      input: route.input,
-      output: route.output,
-    }));
+export async function gatewayModels(scope) {
+  const routes = await autoRoutes(scope);
+  return routes.map(gatewayModelView);
 }
 
-export function resolveRoute(scope, modelId, output) {
-  const config = gatewayConfig(scope);
-  if (!config.enabled) {
-    throw new GatewayError(403, "网关未启用", "permission_error");
+function findById(routes, wanted) {
+  return routes.find((route) => route.id === wanted);
+}
+
+function fallbackRoute(routes, output) {
+  const matching = routes.filter((route) => route.output.includes(output));
+  if (output !== "image") {
+    return matching[0];
   }
-  const enabled = config.routes.filter((route) => route.enabled);
-  let route;
-  if (typeof modelId === "string" && modelId.trim() !== "") {
-    route = enabled.find((item) => item.id === modelId.trim());
-    if (route === undefined) {
-      throw new GatewayError(404, `网关路由不存在：${modelId}`, "model_not_found");
-    }
-  } else {
-    route = enabled.find((item) => item.output.includes(output));
-    if (route === undefined) {
-      throw new GatewayError(400, `没有输出${output}的网关路由`);
-    }
+  return matching.find((route) => route.targets[0].kind === "local") ?? matching[0];
+}
+
+export async function resolveRoute(scope, modelId, output) {
+  const routes = await autoRoutes(scope);
+  const wanted = typeof modelId === "string" ? modelId.trim() : "";
+  const route = wanted === ""
+    ? fallbackRoute(routes, output)
+    : findById(routes, wanted);
+  if (route === undefined) {
+    throw new GatewayError(404, `网关模型不存在：${modelId}`, "model_not_found");
   }
   if (!route.output.includes(output)) {
-    throw new GatewayError(400, `路由 ${route.id} 不支持输出 ${output}`);
+    throw new GatewayError(400, `模型 ${route.id} 不支持输出 ${output}`);
   }
   return route;
 }

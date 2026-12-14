@@ -1,4 +1,4 @@
-// 网关 API Key：只保存摘要，浏览器与外部客户端持有原始令牌。
+// 网关 API Key：同时保存令牌与摘要，令牌用于界面随时查看，摘要用于请求反查。
 //
 // 每个账号的密钥独立保存；网关请求通过 Bearer 令牌反查账号范围，
 // 之后所有模型、结果与配置都按该账号执行。
@@ -21,11 +21,12 @@ function cleanName(value) {
 
 export function gatewayKeys(scope = currentScope()) {
   return db().prepare(`
-    SELECT id, name, prefix, created_at, last_used_at
+    SELECT id, name, token, prefix, created_at, last_used_at
     FROM gateway_keys WHERE scope_id = ? ORDER BY created_at
   `).all(scopeKey(scope)).map((row) => ({
     id: row.id,
     name: row.name,
+    token: row.token,
     prefix: row.prefix,
     createdAt: row.created_at,
     lastUsedAt: row.last_used_at,
@@ -42,13 +43,30 @@ export function createGatewayKey(name, scope = currentScope()) {
   const id = randomUUID();
   const label = cleanName(name);
   db().prepare(`
-    INSERT INTO gateway_keys (id, key_hash, scope_id, name, prefix, created_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(id, digest(token), owner, label, token.slice(0, 12), Date.now());
+    INSERT INTO gateway_keys (id, key_hash, token, scope_id, name, prefix, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(id, digest(token), token, owner, label, token.slice(0, 12), Date.now());
   return {
     token,
     keys: gatewayKeys(scope),
   };
+}
+
+export function rotateGatewayKey(id, scope = currentScope()) {
+  const owner = scopeKey(scope);
+  const row = db().prepare(
+    "SELECT id FROM gateway_keys WHERE id = ? AND scope_id = ?",
+  ).get(String(id ?? ""), owner);
+  if (row === undefined) {
+    throw new Error("网关令牌不存在");
+  }
+  const token = `${KEY_PREFIX}${randomBytes(32).toString("base64url")}`;
+  db().prepare(`
+    UPDATE gateway_keys
+    SET key_hash = ?, token = ?, prefix = ?, last_used_at = NULL
+    WHERE id = ? AND scope_id = ?
+  `).run(digest(token), token, token.slice(0, 12), row.id, owner);
+  return { token, keys: gatewayKeys(scope) };
 }
 
 export function deleteGatewayKey(id, scope = currentScope()) {

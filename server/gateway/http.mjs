@@ -162,7 +162,11 @@ async function multipartBody(request) {
     size: fields.get("size"),
     n: fields.get("n"),
     seed: fields.get("seed"),
+    steps: fields.get("steps"),
+    cfg_scale: fields.get("cfg_scale"),
+    timeout_ms: fields.get("timeout_ms"),
     response_format: fields.get("response_format"),
+    loras: fields.get("loras"),
     references: images,
   };
   if (mask !== "") {
@@ -262,7 +266,7 @@ async function streamChat(response, request, route, body) {
 
 async function handle(request, response, url, origin, scope) {
   if (request.method === "GET" && url.pathname === "/v1/models") {
-    const data = gatewayModels(scope);
+    const data = await gatewayModels(scope);
     response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
     response.end(JSON.stringify({ object: "list", data }));
     return;
@@ -270,7 +274,7 @@ async function handle(request, response, url, origin, scope) {
 
   if (request.method === "POST" && url.pathname === "/v1/chat/completions") {
     const body = await readJson(request);
-    const route = resolveRoute(scope, body.model, "text");
+    const route = await resolveRoute(scope, body.model, "text");
     if (body.stream === true) {
       await streamChat(response, request, route, body);
       return;
@@ -294,7 +298,7 @@ async function handle(request, response, url, origin, scope) {
 
   if (request.method === "POST" && url.pathname === "/v1/images/generations") {
     const body = await readJson(request);
-    const route = resolveRoute(scope, body.model, "image");
+    const route = await resolveRoute(scope, body.model, "image");
     const generated = await routeMedia(route, body, "image");
     const responseFormat = body.response_format === "url" ? "url" : "b64_json";
     response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -307,7 +311,7 @@ async function handle(request, response, url, origin, scope) {
 
   if (request.method === "POST" && url.pathname === "/v1/images/edits") {
     const body = await multipartBody(request);
-    const route = resolveRoute(scope, body.model, "image");
+    const route = await resolveRoute(scope, body.model, "image");
     const generated = await routeMedia(route, body, "image");
     const responseFormat = body.response_format === "url" ? "url" : "b64_json";
     response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -320,7 +324,7 @@ async function handle(request, response, url, origin, scope) {
 
   if (request.method === "POST" && url.pathname === "/v1/videos/generations") {
     const body = await readJson(request);
-    const route = resolveRoute(scope, body.model, "video");
+    const route = await resolveRoute(scope, body.model, "video");
     const generated = await routeMedia(route, body, "video");
     const responseFormat = body.response_format === "url" ? "url" : "b64_json";
     response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
