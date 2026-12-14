@@ -5,9 +5,10 @@
 // base 模型只用于 LoRA 兼容筛选。目录中的检查点是否保留由用户决定。
 
 import { createHash } from "node:crypto";
-import { readdirSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import path from "node:path";
 import { modelRoots } from "./roots.mjs";
+import { walkModelFiles } from "./scan-sync.mjs";
 
 const EXTENSIONS = new Set([".safetensors", ".ckpt", ".pt", ".pth"]);
 const CACHE_MS = 1500;
@@ -37,28 +38,12 @@ function directorySignature(directories) {
   }).join("|");
 }
 
-function collect(directory, prefix, files) {
-  let entries;
-  try {
-    entries = readdirSync(directory, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  entries.sort((left, right) => left.name.localeCompare(right.name));
-  for (const entry of entries) {
-    if (entry.name.startsWith(".")) {
-      continue;
+function collect(directory, files) {
+  walkModelFiles(directory, { extensions: EXTENSIONS }, ({ relative, absolute }) => {
+    if (!files.has(relative)) {
+      files.set(relative, absolute);
     }
-    const relative = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
-    const full = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      collect(full, relative, files);
-    } else if (entry.isFile() && EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
-      if (!files.has(relative)) {
-        files.set(relative, full);
-      }
-    }
-  }
+  });
 }
 
 function labelFor(loader, duplicate) {
@@ -118,7 +103,7 @@ export function installedCheckpointPresets() {
   }
   const files = new Map();
   for (const directory of directories) {
-    collect(directory, "", files);
+    collect(directory, files);
   }
   const loaderStems = new Map();
   for (const loader of files.keys()) {

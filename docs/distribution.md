@@ -1,12 +1,12 @@
 # 分发与构建
 
-项目没有第三方 Node.js 依赖，分发包只包含工作台代码、静态资源与启动脚本。模型权重、推理引擎运行时、`config`、`results`、`.tmp` 和下载缓存都不进入分发包。
+项目没有第三方 Node.js 依赖，分发包只包含工作台代码、静态资源与启动脚本。模型权重、推理引擎运行时、`data/`（SQLite、生成结果与临时文件）和下载缓存都不进入分发包。
 
 ## 构建命令
 
 ```bash
 npm run build:portable   # 当前系统，附带 Node.js
-npm run build:slim       # 当前系统，要求 Node.js 20+
+npm run build:slim       # 当前系统，要求 Node.js 24+
 ```
 
 Windows 生成带 `node.exe` 的 ZIP；Linux 和 macOS 生成带 `node` 的 `.tar.gz`。精简包不附带 Node.js。
@@ -40,15 +40,27 @@ node tools/build-dist.mjs --with-node --version 0.2.0
 
 - Windows 的 `start.cmd` 使用包内的 `node.exe`；Linux 和 macOS 的 `start.sh` 使用包内的 `node`。
 - 启动脚本自动打开 `http://127.0.0.1:8765`。
-- 默认使用包内目录：`models/`、`engines/`、`config/`、`results/`。
-- 已经设置的 `MODEL_DIR`、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_RESULTS`、`IGPU_DRAW_CONFIG` 优先，不会被启动脚本覆盖。
+- 默认使用包内目录：`models/`、`engines/`、`data/`；数据库、生成结果与临时文件统一放在 `data/` 下。
+- 已经设置的 `MODEL_DIR`、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA` 优先，不会被启动脚本覆盖。
 - 模型和引擎按需下载或安装，不塞进压缩包。
 - 便携包附带 Node.js 的许可证文件。
 - Linux 和 macOS 解压后执行 `chmod +x start.sh && ./start.sh`。
+- Linux 桌面环境需要 `xdg-utils`（提供 `xdg-open`）才能在模型页或下载管理器中打开目录；缺失时界面会显示目标路径，服务不受影响。
+- Linux 与 macOS 上，ComfyUI 未配置 LoRA 额外路径时，工作台会在 ComfyUI 的 `models/loras/igpu-draw` 建立符号链接；需要对该目录有写权限。
 
 ## 平台范围
 
-Windows 分发包含全部推理引擎。Linux 与 macOS 分发包含 Node.js 服务、浏览器界面和 ComfyUI 通道；TheNoise、stable-diffusion.cpp、VigenFlow 与 Ryzen AI 的官方运行时目前只有 Windows 版本，界面会把它们标记为当前平台不支持。
+Windows 分发支持全部推理引擎。Linux 分发包含 Node.js 服务、浏览器界面，以及 ComfyUI、OpenVINO GenAI、stable-diffusion.cpp（Vulkan / ROCm / CPU）、TheNoise（CUDA / ROCm）与 VigenFlow（Ubuntu XDNA2 NPU）的接入；这些引擎运行时不在压缩包内，仍需从官方发行版按需安装。macOS 分发仅包含 Node.js 服务、浏览器界面和 ComfyUI 通道；OpenVINO 与 Linux 专用引擎不提供 macOS 运行时。Ryzen AI 仅支持 Windows 官方安装。
+
+Linux 引擎的系统依赖：
+
+- stable-diffusion.cpp：Ubuntu 24.04 级 glibc、系统 `libvulkan.so.1` 与 GPU ICD；用 `SD_CPP_BACKEND=rocm|cpu` 选择非 Vulkan 构建。
+- TheNoise：`libgomp1`、`libatomic1` 与 amdgpu 驱动；CUDA 包另需 NVIDIA 驱动；识别不到 gfx 目标时可设 `THENOISE_TARGET`。
+- VigenFlow：Ubuntu 24.04 x86_64、AMD XDNA2 NPU、XRT 2.21+；系统库 `libboost-program-options1.83.0`、`libpng16-16t64`、`libjpeg-turbo8`、`libssl3t64`、`libgomp1`、`libstdc++6`、`zlib1g`、`libuuid1`、`curl`、`ca-certificates`；视频模型另需 ffmpeg。
+- OpenVINO GenAI：Intel GPU / NPU 驱动与 Python 3 venv。
+- 引擎安装：Linux 解压 ZIP 需要 `unzip`，缺失时回退 `python3 -m zipfile`；TheNoise 的 tar.gz 需要 `tar`。
+
+引擎默认安装到 `engines/<id>`；VigenFlow 程序包在 `engines/vigenflow/runtime`，权重根在 `engines/vigenflow/all_model_weights`。
 
 ## 发布流程
 

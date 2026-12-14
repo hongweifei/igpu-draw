@@ -11,6 +11,12 @@ import path from "node:path";
 import { LORA_DIR, MODEL_DIR } from "../core/paths.mjs";
 import { hardwareProfile } from "../core/hardware.mjs";
 import { ENGINE_MANIFEST, engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
+import { detectTarget } from "../engines/thenoise-release.mjs";
+import {
+  IS_WINDOWS,
+  portableLauncher,
+  portablePythonLayout,
+} from "../engines/platform.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
 import { sleep } from "../core/util.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
@@ -73,43 +79,89 @@ async function call(route, body, timeoutMs = REQUEST_TIMEOUT_MS) {
 }
 
 
-// 官方便携包在启动器里把厂商运行库加入 PATH；直接调用 python.exe 时要还原同样的路径。
 // 安装清单记录 TheNoise 选择的是 CUDA 还是 ROCm；旧安装没有清单时按文件布局判断。
-function installedTarget(directory) {
+// Windows 与 Linux 的 site-packages 位置不同，统一由平台 helper 解析。
+function cudaLibraryPresent(sitePackages) {
+  try {
+    return readdirSync(path.join(sitePackages, "torch", "lib"))
+      .some((name) => /^libtorch_cuda\.(?:so|dll)$/i.test(name) || /^torch_cuda\.dll$/i.test(name));
+  } catch {
+    return false;
+  }
+}
+
+// 安装清单里的具体 target（cuda / gfx1151 / gfx120x 等）；旧安装没有清单。
+function manifestTarget(directory) {
   try {
     const manifest = JSON.parse(readFileSync(path.join(directory, ENGINE_MANIFEST), "utf8"));
-    if (manifest.target === "cuda") {
-      return "cuda";
-    }
-    if (typeof manifest.target === "string" && /^gfx[0-9]{3}/i.test(manifest.target)) {
-      return "rocm";
+    const target = typeof manifest.target === "string" ? manifest.target.trim().toLowerCase() : "";
+    if (target === "cuda" || /^gfx[0-9]{3}[0-9a-z]$/.test(target)) {
+      return target;
     }
   } catch {
-    // 旧安装没有清单，继续按目录判断。
+    // 旧安装没有清单。
   }
-  const sitePackages = path.join(directory, "Lib", "site-packages");
+  return null;
+}
+
+function installedTarget(directory) {
+  const target = manifestTarget(directory);
+  if (target === "cuda") {
+    return "cuda";
+  }
+  if (target !== null) {
+    return "rocm";
+  }
+  const { sitePackages } = portablePythonLayout(directory);
   if (existsSync(path.join(sitePackages, "_rocm_sdk_core"))) {
     return "rocm";
   }
-  if (existsSync(path.join(sitePackages, "nvidia")) || existsSync(path.join(sitePackages, "torch", "lib", "torch_cuda.dll"))) {
+  if (existsSync(path.join(sitePackages, "nvidia")) || cudaLibraryPresent(sitePackages)) {
     return "cuda";
   }
   const vendor = hardwareProfile().vendor;
   return vendor === "nvidia" ? "cuda" : vendor === "amd" ? "rocm" : "unknown";
 }
 
-function targetCompatible(target) {
-  if (target === "unknown") {
+// gfx 系列（gfx1151 / gfx120x）只比较前三位编号；family 形式可匹配同系列。
+function gfxSeries(value) {
+  return /^gfx(\d{3})[0-9a-z]$/.exec(value)?.[1] ?? null;
+}
+
+function sameTarget(installed, detected) {
+  const left = String(installed ?? "").toLowerCase();
+  const right = String(detected ?? "").toLowerCase();
+  if (left === right) {
     return true;
   }
-  const vendor = hardwareProfile().vendor;
-  if (vendor === "nvidia") {
-    return target === "cuda";
+  if (left === "cuda" || right === "cuda") {
+    return left === "cuda" && right === "cuda";
   }
-  if (vendor === "amd") {
-    return target === "rocm";
+  const leftSeries = gfxSeries(left);
+  const rightSeries = gfxSeries(right);
+  if (leftSeries === null || rightSeries === null || leftSeries !== rightSeries) {
+    return false;
   }
-  return vendor === "unknown";
+  const family = (value) => /^gfx\d{3}x$/.test(value);
+  return family(left) || family(right);
+}
+
+// 清单记录具体 target 时与当前硬件比较；旧安装退回厂商/文件布局判断。
+function targetStatus(directory) {
+  const detected = detectTarget();
+  const installed = manifestTarget(directory);
+  if (installed !== null) {
+    return { installed, detected, compatible: detected === null || sameTarget(installed, detected) };
+  }
+  const backend = installedTarget(directory);
+  if (backend === "unknown" || detected === null) {
+    return { installed: backend, detected, compatible: true };
+  }
+  return { installed: backend, detected, compatible: backend === (detected === "cuda" ? "cuda" : "rocm") };
+}
+
+function targetCompatible(directory) {
+  return targetStatus(directory).compatible;
 }
 
 function nvidiaPaths(sitePackages) {
@@ -125,7 +177,20 @@ function nvidiaPaths(sitePackages) {
 
 function launchEnvironment(directory) {
   const target = installedTarget(directory);
-  const sitePackages = path.join(directory, "Lib", "site-packages");
+  const { sitePackages } = portablePythonLayout(directory);
+  if (!IS_WINDOWS) {
+    // Linux 的 bin/thenoise 启动器已经设置 LD_LIBRARY_PATH、CC、MIOPEN 等；
+    // 这里只清掉可能从宿主继承的 Python 路径，避免污染包内解释器。
+    const env = {
+      ...process.env,
+      PYTHONNOUSERSITE: "1",
+      TRITON_DEFAULT_FP_FUSION: "1",
+    };
+    delete env.PYTHONHOME;
+    delete env.PYTHONPATH;
+    delete env.VIRTUAL_ENV;
+    return env;
+  }
   const entries = [
     path.join(sitePackages, "torch", "lib"),
     sitePackages,
@@ -153,17 +218,25 @@ function launchEnvironment(directory) {
   return env;
 }
 
+// Windows 用包内 python.exe 直接运行模块；Linux 用 bin/thenoise 启动器，
+// 它已经执行 python3 -m thenoise，因此不能再传 -s / -m thenoise。
+export function launchCommand(directory, args) {
+  const command = portableLauncher(directory);
+  return { command, args: IS_WINDOWS ? ["-s", "-m", "thenoise", ...args] : args };
+}
+
 export function accelerationProfile() {
-  const target = installedTarget(engineHome(engineId));
+  const directory = engineHome(engineId);
+  const target = installedTarget(directory);
   return {
     backend: target,
-    compatible: targetCompatible(target),
+    compatible: targetCompatible(directory),
     backendLabel: target === "cuda" ? "NVIDIA CUDA" : target === "rocm" ? "AMD ROCm" : "未检测",
   };
 }
 
 export function runtimeCompatible() {
-  return targetCompatible(installedTarget(engineHome(engineId)));
+  return targetCompatible(engineHome(engineId));
 }
 
 export async function start(preset) {
@@ -176,7 +249,7 @@ export async function start(preset) {
 export async function stop() {
   loadedPresetId = null;
   if (serverProcess !== null) {
-    serverProcess.kill();
+    killTree(serverProcess.pid);
     serverProcess = null;
   }
   loadedKey = null;
@@ -209,13 +282,13 @@ export async function load(preset, context = null, report = true) {
     context?.progress?.({ stage: "loading", completed: 0, total: 1, detail: "启动 TheNoise 进程" });
   }
   const directory = engineHome(engineId);
-  if (!targetCompatible(installedTarget(directory))) {
-    throw new Error("TheNoise 安装包与当前显卡不匹配，请在引擎面板重新安装对应版本");
+  const status = targetStatus(directory);
+  if (!status.compatible) {
+    throw new Error(
+      `TheNoise 安装包目标 ${status.installed ?? "未知"} 与当前显卡 ${status.detected ?? "未知"} 不匹配，请在引擎面板重新安装对应版本`,
+    );
   }
   const args = [
-    "-s",
-    "-m",
-    "thenoise",
     "serve",
     "--host",
     "127.0.0.1",
@@ -242,9 +315,10 @@ export async function load(preset, context = null, report = true) {
       args.push(flag, path.join(MODEL_DIR, value));
     }
   }
+  const { command, args: launchArgs } = launchCommand(directory, args);
   serverProcess = spawn(
-    path.join(directory, "python.exe"),
-    args,
+    command,
+    launchArgs,
     { cwd: directory, env: launchEnvironment(directory), windowsHide: true, stdio: "ignore" },
   );
   serverProcess.on("error", (error) => {

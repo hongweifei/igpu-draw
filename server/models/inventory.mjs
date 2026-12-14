@@ -4,10 +4,13 @@
 // ComfyUI 模型。文件清单来自统一资源索引，按根目录统计，文件内容分页读取。
 
 import { compareByChannel, hardwareProfile } from "../core/hardware.mjs";
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
+import { openPath, platformLabel, PLATFORM } from "../core/platform.mjs";
+import { findEngine, engineSupported } from "../engines/registry.mjs";
 import { weightsReady } from "../backends/vigenflow.mjs";
 import { allPresets, channelLabel, presetLoraLimit, presetModelId, presetModelLabel, presetReferenceLimit, resolutionOptions } from "./catalog.mjs";
+import { channelEngineId } from "./channels.mjs";
 import { findModelInRoot, modelRoots, rootById, rootForPreset, safeModelPath } from "./roots.mjs";
 import {
   deleteResourceFile,
@@ -152,6 +155,9 @@ function presetView(preset, roots) {
     }
   }
   const ready = npu ? npuReady : requirements.length > 0 && requirements.every((item) => item.present);
+  const engineId = channelEngineId(preset.channel);
+  const engine = engineId === null ? null : findEngine(engineId);
+  const platformSupported = engine === null || engineSupported(engine);
   return {
     id: preset.id,
     label: preset.label,
@@ -160,6 +166,7 @@ function presetView(preset, roots) {
     variant: preset.variant ?? null,
     channel: preset.channel,
     channelLabel: channelLabel(preset.channel),
+    platformSupported,
     root: rootId,
     rootLabel: npu ? "VigenFlow 权重" : root?.label ?? (rootId === "comfyui" ? "ComfyUI 模型" : rootId === "openvino" ? "OpenVINO 模型" : "工作台模型"),
     rootDirectory: npu ? "" : root?.directory ?? "",
@@ -230,6 +237,8 @@ export async function modelView({ refresh = false } = {}) {
   }));
 
   return {
+    platform: PLATFORM,
+    platformLabel: platformLabel(),
     roots: scans.map((scan) => ({
       ...scan,
       categories: scan.categories.map((category) => ({
@@ -289,4 +298,21 @@ export async function deleteModel(rootId, relative) {
   }
   deleteResourceFile(root.id, normalized);
   return { root: root.id, path: normalized };
+}
+
+// 在系统文件管理器中打开模型根目录；额外路径由界面单独展示。
+export async function openModelRoot(rootId) {
+  const root = rootById(typeof rootId === "string" && rootId !== "" ? rootId : "workbench");
+  const extra = (root.extraPaths ?? []).find((item) => existsSync(item.directory));
+  const directory = existsSync(root.directory)
+    ? root.directory
+    : extra?.directory;
+  if (directory === undefined) {
+    throw new Error(`模型目录不存在：${root.directory}`);
+  }
+  const result = await openPath(directory);
+  if (!result.opened) {
+    throw new Error(`无法用 ${result.command} 打开 ${result.path}：${result.error ?? "系统文件管理器不可用"}；请手动打开该路径`);
+  }
+  return { root: root.id, directory: result.path };
 }

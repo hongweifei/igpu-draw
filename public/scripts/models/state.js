@@ -7,6 +7,7 @@ export const modelState = {
   baseSection: "library",
   libraryFilter: "all",
   baseView: null,
+  platform: null,
   customView: null,
   customEditing: null,
   customDraft: null,

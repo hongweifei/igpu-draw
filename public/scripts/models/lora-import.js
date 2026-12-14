@@ -4,7 +4,7 @@ import { postJson } from "../core/api.js";
 import { setStatus } from "../core/dom.js";
 import { showToast } from "../core/toast.js";
 import { create, makeButton } from "../core/ui.js";
-import { fileNameFromAddress, formatBytes, statusText } from "./shared.js";
+import { fileNameFromAddress, formatBytes, localPathHint, localPathPlaceholder, statusText } from "./shared.js";
 
 const LORA_PATTERN = /\.safetensors$/i;
 
@@ -73,7 +73,7 @@ export function buildLoraImport(onImported) {
   const source = create("input");
   source.type = "text";
   source.name = "source";
-  source.placeholder = "D:\\models\\my-lora.safetensors";
+  source.placeholder = localPathPlaceholder("my-lora.safetensors");
   sourceField.append(source);
   form.append(sourceField);
 
@@ -82,6 +82,7 @@ export function buildLoraImport(onImported) {
     "hint resource-form-note",
     "只接受 safetensors。浏览器上传会流式写入 LoRA 目录；本机路径在同一磁盘优先建立硬链接。目标路径是相对于 LoRA 目录的路径。",
   ));
+  form.append(create("p", "hint resource-form-note", localPathHint()));
 
   const progress = create("div", "resource-import-progress");
   progress.hidden = true;

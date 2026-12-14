@@ -4,11 +4,12 @@
 // 音频 VAE、空间上采样器与文本投影）。配方可以离线使用代码库基线，也可以
 // 从官方仓库同步到配置目录；权重写入工作台的 thenoise/<配方> 目录。
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { MODEL_DIR } from "../../core/paths.mjs";
 import { KNOWN_SOURCES } from "../known-sources.mjs";
 import { readThenoiseRecipesSync } from "../thenoise-recipes.mjs";
+import { walkModelFiles } from "../scan-sync.mjs";
 const ROLE_MAP = {
   main: "dit",
   text_encoder: "textEncoder",
@@ -40,34 +41,16 @@ function promptStyle(name) {
   return /anima|anime|illustrious|pony|noob|cartoon/i.test(name) ? "tags" : "natural";
 }
 
+const LOCAL_EXTENSIONS = new Set([".safetensors", ".ckpt", ".pt", ".pth", ".gguf"]);
+
+// 索引以文件名为键：配方只给出文件名，符号链接目录与真实目录中的同名文件等价。
 function localModelFiles() {
   const index = new Map();
-  const visit = (directory, prefix, depth) => {
-    if (depth > 3) {
-      return;
+  walkModelFiles(MODEL_DIR, { maxDepth: 3, extensions: LOCAL_EXTENSIONS }, ({ name, relative }) => {
+    if (!index.has(name)) {
+      index.set(name, relative);
     }
-    let entries;
-    try {
-      entries = readdirSync(directory, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const relative = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
-      const absolute = path.join(directory, entry.name);
-      if (entry.isDirectory()) {
-        visit(absolute, relative, depth + 1);
-        continue;
-      }
-      if (!entry.isFile() || !/\.(safetensors|ckpt|pt|pth|gguf)$/i.test(entry.name)) {
-        continue;
-      }
-      if (!index.has(entry.name)) {
-        index.set(entry.name, relative);
-      }
-    }
-  };
-  visit(MODEL_DIR, "", 0);
+  });
   return index;
 }
 

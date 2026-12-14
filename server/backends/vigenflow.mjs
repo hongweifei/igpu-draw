@@ -1,13 +1,14 @@
 // VigenFlow：进程管理、HTTP 客户端、权重布局与生成流程。
 //
-// 服务端由 start_windows.bat 拉起，以 cmd.exe 启动，停止时必须连同整棵进程树一起结束，
-// 否则它会变成孤儿继续占用端口与 NPU 内存。服务端把每个模型的权重解析为
-// 「权重根 + 权重目录名」，权重根跟着程序包位置走。
+// Windows 服务端由 start_windows.bat 拉起，Linux 直接运行 server_running/vgf-serve。
+// 停止时必须连同整棵进程树一起结束，否则 worker 会成为孤儿继续占用端口与 NPU 内存。
+// 服务端把每个模型的权重解析为「权重根 + 权重目录名」，权重根跟着程序包位置走。
 
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { engineHome, engineWeights, findEngine, requireEngine } from "../engines/registry.mjs";
+import { IS_WINDOWS } from "../engines/platform.mjs";
 import { killTree, portOwnerPid, waitPortReleased } from "../engines/processes.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
 
@@ -162,6 +163,15 @@ export async function models() {
   return result;
 }
 
+// 服务端启动命令：Windows 走官方批处理，Linux 直接运行包内 ELF 服务端。
+// 两者接受同一组参数（--model/-p/--weights-path）。
+export function launchCommand(directory, model, port, weights) {
+  const args = ["--model", model, "--port", String(port), "--weights-path", weights];
+  return IS_WINDOWS
+    ? { command: "cmd.exe", args: ["/c", "start_windows.bat", ...args] }
+    : { command: path.join(directory, "server_running", "vgf-serve"), args };
+}
+
 export function stop() {
   if (serverProcess !== null) {
     killTree(serverProcess.pid);
@@ -206,19 +216,12 @@ export async function ensure(model, context = null) {
     throw new Error(`VigenFlow 权重未就绪：缺少 ${weightsDirectory(model)}，在引擎面板里准备权重`);
   }
 
+  const directory = engineHome(engineId);
+  const { command, args } = launchCommand(directory, model, PORT, weights);
   serverProcess = spawn(
-    "cmd.exe",
-    [
-      "/c",
-      "start_windows.bat",
-      "--model",
-      model,
-      "--port",
-      String(PORT),
-      "--weights-path",
-      weights,
-    ],
-    { cwd: engineHome(engineId), windowsHide: true, stdio: "ignore" },
+    command,
+    args,
+    { cwd: directory, windowsHide: true, stdio: "ignore" },
   );
   serverProcess.on("error", (error) => {
     console.error(`VigenFlow 启动失败：${error.message}`);

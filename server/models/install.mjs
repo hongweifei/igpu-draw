@@ -10,6 +10,7 @@ import path from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { downloadFromMirrors, enqueue } from "../downloads/index.mjs";
+import { expandHome } from "../core/platform.mjs";
 import { validatorFor } from "../core/safetensors.mjs";
 import { findModelInRoot, modelRoots, rootById, safeModelPath } from "./roots.mjs";
 import { findCachedSource, repositoryUrls, sourceById, sourceUrl, sourceUrls } from "./sources.mjs";
@@ -329,9 +330,10 @@ export function installRepositoryModel(body) {
 // 导入走下载管理器的进程队列，取消时不会留下目标文件或半成品。
 export function importModelFromPath(body) {
   const root = rootById(typeof body.root === "string" ? body.root : "workbench");
-  const source = typeof body.source === "string" ? body.source.trim() : "";
+  const rawSource = typeof body.source === "string" ? body.source.trim() : "";
+  const source = expandHome(rawSource);
   if (source === "" || !path.isAbsolute(source)) {
-    throw new Error("本机路径必须是绝对路径");
+    throw new Error("本机路径必须是绝对路径（支持 ~ 家目录写法）");
   }
   const resolved = path.resolve(source);
   let info;

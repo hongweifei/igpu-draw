@@ -34,6 +34,7 @@ import { managedVersions, registerLora } from "../backends/vigenflow-loras.mjs";
 import { siteBaseModelsForModel } from "../models/catalog.mjs";
 import { downloadFile, enqueue, listTasks, taskBySubject } from "../downloads/index.mjs";
 import { LORA_DIR } from "../core/paths.mjs";
+import { safeFileName as sanitizeFileName } from "../models/filenames.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
 import { listLoraMetadata, readLoraMetadata, writeLoraMetadata } from "./metadata.mjs";
 
@@ -206,23 +207,12 @@ export async function searchLoras(params = {}) {
 }
 
 function safeFileName(name) {
-  const base = path.basename(typeof name === "string" && name !== "" ? name : "lora.safetensors");
-  let safe = base
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_")
-    .replace(/[. ]+$/g, "")
-    .trim();
-  if (safe === "") {
-    safe = "lora.safetensors";
-  }
+  let safe = sanitizeFileName(name, "lora.safetensors");
   if (!safe.toLowerCase().endsWith(".safetensors")) {
     safe = `${safe}.safetensors`;
   }
   const stem = safe.slice(0, -".safetensors".length).slice(0, 120) || "lora";
-  safe = `${stem}.safetensors`;
-  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(safe)) {
-    safe = `_${safe}`;
-  }
-  return safe;
+  return `${stem}.safetensors`;
 }
 
 function sameFile(meta, versionId, fileName) {

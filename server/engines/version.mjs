@@ -55,9 +55,17 @@ function readVersionFile(engine, directory) {
     const text = readFileSync(file, "utf8").replace(/^\uFEFF/, "");
     if (engine.versionPattern !== undefined) {
       const match = engine.versionPattern.exec(text);
-      return match === null ? "" : match[1].trim();
+      if (match !== null) {
+        return match[1].trim();
+      }
     }
-    return text.split(/\r?\n/).find((line) => line.trim() !== "")?.trim() ?? "";
+    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
+    // BUILD-INFO.txt 这类说明文件的首行可能不是版本；取第一条能解析出版本的行。
+    const versioned = lines.find((line) => parsedVersion(line) !== null);
+    if (versioned !== undefined) {
+      return versioned;
+    }
+    return engine.versionPattern === undefined ? lines[0] ?? "" : "";
   } catch {
     return "";
   }

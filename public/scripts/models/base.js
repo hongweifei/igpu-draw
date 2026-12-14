@@ -129,6 +129,21 @@ function buildRootSection(root) {
       `${root.count} 个 · ${formatBytes(root.totalBytes)} · ${root.directory}`,
     ),
   );
+  if (root.available && isAdmin()) {
+    const open = makeButton("打开目录", "ghost tiny", async () => {
+      open.disabled = true;
+      try {
+        const result = await postJson("/api/models/open", { root: root.id });
+        statusText("已在文件管理器中打开", result.directory ?? root.directory);
+      } catch (error) {
+        statusText(`无法打开目录：${error.message}`);
+      } finally {
+        open.disabled = false;
+      }
+    });
+    open.title = `在系统文件管理器中打开 ${root.directory}`;
+    head.append(open);
+  }
   section.append(head);
   if (!root.available) {
     section.append(create("p", "hint", "该推理引擎没有暴露模型目录。"));

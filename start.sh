@@ -2,7 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-export MODEL_DIR="${MODEL_DIR:-$PWD/models}"
 export IGPU_DRAW_ENGINES="${IGPU_DRAW_ENGINES:-$PWD/engines}"
 export IGPU_DRAW_DATA="${IGPU_DRAW_DATA:-$PWD/data}"
 

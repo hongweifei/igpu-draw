@@ -3,6 +3,9 @@
 // Ryzen AI Software 把 GenAI-SD 放在版本目录里，Python 环境放在同级的
 // ryzen-ai-<版本> 目录。工作台不自管这套运行时：引擎面板识别官方安装，
 // 生成时按需调用 GenAI-SD 的命令行入口。
+//
+// 官方安装程序目前只有 Windows 版本；Linux 的 Ryzen AI NPU flow 与 VigenFlow
+// 使用不同的 XRT 渠道，工作台没有可直接沿用的 GenAI-SD 布局，因此保持 Windows-only。
 
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -41,6 +44,9 @@ function compareVersions(left, right) {
 
 // 官方安装目录：<Program Files>/RyzenAI/<版本>/GenAI-SD/test/run.py。
 export function ryzenAiInstallDirs() {
+  if (process.platform !== "win32") {
+    return [];
+  }
   return directoryEntries(INSTALL_ROOT)
     .filter((entry) => entry.isDirectory())
     .map((entry) => path.join(INSTALL_ROOT, entry.name))

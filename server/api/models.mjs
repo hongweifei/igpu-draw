@@ -9,7 +9,7 @@ import {
   installKnownModel,
   installRepositoryModel,
 } from "../models/install.mjs";
-import { deleteModel, modelFilesView, modelView } from "../models/inventory.mjs";
+import { deleteModel, modelFilesView, modelView, openModelRoot } from "../models/inventory.mjs";
 import { deleteOpenvinoModel, installOpenvinoModel } from "../models/openvino-install.mjs";
 import { enqueueOpenvinoConversion } from "../models/openvino-convert.mjs";
 import {
@@ -77,4 +77,5 @@ export const routes = [
     return body.repo === undefined ? installCustomModel(body) : installRepositoryModel(body);
   }, ADMIN),
   postJson(/^\/api\/models\/delete$/, (body) => deleteModel(body.root, body.path), ADMIN),
+  postJson(/^\/api\/models\/open$/, (body) => openModelRoot(body.root), ADMIN),
 ];

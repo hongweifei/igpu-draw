@@ -15,6 +15,46 @@ export function roots() {
   return modelState.baseView?.roots ?? [];
 }
 
+// 服务端上报的平台；模型清单尚未读取时返回 null，界面使用中立的路径示例。
+export function platform() {
+  return modelState.baseView?.platform ?? modelState.platform ?? null;
+}
+
+export function platformName() {
+  const current = platform();
+  if (current === "win32") {
+    return "Windows";
+  }
+  if (current === "darwin") {
+    return "macOS";
+  }
+  if (current === "linux") {
+    return "Linux";
+  }
+  return modelState.baseView?.platformLabel ?? "当前系统";
+}
+
+// 本机路径输入框的示例：Windows 用盘符，Linux/macOS 用家目录绝对路径。
+export function localPathPlaceholder(fileName) {
+  const current = platform();
+  if (current === "win32") {
+    return `D:\\models\\${fileName}`;
+  }
+  if (current === "darwin") {
+    return `/Users/user/models/${fileName}`;
+  }
+  if (current === "linux") {
+    return `/home/user/models/${fileName}`;
+  }
+  return `/home/user/models/${fileName}（或 D:\\models\\${fileName}）`;
+}
+
+export function localPathHint() {
+  return platform() === "win32"
+    ? "本机路径必须是绝对路径，例如 D:\\models\\model.safetensors。"
+    : "本机路径必须是绝对路径，例如 /home/user/models/model.safetensors。";
+}
+
 // 模型是选择单位，预设是模型下的一种运行方式。
 export function groupModels(presets) {
   const groups = new Map();

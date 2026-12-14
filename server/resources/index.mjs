@@ -4,7 +4,7 @@
 // 扫描按根目录增量更新：大小与修改时间未变的文件不重新读取文件头，已删除的
 // 文件从索引中移除。列表接口只返回分页数据，避免一次加载大量文件。
 
-import { readdir, stat } from "node:fs/promises";
+import { readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   normalizeTrigger,
@@ -14,6 +14,7 @@ import {
 import { db, transaction } from "../core/database.mjs";
 import { LORA_DIR } from "../core/paths.mjs";
 import { modelRoots, MODEL_EXTENSIONS } from "../models/roots.mjs";
+import { fsCaseInsensitive } from "../core/platform.mjs";
 import { readLoraMetadata as readStoredLoraMetadata } from "../loras/metadata.mjs";
 
 const MODEL_SCAN_INTERVAL_MS = 30000;
@@ -101,6 +102,7 @@ async function collectFiles({
   seen,
   existing,
   changes,
+  visited,
 }) {
   let entries;
   try {
@@ -109,12 +111,39 @@ async function collectFiles({
     return;
   }
   for (const entry of entries) {
+    // 隐藏目录与隐藏文件通常是缓存或版本库，不属于模型清单。
+    if (entry.name.startsWith(".")) {
+      continue;
+    }
     const relative = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
     const full = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
+    let isDirectory = entry.isDirectory();
+    let isFile = entry.isFile();
+    if (entry.isSymbolicLink()) {
+      try {
+        const info = await stat(full);
+        isDirectory = info.isDirectory();
+        isFile = info.isFile();
+      } catch {
+        // 断开的符号链接直接跳过。
+        continue;
+      }
+    }
+    if (isDirectory) {
       if (kind === "model" && entry.name === "loras" && prefix === "") {
         continue;
       }
+      let real;
+      try {
+        real = await realpath(full);
+      } catch {
+        continue;
+      }
+      // 跟随符号链接目录，但按真实路径防止循环。
+      if (visited.has(real)) {
+        continue;
+      }
+      visited.add(real);
       await collectFiles({
         kind,
         rootId,
@@ -125,10 +154,11 @@ async function collectFiles({
         seen,
         existing,
         changes,
+        visited,
       });
       continue;
     }
-    if (!entry.isFile()) {
+    if (!isFile) {
       continue;
     }
     const extension = path.extname(entry.name).toLowerCase();
@@ -210,6 +240,16 @@ function persistScan({ kind, rootId, seen, changes, scannedAt, existing }) {
   });
 }
 
+async function visitedDirs(directory) {
+  const visited = new Set();
+  try {
+    visited.add(await realpath(directory));
+  } catch {
+    // 目录不存在时仍交给 collectFiles 处理。
+  }
+  return visited;
+}
+
 async function scanRoot(kind, rootId, directory, prefix, extra, sourceDirectory) {
   const seen = new Set();
   const changes = [];
@@ -224,6 +264,7 @@ async function scanRoot(kind, rootId, directory, prefix, extra, sourceDirectory)
     seen,
     existing,
     changes,
+    visited: await visitedDirs(directory),
   });
   persistScan({ kind, rootId, seen, changes, existing, scannedAt: Date.now() });
 }
@@ -255,6 +296,7 @@ export function scanModelResources({ force = false } = {}) {
         seen,
         existing,
         changes,
+        visited: await visitedDirs(root.directory),
       });
       for (const extra of root.extraPaths ?? []) {
         if (extra.category === "loras") {
@@ -270,6 +312,7 @@ export function scanModelResources({ force = false } = {}) {
           seen,
           existing,
           changes,
+          visited: await visitedDirs(extra.directory),
         });
       }
       persistScan({ kind: "model", rootId: root.id, seen, changes, existing, scannedAt: Date.now() });
@@ -424,10 +467,11 @@ export function loraFilesByPaths(paths) {
     return [];
   }
   const placeholders = unique.map(() => "?").join(", ");
+  const selector = fsCaseInsensitive() ? "path COLLATE NOCASE IN" : "path IN";
   const rows = db().prepare(`
     SELECT path, category, extra, source_directory, bytes, modified_ms, format, metadata
     FROM resource_files
-    WHERE kind = 'lora' AND path COLLATE NOCASE IN (${placeholders})
+    WHERE kind = 'lora' AND ${selector} (${placeholders})
     ORDER BY path COLLATE NOCASE
   `).all(...unique);
   return rows.map((row) => resourceItem(row, "loras"));
@@ -442,11 +486,23 @@ export function loraStats() {
 }
 
 export function modelFileNamed(fileName) {
-  const row = db().prepare(`
-    SELECT 1 AS present FROM resource_files
-    WHERE kind = 'model' AND (path = ? COLLATE NOCASE OR path LIKE ? COLLATE NOCASE)
-    LIMIT 1
-  `).get(fileName, `%/${fileName}`);
+  const name = String(fileName ?? "");
+  if (name === "") {
+    return false;
+  }
+  // Windows/macOS 文件系统不区分大小写；Linux 必须精确匹配路径或以
+  // "/文件名" 结尾，避免把 Foo.safetensors 当成 foo.safetensors。
+  const row = fsCaseInsensitive()
+    ? db().prepare(`
+      SELECT 1 AS present FROM resource_files
+      WHERE kind = 'model' AND (path = ? COLLATE NOCASE OR path LIKE ? COLLATE NOCASE)
+      LIMIT 1
+    `).get(name, `%/${name}`)
+    : db().prepare(`
+      SELECT 1 AS present FROM resource_files
+      WHERE kind = 'model' AND (path = ? OR substr(path, -length(?)) = ?)
+      LIMIT 1
+    `).get(name, `/${name}`, `/${name}`);
   return row !== undefined;
 }
 

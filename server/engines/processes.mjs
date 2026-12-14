@@ -93,7 +93,48 @@ export function portOwnerPid(port, keyword = null) {
     : unixPortOwner(port, keyword);
 }
 
-// 连同整棵进程树一起结束。
+// 连同整棵进程树一起结束。Linux 上 VigenFlow 的 vgf-serve 会拉起 run.exe
+// worker，只结束父进程会把 worker 留在 NPU 上，所以先按 ppid 收集后代。
+function processTree(pid) {
+  const result = spawnSync("ps", ["-eo", "pid=,ppid="], { encoding: "utf8", timeout: 4000 });
+  if (result.status !== 0 || typeof result.stdout !== "string") {
+    return [pid];
+  }
+  const children = new Map();
+  for (const line of result.stdout.split(/\r?\n/)) {
+    const columns = line.trim().split(/\s+/);
+    if (columns.length !== 2) {
+      continue;
+    }
+    const child = Number(columns[0]);
+    const parent = Number(columns[1]);
+    if (!Number.isInteger(child) || !Number.isInteger(parent)) {
+      continue;
+    }
+    const list = children.get(parent) ?? [];
+    list.push(child);
+    children.set(parent, list);
+  }
+  const tree = [];
+  const queue = [pid];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    tree.push(current);
+    queue.push(...(children.get(current) ?? []));
+  }
+  return tree;
+}
+
+function signalAll(pids, signal) {
+  for (const target of pids) {
+    try {
+      process.kill(target, signal);
+    } catch {
+      // 进程已经退出。
+    }
+  }
+}
+
 export function killTree(pid) {
   if (!Number.isInteger(pid) || pid <= 0) {
     return;
@@ -102,18 +143,9 @@ export function killTree(pid) {
     spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], { windowsHide: true, stdio: "ignore" });
     return;
   }
-  spawnSync("pkill", ["-TERM", "-P", String(pid)], { stdio: "ignore" });
-  try {
-    process.kill(pid, "SIGTERM");
-  } catch {
-    // 进程已经退出。
-  }
-  spawnSync("pkill", ["-KILL", "-P", String(pid)], { stdio: "ignore" });
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {
-    // 进程已经退出。
-  }
+  const tree = processTree(pid);
+  signalAll(tree, "SIGTERM");
+  signalAll(tree, "SIGKILL");
 }
 
 // 等待端口真正空出来；超时返回 false。

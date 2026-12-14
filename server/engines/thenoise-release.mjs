@@ -1,17 +1,21 @@
-// TheNoise 官方 Windows 发行包解析。
+// TheNoise 官方发行包解析。
 //
-// TheNoise 按 GPU 架构发布不同的 Windows 便携包。安装时读取当前显卡的 PCI
-// 设备标识或名称，从 GitHub Releases 选择对应资产；也可以用 THENOISE_TARGET
-// 强制指定 gfx 架构或 cuda。
+// TheNoise 按 GPU 架构发布便携包：Windows 是 -win-x64.zip，Linux 是
+// -x64.tar.gz（不带宽标记时才是 Linux）。Windows 读取显卡的 PCI 设备标识或
+// 名称，Linux 优先读 KFD 拓扑的 gfx_target_version，再退回 PCI/lspci；
+// 也可以用 THENOISE_TARGET 强制指定 gfx 架构或 cuda。
 //
 // 大于 2 GB 的资产会拆成多个 part；这里把同一组 part 合并成一个安装规格，
 // 每个 part 的 SHA-256 与大小由下载管理器分别校验。
 
 import { spawnSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { hardwareProfile } from "../core/hardware.mjs";
+import { IS_WINDOWS, PLATFORM, platformLabel } from "./platform.mjs";
 import { latestGithubRelease } from "./releases.mjs";
 
-// PCI 设备标识到 gfx 架构。覆盖 TheNoise 当前发布 Windows ROCm 包的显卡。
+// PCI 设备标识到 gfx 架构。覆盖 TheNoise 当前发布 ROCm 包的显卡。
 const PCI_TARGETS = new Map([
   ["150e", "gfx1150"],
   ["1590", "gfx1150"],
@@ -87,7 +91,7 @@ function normalizeTarget(value) {
   return /^gfx[0-9]{3}[0-9a-z]?$/.test(text) ? text : null;
 }
 
-function adapters() {
+function windowsAdapters() {
   const script = "Get-CimInstance Win32_VideoController | Select-Object Name,PNPDeviceID | ConvertTo-Json -Compress";
   const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
     encoding: "utf8",
@@ -105,6 +109,124 @@ function adapters() {
   }
 }
 
+const PCI_VENDORS = new Set(["1002", "10de", "8086"]);
+
+// lspci 的显示控制器名称，按 PCI 标识索引；名称用于识别 gfx 架构。
+function lspciNames() {
+  const names = new Map();
+  const result = spawnSync("lspci", ["-nn"], { encoding: "utf8", timeout: 4000 });
+  if (result.status !== 0 || typeof result.stdout !== "string") {
+    return names;
+  }
+  for (const line of result.stdout.split(/\r?\n/)) {
+    if (!/\b(VGA compatible controller|3D controller|Display controller)\b/i.test(line)) {
+      continue;
+    }
+    const ids = /\[([0-9a-f]{4}):([0-9a-f]{4})\]/i.exec(line);
+    if (ids === null) {
+      continue;
+    }
+    const name = line.replace(/^[^:]+:\s*/, "").replace(/\[[0-9a-f]{4}:[0-9a-f]{4}\]\s*$/i, "").trim();
+    names.set(`${ids[1].toLowerCase()}:${ids[2].toLowerCase()}`, name);
+  }
+  return names;
+}
+
+// Linux 从 sysfs 读 PCI 标识，与硬件探测一致；没有 sysfs 时退回 lspci。
+function linuxAdapters() {
+  const names = lspciNames();
+  const adapters = new Map();
+  const add = (vendor, device, name) => {
+    const key = `${vendor}:${device}`;
+    if (adapters.has(key) || !PCI_VENDORS.has(vendor)) {
+      return;
+    }
+    adapters.set(key, {
+      Name: name ?? names.get(key) ?? `card ${device}`,
+      PNPDeviceID: `PCI\\VEN_${vendor.toUpperCase()}&DEV_${device.toUpperCase()}`,
+    });
+  };
+  let cards = [];
+  try {
+    cards = readdirSync("/sys/class/drm", { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && /^card\d+$/.test(entry.name))
+      .map((entry) => entry.name);
+  } catch {
+    cards = [];
+  }
+  for (const card of cards) {
+    try {
+      const vendor = readFileSync(path.join("/sys/class/drm", card, "device", "vendor"), "utf8")
+        .trim().replace(/^0x/i, "").toLowerCase();
+      const device = readFileSync(path.join("/sys/class/drm", card, "device", "device"), "utf8")
+        .trim().replace(/^0x/i, "").toLowerCase();
+      add(vendor, device, null);
+    } catch {
+      // 虚拟显卡或没有 device 目录；继续看其他卡片。
+    }
+  }
+  if (adapters.size === 0) {
+    for (const [key, name] of names) {
+      const [vendor, device] = key.split(":");
+      add(vendor, device, name);
+    }
+  }
+  return [...adapters.values()];
+}
+
+function adapters() {
+  return IS_WINDOWS ? windowsAdapters() : linuxAdapters();
+}
+
+// Linux 的 KFD 拓扑直接给出 gfx 目标：gfx_target_version =
+// major * 10000 + minor * 100 + stepping，例如 110501 → gfx1151。
+function gfxNameFromTargetVersion(value) {
+  const major = Math.floor(value / 10000);
+  const minor = Math.floor((value % 10000) / 100);
+  const stepping = value % 100;
+  if (major <= 0 || minor > 9 || stepping > 9) {
+    return null;
+  }
+  const name = `gfx${major}${minor}${stepping}`;
+  return /^gfx\d{3,4}$/.test(name) ? name : null;
+}
+
+function kfdTargets() {
+  const root = "/sys/class/kfd/kfd/topology/nodes";
+  let nodes = [];
+  try {
+    nodes = readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && /^\d+$/.test(entry.name))
+      .map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+  const targets = [];
+  for (const node of nodes) {
+    let properties;
+    try {
+      properties = readFileSync(path.join(root, node, "properties"), "utf8");
+    } catch {
+      continue;
+    }
+    const values = new Map();
+    for (const line of properties.split(/\r?\n/)) {
+      const parts = line.trim().split(/\s+/);
+      if (parts.length === 2 && /^\d+$/.test(parts[1])) {
+        values.set(parts[0], Number(parts[1]));
+      }
+    }
+    if ((values.get("simd_count") ?? 0) === 0) {
+      continue;
+    }
+    const target = gfxNameFromTargetVersion(values.get("gfx_target_version") ?? 0);
+    if (target !== null) {
+      targets.push(target);
+    }
+  }
+  return [...new Set(targets)];
+}
+
 // 当前显卡对应的发行包目标；无法识别时返回 null。
 export function detectTarget() {
   const override = normalizeTarget(process.env.THENOISE_TARGET);
@@ -117,6 +239,12 @@ export function detectTarget() {
   }
   if (hardware.vendor === "intel" || hardware.vendor === "apple") {
     return null;
+  }
+  if (PLATFORM === "linux") {
+    const targets = kfdTargets();
+    if (targets.length > 0) {
+      return targets[0];
+    }
   }
   const primary = hardware.devices.find((item) => item.vendor === hardware.vendor && typeof item.pnp === "string");
   if (primary !== undefined) {
@@ -160,14 +288,19 @@ function digestOf(asset) {
 }
 
 function assetGroup(assets, target) {
-  const family = target === "cuda"
+  // THENOISE_TARGET 与 detectTarget() 都是小写；发行版资产名保留 upstream
+  // 的 gfx120X / gfx110X 大小写，所以统一转小写后再匹配。
+  const normalized = target.toLowerCase();
+  const family = normalized === "cuda"
     ? "cuda"
-    : target.replace(/gfx(\d{3})\d$/, "gfx$1X");
-  const candidates = [target, family];
+    : normalized.replace(/gfx(\d{3})\d$/, "gfx$1x");
+  const candidates = [normalized, family];
   for (const candidate of new Set(candidates)) {
     const matching = assets.filter((asset) => {
-      const name = String(asset.name ?? "");
-      return name.endsWith(".zip") && name.includes(`-${candidate}-win-x64`);
+      const name = String(asset.name ?? "").toLowerCase();
+      return IS_WINDOWS
+        ? name.endsWith(".zip") && name.includes(`-${candidate}-win-x64`)
+        : name.endsWith(".tar.gz") && !name.includes("-win-") && name.includes(`-${candidate}-x64`);
     });
     if (matching.length > 0) {
       return matching;
@@ -177,7 +310,7 @@ function assetGroup(assets, target) {
 }
 
 function splitParts(assets) {
-  const partPattern = /^(.*)\.part(\d+)-of-(\d+)\.zip$/i;
+  const partPattern = /^(.*)\.part(\d+)-of-(\d+)\.(?:zip|tar\.gz)$/i;
   const groups = new Map();
   for (const asset of assets) {
     const name = String(asset.name ?? "");
@@ -210,6 +343,12 @@ export async function latestThennoiseRelease() {
 }
 
 export async function resolveThennoiseInstall() {
+  if (!IS_WINDOWS && PLATFORM !== "linux") {
+    throw new Error(`TheNoise 没有支持 ${platformLabel()} ${process.arch} 的官方发行包`);
+  }
+  if (process.arch !== "x64") {
+    throw new Error(`TheNoise 没有支持 ${platformLabel()} ${process.arch} 的官方发行包`);
+  }
   const target = detectTarget();
   if (target === null) {
     throw new Error("无法识别当前显卡架构；设置 THENOISE_TARGET 为 gfx1152、gfx1151 或 cuda 后重试");
@@ -217,7 +356,7 @@ export async function resolveThennoiseInstall() {
   const release = await latestGithubRelease("lemonade-sdk/thenoise");
   const assets = assetGroup(release.assets, target);
   if (assets.length === 0) {
-    throw new Error(`TheNoise ${release.name} 没有适用于 ${target} 的 Windows 发行包`);
+    throw new Error(`TheNoise ${release.name} 没有适用于 ${target} 的 ${platformLabel()} x86_64 发行包`);
   }
   const parts = splitParts(assets);
   if (parts.length === 0) {
@@ -229,6 +368,7 @@ export async function resolveThennoiseInstall() {
     label: `TheNoise ${release.name}（${target}）`,
     version: String(release.tag_name ?? release.name ?? ""),
     url: parts[0].browser_download_url,
+    archive: IS_WINDOWS ? "zip" : "tar.gz",
     mirrors: ["https://ghfast.top/"],
     bytes: parts.reduce((sum, asset) => sum + (Number(asset.size) || 0), 0),
     sha256,

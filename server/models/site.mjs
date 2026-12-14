@@ -22,6 +22,7 @@ import {
 } from "../integrations/civitai.mjs";
 import { downloadFile, enqueue, listTasks, taskBySubject } from "../downloads/index.mjs";
 import { MODEL_EXTENSIONS, modelRoots, rootById, safeModelPath } from "./roots.mjs";
+import { safeFileName } from "./filenames.mjs";
 import { modelFileNamed, scanModelResources } from "../resources/index.mjs";
 import { validatorFor } from "../core/safetensors.mjs";
 
@@ -33,15 +34,6 @@ export const MODEL_CATEGORIES = new Set([
   "upscale_models",
   "controlnet",
 ]);
-
-function safeFileName(value) {
-  const base = path.basename(String(value ?? "").replace(/\\/g, "/"));
-  const cleaned = base.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim();
-  if (cleaned === "" || cleaned === "." || cleaned === "..") {
-    throw new Error("文件名无效");
-  }
-  return cleaned;
-}
 
 function modelFile(file) {
   if (file === null || typeof file !== "object") {

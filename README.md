@@ -27,7 +27,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 ### 功能
 
 - **多后端生成**：ComfyUI、stable-diffusion.cpp、TheNoise、VigenFlow 与 Ryzen AI 使用同一套请求、作业与结果模型；默认通道按硬件厂商与已安装引擎排序。
-- **硬件适配**：ComfyUI 按实际 PyTorch 后端使用 NVIDIA CUDA、AMD ROCm、Intel XPU 或 Apple Metal；TheNoise 区分 NVIDIA CUDA 与 AMD ROCm；stable-diffusion.cpp 走 Vulkan；VigenFlow 与 Ryzen AI 仅在 AMD NPU 上提供。
+- **硬件适配**：ComfyUI 按实际 PyTorch 后端使用 NVIDIA CUDA、AMD ROCm、Intel XPU 或 Apple Metal；TheNoise 区分 NVIDIA CUDA 与 AMD ROCm；stable-diffusion.cpp 默认走 Vulkan，Linux 也可选 ROCm 或 CPU；VigenFlow 在 AMD NPU 上提供，Ryzen AI 仅限 Windows AMD NPU。
 - **Intel OpenVINO**：OpenVINO GenAI 专用通道加载 OpenVINO IR 模型目录，使用 Intel GPU、NPU 或 CPU 推理。模型管理提供 Stable Diffusion 1.5、LCM Dreamshaper v7、SDXL Base 1.0、DreamShaper 8 Inpainting、Juggernaut XL v9 与 FLUX.1 schnell 的官方预转换模型，按 FP16、INT8 或 INT4 选择并直接下载；本地转换的目录放入 `models/openvino/` 后也会自动进入模型选择器。
 - **模型与运行方式**：创作画布顶部只列出依赖就绪、当前可直接运行的方式；缺少权重或引擎的模型留在模型管理中处理。同一模型可以挂 TheNoise、ComfyUI、VigenFlow、Ryzen AI 等不同运行方式，并分别保存默认参数。
 - **TheNoise 官方配方**：配方不随代码分发；模型管理里的「更新 TheNoise 配方」通过统一下载管理器从官方仓库同步最新清单到数据目录，并复用已安装的文本编码器、VAE 与同名主模型。首次使用 TheNoise 模型前同步一次。
@@ -90,15 +90,16 @@ flowchart LR
 ### 运行环境
 
 - Windows 10 / 11 x64 为完整支持平台。
-- Linux / macOS 可运行 Node.js 服务、浏览器界面与 ComfyUI 通道；Intel OpenVINO GenAI 在 Windows 与 Linux 上可用。
-- TheNoise、stable-diffusion.cpp、VigenFlow 与 Ryzen AI 的官方运行包目前只提供 Windows 版本；这些引擎会在其他平台标记为不可用。
+- Linux 支持 Node.js 服务、浏览器界面、ComfyUI、OpenVINO GenAI、stable-diffusion.cpp（Vulkan / ROCm / CPU）、TheNoise（CUDA / ROCm）与 VigenFlow（Ubuntu XDNA2 NPU）。
+- macOS 支持 Node.js 服务、浏览器界面与 ComfyUI；OpenVINO 与 Linux 专用引擎不提供 macOS 运行时。
+- Ryzen AI 仅支持 Windows 官方安装。
 - Node.js 24 或更新版本。
 - 至少一个可用的推理后端及其运行时。
 - 不需要 `npm install`，项目没有第三方 Node.js 依赖。
 
-ComfyUI 可以独立安装；Windows 上工作台会从 ComfyUI Desktop 的常见位置发现它，Linux 与 macOS 可以用 `COMFYUI_DIR` 指向安装目录，或放在 `~/ComfyUI`、`~/Documents/ComfyUI`。OpenVINO GenAI 在引擎面板内安装；stable-diffusion.cpp、TheNoise 与 VigenFlow 可以在界面内安装或指定已有运行时；后三者的官方运行时目前只提供 Windows 版本。stable-diffusion.cpp 按需启动，不再随工作台启动。
+ComfyUI 可以独立安装；Windows 上工作台会从 ComfyUI Desktop 的常见位置发现它，Linux 与 macOS 可以用 `COMFYUI_DIR` 指向安装目录，或放在 `~/ComfyUI`、`~/Documents/ComfyUI`。OpenVINO GenAI 在引擎面板内创建 Python venv 并安装；stable-diffusion.cpp、TheNoise 与 VigenFlow 可以在界面内安装或指定已有运行时。Windows 使用官方 Windows 包，Linux 使用官方 Linux / Ubuntu 包（VigenFlow 仅 Ubuntu XDNA2 NPU）。stable-diffusion.cpp 按需启动，不再随工作台启动。
 
-Ryzen AI 使用 AMD 官方安装的 GenAI-SD 与 `ryzen-ai-<版本>` Python 环境，工作台自动识别 `C:\Program Files\RyzenAI` 下的版本目录。生成时启动一次性进程，结束后释放 NPU 内存；官方权重缓存在 `data/ryzenai-models`，也可以用 `IGPU_DRAW_RYZENAI_MODELS` 指向其他目录。
+Ryzen AI 仅支持 Windows：使用 AMD 官方安装的 GenAI-SD 与 `ryzen-ai-<版本>` Python 环境，工作台自动识别 `C:\Program Files\RyzenAI` 下的版本目录；其他平台会在模型页签标记为当前平台不可用。生成时启动一次性进程，结束后释放 NPU 内存；官方权重缓存在 `data/ryzenai-models`，也可以用 `IGPU_DRAW_RYZENAI_MODELS` 指向其他目录。
 
 ### 快速开始
 
@@ -120,7 +121,7 @@ chmod +x start.sh
 ./start.sh
 ```
 
-`start.sh` 默认使用项目内的 `models/`、`engines/` 与 `data/`，并支持 `MODEL_DIR`、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA`、`PORT` 覆盖。
+`start.sh` 与 `node server/index.mjs` 使用相同的源码默认目录：模型目录为仓库同级的 `models`，引擎与数据目录为项目内的 `engines`、`data`。分发包的启动脚本则默认使用包内的 `models`、`engines`、`data`。两种用法都支持 `MODEL_DIR`、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA`、`PORT` 覆盖。
 
 然后访问 <http://127.0.0.1:8765>。
 
@@ -133,7 +134,7 @@ node tools/build-dist.mjs --target linux --slim
 node tools/build-dist.mjs --target darwin --slim
 ```
 
-Windows 输出 ZIP，Linux 与 macOS 输出 `.tar.gz`，同时给出 SHA-256。目标系统默认是当前系统；跨平台构建使用 `--target`，并且必须加 `--slim`。便携包的启动脚本使用包内 `node` 或 `node.exe`，模型和引擎通过包内 `models/`、`engines/` 目录管理，也可以用环境变量指向其他位置。模型权重、引擎运行时、配置、结果和下载缓存不会打进分发包。
+Windows 输出 ZIP，Linux 与 macOS 输出 `.tar.gz`，同时给出 SHA-256。目标系统默认是当前系统；跨平台构建使用 `--target`，并且必须加 `--slim`。便携包的启动脚本使用包内 `node` 或 `node.exe`，模型和引擎通过包内 `models/`、`engines/` 目录管理，也可以用环境变量指向其他位置。模型权重、引擎运行时、配置、结果和下载缓存不会打进分发包。Linux 分发包含工作台代码、浏览器界面与上述引擎的接入，引擎运行时仍需按需从官方发行版安装。
 
 Linux 与 macOS 的包解压后执行 `chmod +x start.sh && ./start.sh`。
 
@@ -149,13 +150,9 @@ Linux 与 macOS 的包解压后执行 `chmod +x start.sh && ./start.sh`。
 
 ### 模型目录
 
-默认工作台模型目录：
+默认工作台模型目录是仓库根目录同级的 `models`（仓库内写作 `../models`，Windows 上等价于 `..\models`）。Linux 与 macOS 的完整路径示例是 `/home/<用户>/models` 或 `/Users/<用户>/models`。
 
-```text
-..\models
-```
-
-可以通过 `MODEL_DIR` 指向其他位置。目录约定：
+源码启动（`./start.sh` 或 `node server/index.mjs`）默认使用仓库同级的 `models`；分发包默认使用包内的 `models`。可以通过 `MODEL_DIR` 指向其他位置，支持绝对路径、相对启动目录的路径和 `~/models` 这类家目录写法。引擎与数据目录默认分别是项目（或分发包）内的 `engines`、`data`，可用 `IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA` 覆盖。目录约定：
 
 ```text
 models/
@@ -169,7 +166,11 @@ models/
 └─ loras/
 ```
 
-ComfyUI 使用自己的 `models` 目录；工作台会按平台发现 ComfyUI 安装，也会读取 `extra_model_paths.yaml` 中的额外路径。模型站点下载时可以选择工作台目录或 ComfyUI 目录。
+ComfyUI 使用自己的 `models` 目录；工作台会按平台发现 ComfyUI 安装，也会读取 `extra_model_paths.yaml` 中的额外路径。`base_path` 与各分类路径都支持 `~/` 家目录写法和相对 ComfyUI 安装目录的路径；符号链接目录会被跟随，隐藏目录（`.` 开头）不进入模型清单。模型站点下载时可以选择工作台目录或 ComfyUI 目录。
+
+模型页签的「打开目录」与下载管理器的「打开目录」使用系统命令：Windows 调用 `explorer.exe`，macOS 调用 `open`，Linux 调用 `xdg-open`。命令缺失或启动失败时界面会显示错误与目标路径，不会中断服务；Linux 上需要安装提供 `xdg-open` 的 `xdg-utils`。
+
+本地 LoRA 统一放在模型目录下的 `loras/`（默认 `../models/loras`）；Civitai 下载放在 `loras/civitai/<基础模型>/`。本机导入支持绝对路径与 `~/` 家目录写法，空格、Unicode 与符号链接路径按目标文件校验。站点文件名会统一清洗（路径分隔符、控制字符、Windows 保留名、UTF-8 长度上限），Linux 上不会因为超长或冒号等字符失败。文件名匹配按平台处理：Windows 与 macOS 默认不区分大小写，Linux 区分。ComfyUI 没有通过 `extra_model_paths.yaml` 指向工作台 LoRA 目录时，工作台会在其 `models/loras/igpu-draw` 建立目录链接（Linux/macOS 用符号链接，Windows 用目录联接）；已有正确链接不再重复创建，指向其他位置会明确报错而不是覆盖。
 
 ComfyUI 的 Python 环境需要安装对应厂商的 PyTorch：NVIDIA 使用 CUDA 轮子，AMD 使用 ROCm 轮子，Intel 使用 XPU 轮子，macOS 使用 Metal。工作台启动 ComfyUI 时读取 `torch.version.cuda`、`torch.version.hip`、`torch.xpu` 与 `torch.backends.mps`，按实际后端生成参数；探测不适配时可用 `IGPU_DRAW_COMFYUI_BACKEND` 覆盖。
 OpenVINO GenAI 是 Intel 专用通道。引擎面板会使用 `OPENVINO_PYTHON` 指定的 Python 创建 `engines/openvino` 虚拟环境并安装 `openvino-genai`；请选择 OpenVINO 支持的 Python 版本（例如 3.10–3.13），也可以通过 `IGPU_DRAW_ENGINE_OPENVINO` 指向已有环境。
@@ -217,12 +218,20 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
 
 | 引擎 | 默认端口 | 说明 |
 |---|---:|---|
-| OpenVINO GenAI | 11284 | Intel GPU / NPU 原生推理；加载 OpenVINO IR 模型目录 |
-| stable-diffusion.cpp | 1235 | 按需启动；Vulkan 本地权重推理，AMD、NVIDIA 与 Intel 通用 |
-| TheNoise | 8002 | AMD ROCm / NVIDIA CUDA 指令式编辑；官方 Windows 发行包按 GPU 自动选择 |
+| OpenVINO GenAI | 11284 | Intel GPU / NPU 原生推理；加载 OpenVINO IR 模型目录；Linux 使用 Python venv |
+| stable-diffusion.cpp | 1235 | 按需启动；本地权重推理，Windows 为 Vulkan，Linux 可用 Vulkan / ROCm / CPU |
+| TheNoise | 8002 | AMD ROCm / NVIDIA CUDA 指令式编辑；官方 Windows / Linux 发行包按 GPU 自动选择 |
 | ComfyUI | 8188 | 节点式工作流；按实际 PyTorch 后端使用 CUDA、ROCm、XPU 或 Metal |
-| VigenFlow | 11283 | AMD NPU 加速，FLUX.2 Klein 4B 使用此通道 |
-| Ryzen AI | 按需 | AMD 官方 GenAI-SD，不常驻端口；生成时启动并释放 NPU |
+| VigenFlow | 11283 | AMD NPU 加速，FLUX.2 Klein 4B 使用此通道；Linux 为 Ubuntu XDNA2 包 |
+| Ryzen AI | 按需 | AMD 官方 GenAI-SD，不常驻端口；生成时启动并释放 NPU；仅 Windows |
+
+Linux 引擎的系统依赖：
+
+- stable-diffusion.cpp：Ubuntu 24.04 级 glibc、系统 `libvulkan.so.1` 与 GPU ICD；ROCm / CPU 包用 `SD_CPP_BACKEND=rocm|cpu` 选择。
+- TheNoise：`libgomp1`、`libatomic1` 与 amdgpu 驱动；CUDA 包另需 NVIDIA 驱动，大包按分片下载。
+- VigenFlow：Ubuntu 24.04 x86_64、AMD XDNA2 NPU、XRT 2.21+；系统库 `libboost-program-options1.83.0`、`libpng16-16t64`、`libjpeg-turbo8`、`libssl3t64`、`libgomp1`、`libstdc++6`、`zlib1g`、`libuuid1`、`curl`、`ca-certificates`；视频模型另需 ffmpeg。
+- OpenVINO GenAI：Intel GPU / NPU 驱动与 Python 3 venv。
+- 引擎安装：Linux 解压 ZIP 需要 `unzip`，缺失时回退 `python3 -m zipfile`；TheNoise 的 tar.gz 需要 `tar`。
 
 ### 硬件支持
 
@@ -233,9 +242,9 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
 | Intel | OpenVINO GenAI（GPU/NPU）、ComfyUI（XPU） | stable-diffusion.cpp（Vulkan） |
 | Apple | ComfyUI（Metal） | 浏览器界面、模型与 LoRA 管理 |
 
-未检测到厂商或用户手动覆盖时，工作台按 `IGPU_DRAW_GPU_VENDOR`、`IGPU_DRAW_CPU_VENDOR` 与 ComfyUI 实际 PyTorch 后端选择默认通道；不匹配的引擎会标记为「硬件不匹配」，不显示安装与启动操作。TheNoise、stable-diffusion.cpp、VigenFlow 与 Ryzen AI 的官方运行时目前只提供 Windows 版本；ComfyUI 在 Windows、Linux 与 macOS 上可用。
+未检测到厂商或用户手动覆盖时，工作台按 `IGPU_DRAW_GPU_VENDOR`、`IGPU_DRAW_CPU_VENDOR` 与 ComfyUI 实际 PyTorch 后端选择默认通道；不匹配的引擎会标记为「硬件不匹配」，不显示安装与启动操作。Windows 支持全部引擎；Linux 支持 ComfyUI、OpenVINO、stable-diffusion.cpp、TheNoise 与 VigenFlow；macOS 仅支持 ComfyUI 通道；Ryzen AI 仅支持 Windows。
 
-引擎默认安装在 `engines/<id>`。路径可以在引擎面板中设置，保存在 SQLite 本机设置中；设置 `IGPU_DRAW_ENGINES` 可以改变引擎根目录，`IGPU_DRAW_ENGINE_<ID>` 可以覆盖单个引擎路径，例如 `IGPU_DRAW_ENGINE_COMFYUI`、`IGPU_DRAW_ENGINE_VIGENFLOW`。
+引擎默认安装在 `engines/<id>`。VigenFlow 的程序包在 `engines/vigenflow/runtime`，权重根在 `engines/vigenflow/all_model_weights`。路径可以在引擎面板中设置，保存在 SQLite 本机设置中；设置 `IGPU_DRAW_ENGINES` 可以改变引擎根目录，`IGPU_DRAW_ENGINE_<ID>` 可以覆盖单个引擎路径，例如 `IGPU_DRAW_ENGINE_COMFYUI`、`IGPU_DRAW_ENGINE_VIGENFLOW`。
 
 ### 配置
 
@@ -243,7 +252,7 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
 |---|---|---|
 | `PORT` | `8765` | HTTP 服务端口 |
 | `HOST` | `127.0.0.1` | 监听地址；设为 `0.0.0.0` 可供局域网访问 |
-| `MODEL_DIR` | 仓库同级 `models` | 工作台模型根目录 |
+| `MODEL_DIR` | 仓库同级 `models`（分发包为包内 `models`） | 工作台模型根目录 |
 | `IGPU_DRAW_ENGINES` | `./engines` | 引擎根目录 |
 | `IGPU_DRAW_DATA` | `./data` | 统一数据目录：SQLite、生成结果、临时文件与配方缓存 |
 | `IGPU_DRAW_ALLOW_REGISTRATION` | `true` | 是否允许登录页自助注册账号 |
@@ -263,11 +272,12 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
 | `OPENVINO_PYTHON` | `python` / `python3` | 创建 OpenVINO 虚拟环境时使用的 Python |
 | `COMFYUI_ATTENTION` | `auto` | 注意力后端：`auto`、`pytorch` 或 AMD ROCm 下的 `ck` |
 | `THENOISE_TARGET` | 自动检测 | 强制 TheNoise 发行包目标，例如 `gfx1152` 或 `cuda` |
+| `SD_CPP_BACKEND` | `vulkan` | Linux stable-diffusion.cpp 构建：`vulkan`、`rocm` 或 `cpu` |
 | `IGPU_DRAW_RYZENAI_MODELS` | `./data/ryzenai-models` | Ryzen AI GenAI-SD 权重缓存 |
 
 项目根目录的 `.env` 会在服务启动时自动读取；复制 `.env.example` 为 `.env` 后修改。`.env` 中的同名值优先于启动脚本默认值与外部环境变量，且不进入版本库。
 
-TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases) 选择匹配的 Windows 便携包：NVIDIA 使用 CUDA 包，AMD 使用对应 gfx 包；无法识别时可以设置 `THENOISE_TARGET`。大于 2 GB 的发行包会按分片下载、校验后合并。
+TheNoise 安装会读取当前显卡的 PCI 标识（Linux 优先读取 KFD 拓扑的 gfx 目标），从 [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases) 选择匹配的 Windows 或 Linux 便携包：NVIDIA 使用 CUDA 包，AMD 使用对应 gfx 包；无法识别时可以设置 `THENOISE_TARGET`。超过约 1.9 GB 的发行包会按分片下载、校验后合并。
 
 高级运行参数包括 `SD_MAX_VRAM`、`SD_CACHE_MODE`、`COMFYUI_ATTENTION`、`COMFYUI_FAST`、`COMFYUI_TRITON`、`COMFYUI_EASY_CACHE` 等，具体含义见对应后端源码。
 
@@ -344,6 +354,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 | POST | `/api/workflows/copy` | 复制工作流为账号副本 |
 | POST | `/api/workflows/delete` | 删除账号导入的工作流 |
 | POST | `/api/models/attach` | 把已落位的模型文件接入为运行方式 |
+| POST | `/api/models/open` | 在系统文件管理器中打开模型目录 |
 | POST | `/api/loras/import` | 从本机路径导入 LoRA 文件 |
 | POST | `/api/loras/import-upload` | 通过浏览器上传导入 LoRA 文件 |
 | POST | `/api/generate` | 创建生成作业 |
@@ -431,7 +442,7 @@ curl http://127.0.0.1:8765/v1/images/generations \
 ### Features
 
 - **Multiple backends**: ComfyUI, stable-diffusion.cpp, TheNoise, VigenFlow, and Ryzen AI share one request, job, and result model; the default channel is ordered by hardware vendor and installed engines.
-- **Hardware adaptation**: ComfyUI uses NVIDIA CUDA, AMD ROCm, Intel XPU, or Apple Metal according to the installed PyTorch build; TheNoise selects NVIDIA CUDA or AMD ROCm; stable-diffusion.cpp uses Vulkan; VigenFlow and Ryzen AI are available only on AMD NPUs.
+- **Hardware adaptation**: ComfyUI uses NVIDIA CUDA, AMD ROCm, Intel XPU, or Apple Metal according to the installed PyTorch build; TheNoise selects NVIDIA CUDA or AMD ROCm; stable-diffusion.cpp defaults to Vulkan and can use ROCm or CPU on Linux; VigenFlow runs on AMD NPUs, and Ryzen AI is Windows-only on AMD NPUs.
 - **Intel OpenVINO**: a dedicated OpenVINO GenAI channel loads OpenVINO IR model directories and runs on Intel GPU, NPU, or CPU; models under `models/openvino/` enter the picker automatically.
 - **Model runtimes**: the creation picker lists only runtimes with a usable engine and weights; models with missing dependencies stay in model management. One model can expose TheNoise, ComfyUI, VigenFlow, Ryzen AI, and other runtimes with separate defaults.
 - **TheNoise recipes**: recipes are not shipped with the code. “Update TheNoise recipes” in model management syncs the latest catalog through the unified download manager into the data directory and reuses installed text encoders, VAEs, and matching main weights. Sync once before the first TheNoise model run.
@@ -468,15 +479,16 @@ The server is split into core, API, backends, engines, models, generation, gatew
 ### Requirements
 
 - Windows 10 / 11 x64 is the fully supported platform.
-- Linux / macOS can run the Node.js server, browser UI, and ComfyUI channel; Intel OpenVINO GenAI is available on Windows and Linux.
-- The official TheNoise, stable-diffusion.cpp, VigenFlow, and Ryzen AI runtimes are Windows-only; those engines are marked unavailable on other platforms.
+- Linux supports the Node.js server, browser UI, ComfyUI, OpenVINO GenAI, stable-diffusion.cpp (Vulkan / ROCm / CPU), TheNoise (CUDA / ROCm), and VigenFlow (Ubuntu XDNA2 NPU).
+- macOS supports the Node.js server, browser UI, and ComfyUI; OpenVINO and the Linux-only engines have no macOS runtime.
+- Ryzen AI requires the official Windows installation.
 - Node.js 24 or newer.
 - At least one usable inference backend and its runtime.
 - No `npm install`: the project has no third-party Node.js dependencies.
 
-ComfyUI can be installed independently. On Windows the workbench finds ComfyUI Desktop in its usual locations; on Linux and macOS, point `COMFYUI_DIR` at the installation or place it under `~/ComfyUI` or `~/Documents/ComfyUI`. OpenVINO GenAI is installed from the engine panel; stable-diffusion.cpp, TheNoise, and VigenFlow can also be installed or registered there; those official runtimes are currently Windows-only. stable-diffusion.cpp starts on demand instead of at workbench startup.
+ComfyUI can be installed independently. On Windows the workbench finds ComfyUI Desktop in its usual locations; on Linux and macOS, point `COMFYUI_DIR` at the installation or place it under `~/ComfyUI` or `~/Documents/ComfyUI`. OpenVINO GenAI is installed from the engine panel into a Python venv; stable-diffusion.cpp, TheNoise, and VigenFlow can also be installed or registered there. Windows uses the official Windows bundles; Linux uses the official Linux / Ubuntu bundles (VigenFlow is Ubuntu XDNA2 only). stable-diffusion.cpp starts on demand instead of at workbench startup.
 
-Ryzen AI uses the GenAI-SD project and `ryzen-ai-<version>` Python environment from the official AMD installation. The workbench discovers version directories under `C:\Program Files\RyzenAI`. Each generation starts a one-shot process and releases NPU memory when it exits. Official weights are cached in `data/ryzenai-models`; set `IGPU_DRAW_RYZENAI_MODELS` to use another directory.
+Ryzen AI is Windows-only: it uses the GenAI-SD project and `ryzen-ai-<version>` Python environment from the official AMD installation. The workbench discovers version directories under `C:\Program Files\RyzenAI`; other platforms show the models as unavailable. Each generation starts a one-shot process and releases NPU memory when it exits. Official weights are cached in `data/ryzenai-models`; set `IGPU_DRAW_RYZENAI_MODELS` to use another directory.
 
 ### Quick start
 
@@ -498,7 +510,7 @@ chmod +x start.sh
 ./start.sh
 ```
 
-`start.sh` uses project-local `models/`, `engines/`, and `data/`; `MODEL_DIR`, `IGPU_DRAW_ENGINES`, `IGPU_DRAW_DATA`, and `PORT` override them.
+`start.sh` and `node server/index.mjs` share the same source defaults: `models` next to the repository, and `engines`/`data` inside the project. A distribution package instead defaults to its bundled `models`, `engines`, and `data`. Both accept `MODEL_DIR`, `IGPU_DRAW_ENGINES`, `IGPU_DRAW_DATA`, and `PORT` overrides.
 
 Open <http://127.0.0.1:8765>.
 
@@ -511,7 +523,7 @@ node tools/build-dist.mjs --target linux --slim
 node tools/build-dist.mjs --target darwin --slim
 ```
 
-Windows outputs a ZIP; Linux and macOS output `.tar.gz`; both include a SHA-256 file. The target defaults to the current system. Cross-platform builds use `--target` and require `--slim`. The portable launcher uses its bundled `node` or `node.exe` and local `models/`, `engines/`, and `data/` directories; environment variables can point elsewhere. Model weights, engine runtimes, data, and download caches are excluded.
+Windows outputs a ZIP; Linux and macOS output `.tar.gz`; both include a SHA-256 file. The target defaults to the current system. Cross-platform builds use `--target` and require `--slim`. The portable launcher uses its bundled `node` or `node.exe` and local `models/`, `engines/`, and `data/` directories; environment variables can point elsewhere. Model weights, engine runtimes, data, and download caches are excluded. The Linux package contains the workbench and engine integrations; each engine runtime is still installed on demand from its official release.
 
 On Linux and macOS, extract the package and run `chmod +x start.sh && ./start.sh`.
 
@@ -527,13 +539,13 @@ First run:
 
 ### Model layout
 
-Default workbench model root:
+Default workbench model root (relative to the repository root):
 
 ```text
-..\models
+../models
 ```
 
-Override it with `MODEL_DIR`. Directory convention:
+Source runs (`./start.sh` or `node server/index.mjs`) default to `models` next to the repository; a distribution package defaults to its bundled `models`. Override it with `MODEL_DIR`; absolute paths, paths relative to the working directory, and `~/models` are accepted. On Windows this is `..\models`, and on Linux it is typically `/home/<user>/models`. Engine and data directories default to `engines` and `data` inside the project or package, overridable with `IGPU_DRAW_ENGINES` and `IGPU_DRAW_DATA`. Directory convention:
 
 ```text
 models/
@@ -547,7 +559,11 @@ models/
 └─ loras/
 ```
 
-ComfyUI uses its own `models` directory. The workbench discovers the ComfyUI installation per platform and also reads additional paths from `extra_model_paths.yaml`. Model downloads can target either the workbench root or the ComfyUI root.
+ComfyUI uses its own `models` directory. The workbench discovers the ComfyUI installation per platform and also reads additional paths from `extra_model_paths.yaml`; both `base_path` and category paths accept `~/` and paths relative to the ComfyUI installation. Symlinked directories are followed and dot-directories are skipped. Model downloads can target either the workbench root or the ComfyUI root.
+
+“Open directory” in the model tab and download manager uses the system command: `explorer.exe` on Windows, `open` on macOS, and `xdg-open` on Linux. If the command is missing or fails to launch, the UI shows the error and target path instead of crashing; Linux needs `xdg-utils` for `xdg-open`.
+
+Local LoRAs live in `loras/` under the model root (default `../models/loras`); Civitai downloads go to `loras/civitai/<base-model>/`. Local import accepts absolute paths and `~/`, including spaces, Unicode, and symlinked sources. Site filenames are sanitized uniformly (path separators, control characters, Windows reserved names, UTF-8 length limit), so Linux does not fail on long names or characters such as `:`. Name matching follows the platform: Windows and macOS are case-insensitive by default, Linux is case-sensitive. When ComfyUI does not already map the workbench LoRA directory through `extra_model_paths.yaml`, the workbench creates `models/loras/igpu-draw` as a symlink (Linux/macOS) or directory junction (Windows); an existing correct link is reused and a conflicting one raises a clear error instead of being overwritten.
 
 ComfyUI needs a PyTorch build for the installed GPU: CUDA for NVIDIA, ROCm for AMD, XPU for Intel, and Metal on macOS. When launching ComfyUI, the workbench reads `torch.version.cuda`, `torch.version.hip`, `torch.xpu`, and `torch.backends.mps` and builds its arguments for the detected backend; set `IGPU_DRAW_COMFYUI_BACKEND` to override.
 
@@ -595,12 +611,20 @@ Place the converted directory at `models/openvino/<name>`; it is discovered auto
 
 | Engine | Default port | Notes |
 |---|---:|---|
-| OpenVINO GenAI | 11284 | Native Intel GPU / NPU inference; loads OpenVINO IR model directories |
-| stable-diffusion.cpp | 1235 | Starts on demand; Vulkan local-weight inference for AMD, NVIDIA, and Intel |
-| TheNoise | 8002 | AMD ROCm / NVIDIA CUDA instruction-style editing; the official Windows bundle is selected for the GPU |
+| OpenVINO GenAI | 11284 | Native Intel GPU / NPU inference; loads OpenVINO IR model directories; Python venv on Linux |
+| stable-diffusion.cpp | 1235 | Starts on demand; local-weight inference, Vulkan on Windows and Vulkan / ROCm / CPU on Linux |
+| TheNoise | 8002 | AMD ROCm / NVIDIA CUDA instruction-style editing; the official Windows or Linux bundle is selected for the GPU |
 | ComfyUI | 8188 | Node workflows; uses CUDA, ROCm, XPU, or Metal according to the installed PyTorch build |
-| VigenFlow | 11283 | AMD NPU acceleration; FLUX.2 Klein 4B uses this channel |
-| Ryzen AI | on demand | Official AMD GenAI-SD; no persistent port; starts per generation and releases the NPU |
+| VigenFlow | 11283 | AMD NPU acceleration; FLUX.2 Klein 4B uses this channel; Ubuntu XDNA2 bundle on Linux |
+| Ryzen AI | on demand | Official AMD GenAI-SD; no persistent port; starts per generation and releases the NPU; Windows only |
+
+Linux runtime dependencies:
+
+- stable-diffusion.cpp: Ubuntu 24.04-class glibc, system `libvulkan.so.1` and a GPU ICD; select the ROCm or CPU bundle with `SD_CPP_BACKEND=rocm|cpu`.
+- TheNoise: `libgomp1`, `libatomic1`, and the amdgpu driver; CUDA bundles also need the NVIDIA driver, and large bundles are split into parts.
+- VigenFlow: Ubuntu 24.04 x86_64, AMD XDNA2 NPU, and XRT 2.21+; system packages `libboost-program-options1.83.0`, `libpng16-16t64`, `libjpeg-turbo8`, `libssl3t64`, `libgomp1`, `libstdc++6`, `zlib1g`, `libuuid1`, `curl`, and `ca-certificates`; ffmpeg is needed for video models.
+- OpenVINO GenAI: Intel GPU / NPU drivers and a Python 3 venv.
+- Engine installation: extracting Linux ZIPs needs `unzip`, with a `python3 -m zipfile` fallback; TheNoise tar.gz bundles need `tar`.
 
 ### Hardware support
 
@@ -611,9 +635,9 @@ Place the converted directory at `models/openvino/<name>`; it is discovered auto
 | Intel | OpenVINO GenAI (GPU/NPU), ComfyUI (XPU) | stable-diffusion.cpp (Vulkan) |
 | Apple | ComfyUI (Metal) | Browser UI, model and LoRA management |
 
-When no vendor is detected or overridden, the workbench selects the default channel from `IGPU_DRAW_GPU_VENDOR`, `IGPU_DRAW_CPU_VENDOR`, and the actual ComfyUI PyTorch backend. Incompatible engines show as “hardware mismatch” and expose no install or start action. The official TheNoise, stable-diffusion.cpp, VigenFlow, and Ryzen AI runtimes are currently Windows-only; ComfyUI runs on Windows, Linux, and macOS.
+When no vendor is detected or overridden, the workbench selects the default channel from `IGPU_DRAW_GPU_VENDOR`, `IGPU_DRAW_CPU_VENDOR`, and the actual ComfyUI PyTorch backend. Incompatible engines show as “hardware mismatch” and expose no install or start action. Windows supports every engine; Linux supports ComfyUI, OpenVINO, stable-diffusion.cpp, TheNoise, and VigenFlow; macOS supports the ComfyUI channel only; Ryzen AI is Windows-only.
 
-Engines live under `engines/<id>` by default. Paths can be set in the engine panel and are stored in SQLite machine settings; `IGPU_DRAW_ENGINES` changes the engine root, and `IGPU_DRAW_ENGINE_<ID>` overrides a single path, such as `IGPU_DRAW_ENGINE_COMFYUI` or `IGPU_DRAW_ENGINE_VIGENFLOW`.
+Engines live under `engines/<id>` by default. VigenFlow's package lives in `engines/vigenflow/runtime`, and its weight root is `engines/vigenflow/all_model_weights`. Paths can be set in the engine panel and are stored in SQLite machine settings; `IGPU_DRAW_ENGINES` changes the engine root, and `IGPU_DRAW_ENGINE_<ID>` overrides a single path, such as `IGPU_DRAW_ENGINE_COMFYUI` or `IGPU_DRAW_ENGINE_VIGENFLOW`.
 
 ### Configuration
 
@@ -621,7 +645,7 @@ Engines live under `engines/<id>` by default. Paths can be set in the engine pan
 |---|---|---|
 | `PORT` | `8765` | HTTP port |
 | `HOST` | `127.0.0.1` | Listen address; set `0.0.0.0` for LAN access |
-| `MODEL_DIR` | sibling `models` | Workbench model root |
+| `MODEL_DIR` | sibling `models` (bundled `models` in a package) | Workbench model root |
 | `IGPU_DRAW_ENGINES` | `./engines` | Engine root |
 | `IGPU_DRAW_DATA` | `./data` | Unified data directory: SQLite, results, temporary files, and recipe cache |
 | `IGPU_DRAW_ALLOW_REGISTRATION` | `true` | Allow self-registration from the login screen |
@@ -641,11 +665,12 @@ Engines live under `engines/<id>` by default. Paths can be set in the engine pan
 | `OPENVINO_PYTHON` | `python` / `python3` | Python used to create the OpenVINO virtual environment |
 | `COMFYUI_ATTENTION` | `auto` | Attention backend: `auto`, `pytorch`, or `ck` on AMD ROCm |
 | `THENOISE_TARGET` | auto-detected | Force the TheNoise bundle target, such as `gfx1152` or `cuda` |
+| `SD_CPP_BACKEND` | `vulkan` | Linux stable-diffusion.cpp bundle: `vulkan`, `rocm`, or `cpu` |
 | `IGPU_DRAW_RYZENAI_MODELS` | `./data/ryzenai-models` | Ryzen AI GenAI-SD weight cache |
 
 A `.env` file in the project root is loaded automatically at startup. Copy `.env.example` to `.env` and edit it; values in `.env` take precedence over same-named start-script defaults and external environment variables, and `.env` is excluded from version control.
 
-TheNoise installation reads the PCI identity of the GPU and selects the matching Windows portable bundle from [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases): CUDA for NVIDIA and the matching gfx bundle for AMD. Set `THENOISE_TARGET` when detection is not possible. Bundles larger than 2 GB are downloaded in parts, verified, and joined before extraction.
+TheNoise installation reads the GPU identity (on Linux it prefers the KFD topology's gfx target) and selects the matching Windows or Linux portable bundle from [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases): CUDA for NVIDIA and the matching gfx bundle for AMD. Set `THENOISE_TARGET` when detection is not possible. Bundles larger than about 1.9 GB are downloaded in parts, verified, and joined before extraction.
 
 Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTENTION`, `COMFYUI_FAST`, `COMFYUI_TRITON`, and `COMFYUI_EASY_CACHE`. See the backend modules for details.
 

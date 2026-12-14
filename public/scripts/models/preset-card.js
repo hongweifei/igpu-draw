@@ -115,6 +115,9 @@ async function requestOpenvino(preset, button) {
 }
 
 function statusFor(preset) {
+  if (preset.platformSupported === false) {
+    return { text: "当前平台不可用", kind: "missing" };
+  }
   if (presetLoaded(preset)) {
     return { text: "已装载", kind: "ready" };
   }
@@ -194,6 +197,9 @@ function recipeAction(preset, sources) {
 
 function actionsFor(preset, sources) {
   const actions = [];
+  if (preset.platformSupported === false) {
+    return actions;
+  }
   if (presetLoaded(preset)) {
     actions.push({
       label: "卸载",
@@ -287,9 +293,12 @@ export function buildPresetCard(preset, sources, modelLabel, options = {}) {
     ? base
     : (variant !== "" && variant !== base ? variant : "默认运行方式");
   const variantText = options.flat === true && variant !== "" && variant !== base ? variant : "";
-  const details = preset.requirements
-    .filter((item) => !(item.managed === true && item.present !== true))
-    .map((item) => buildRequirement(item, sources));
+  const supported = preset.platformSupported !== false;
+  const details = supported
+    ? preset.requirements
+      .filter((item) => !(item.managed === true && item.present !== true))
+      .map((item) => buildRequirement(item, sources))
+    : [];
   return buildModelCard({
     flat: options.flat === true,
     title,
@@ -300,7 +309,7 @@ export function buildPresetCard(preset, sources, modelLabel, options = {}) {
       ...(preset.custom === true ? [{ text: "自定义", kind: "custom" }] : []),
     ],
     status: statusFor(preset),
-    note: preset.note,
+    note: supported ? preset.note : "当前平台不提供该引擎的运行时，模型会从选择器中隐藏。",
     facts: factsFor(preset),
     details,
     actions: actionsFor(preset, sources).filter((action) => !action.adminOnly || isAdmin()),

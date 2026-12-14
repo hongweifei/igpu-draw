@@ -5,6 +5,7 @@
 
 import path from "node:path";
 import { missingLoras } from "../backends/vigenflow-loras.mjs";
+import { normalizeFsText } from "../core/platform.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
 import { downloadFile, enqueue, resumeTask, taskBySubject } from "../downloads/index.mjs";
 
@@ -41,9 +42,11 @@ function matching(entries, file) {
   if (typeof file !== "string" || file === "") {
     return entries;
   }
-  const wanted = path.basename(file);
+  const wanted = normalizeFsText(path.basename(file));
+  const exact = normalizeFsText(file);
   return entries.filter(
-    (entry) => entry.file === file || path.basename(entry.file) === wanted,
+    (entry) => typeof entry.file === "string"
+      && (normalizeFsText(entry.file) === exact || normalizeFsText(path.basename(entry.file)) === wanted),
   );
 }
 

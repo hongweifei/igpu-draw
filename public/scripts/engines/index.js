@@ -11,6 +11,21 @@ import { create, makeButton } from "../core/ui.js";
 
 const versionChecks = new Map();
 let checkingVersions = false;
+// /api/engines 上报当前服务端平台；缺失时路径示例保持中立。
+let enginePlatform = null;
+
+function pathPlaceholder() {
+  if (enginePlatform === "win32") {
+    return "C:\\ComfyUI";
+  }
+  if (enginePlatform === "darwin") {
+    return "/Applications/ComfyUI";
+  }
+  if (enginePlatform === "linux") {
+    return "/opt/ComfyUI";
+  }
+  return "引擎目录";
+}
 
 function stateBadge(engine) {
   if (engine.supported === false) {
@@ -32,7 +47,7 @@ function buildPathConfig(engine) {
   const row = create("div", "engine-path-config");
   const input = create("input");
   input.type = "text";
-  input.placeholder = "引擎目录，例如 C:\\ComfyUI";
+  input.placeholder = `引擎目录，例如 ${pathPlaceholder()}`;
   input.setAttribute("aria-label", `${engine.label} 目录`);
   input.value = engine.source === "配置指定" ? engine.directory : "";
   const button = makeButton(engine.installed ? "更改路径" : "设置路径", "ghost small", async () => {
@@ -136,7 +151,7 @@ function buildEngineItem(engine) {
   }
 
   if (engine.supported === false) {
-    item.append(create("p", "hint", "该引擎只提供 Windows 运行时，当前平台不可用。"));
+    item.append(create("p", "hint", "该引擎没有当前平台的官方运行时。"));
     return item;
   }
   if (engine.compatible === false) {
@@ -361,6 +376,9 @@ export async function refreshEngines() {
   } catch (error) {
     setStatus("引擎状态读取失败", error.message);
     return;
+  }
+  if (typeof payload.platform === "string" && payload.platform !== "") {
+    enginePlatform = payload.platform;
   }
   el.engineList.innerHTML = "";
   if (payload.hardware !== undefined) {

@@ -7,6 +7,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { MODEL_DIR } from "../core/paths.mjs";
+import { expandHome } from "../core/platform.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { openvinoModelRoot } from "./openvino/paths.mjs";
 
@@ -70,14 +71,25 @@ function extraPaths(home) {
   }
 
   const paths = [];
+  const seen = new Set();
   for (const section of sections) {
+    const baseValue = section.basePath === null ? "" : unquote(section.basePath);
+    const expandedBase = expandHome(baseValue);
     const base = section.basePath === null
       ? home
-      : path.isAbsolute(section.basePath)
-        ? section.basePath
-        : path.resolve(home, section.basePath);
+      : path.isAbsolute(expandedBase)
+        ? path.normalize(expandedBase)
+        : path.resolve(home, expandedBase);
     for (const entry of section.entries) {
-      const directory = path.isAbsolute(entry.value) ? entry.value : path.resolve(base, entry.value);
+      const expanded = expandHome(entry.value);
+      const directory = path.isAbsolute(expanded)
+        ? path.normalize(expanded)
+        : path.resolve(base, expanded);
+      const key = `${entry.category}\u0000${directory}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
       paths.push({ category: entry.category, directory });
     }
   }
@@ -109,14 +121,16 @@ export function modelRoots() {
   const location = engine === null ? null : locateEngine(engine);
   if (location !== null) {
     const directory = path.join(location.directory, "models");
+    const primaryExists = existsSync(directory);
+    const extras = extraPaths(location.directory);
     roots.push({
       id: "comfyui",
       label: "ComfyUI 模型",
       directory,
       owner: "ComfyUI",
-      available: true,
-      primaryExists: existsSync(directory),
-      extraPaths: extraPaths(location.directory),
+      available: primaryExists || extras.some((item) => existsSync(item.directory)),
+      primaryExists,
+      extraPaths: extras,
     });
   }
   return roots;
@@ -184,6 +198,9 @@ export function safeModelPath(root, value) {
     throw new Error("缺少模型路径");
   }
   const normalized = value.trim().replace(/\\/g, "/");
+  if (normalized.includes("\u0000")) {
+    throw new Error("模型路径包含非法字符");
+  }
   if (path.isAbsolute(normalized) || normalized.startsWith("../") || normalized.includes("/../")) {
     throw new Error("模型路径必须位于模型目录内");
   }

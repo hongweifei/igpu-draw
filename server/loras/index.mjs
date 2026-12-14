@@ -15,6 +15,7 @@ import { configMapsLoraDir, ensureLoraLink, LORA_LINK_NAME } from "../backends/c
 import { ensure as ensureVigenflow, models as vigenflowModels } from "../backends/vigenflow.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { sleep } from "../core/util.mjs";
+import { normalizeFsText } from "../core/platform.mjs";
 import { allLoraFiles, loraFilePage, loraFilesByPaths, scanLoraResources } from "../resources/index.mjs";
 
 
@@ -75,7 +76,7 @@ function localChannelItem(item, channel) {
 }
 
 function normalizeName(value) {
-  return value.replace(/\\/g, "/").toLowerCase();
+  return normalizeFsText(value);
 }
 
 // ComfyUI 返回的名称里，已经可以看到 iGPU Draw 文件的两种形式：

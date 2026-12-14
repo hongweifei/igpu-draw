@@ -8,6 +8,7 @@ import { byEngine } from "../backends/index.mjs";
 import { installEngine, installState } from "./installer.mjs";
 import { enginePriority, hardwareProfile } from "../core/hardware.mjs";
 import { ENGINES, configureEnginePath, engineCompatible, engineStates, engineSupported, findEngine } from "./registry.mjs";
+import { PLATFORM, platformLabel } from "./platform.mjs";
 import { installedVersion } from "./version.mjs";
 import { prepareStates, prepareWeights, weightModels } from "./weights.mjs";
 
@@ -27,6 +28,8 @@ export async function enginesView() {
     return view;
   });
   return {
+    platform: PLATFORM,
+    platformLabel: platformLabel(),
     hardware,
     engines: engines.sort((left, right) => enginePriority(left.id, hardware) - enginePriority(right.id, hardware)),
     installs: Object.fromEntries(ENGINES.map((engine) => [engine.id, installState(engine.id)])),
@@ -41,7 +44,7 @@ export async function engineAction(id, action, body) {
     throw new Error(`未知的引擎：${id}`);
   }
   if (!engineSupported(engine)) {
-    throw new Error(`${engine.label} 不支持当前平台：${process.platform}`);
+    throw new Error(`${engine.label} 不支持当前平台：${platformLabel()}`);
   }
   if (action !== "stop" && !engineCompatible(engine)) {
     throw new Error(`${engine.label} 与当前硬件不匹配`);

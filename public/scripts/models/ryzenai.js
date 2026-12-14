@@ -75,8 +75,9 @@ function renderCard(card, item) {
   const variant = variantLabel(item);
   const base = item.modelLabel ?? item.label;
   const flat = card.dataset.flat === "true";
+  const supported = item.platformSupported !== false;
   const actions = [];
-  if (!isAdmin() && !item.installed) {
+  if (supported && !isAdmin() && !item.installed) {
     if (requestedRyzen.has(item.id)) {
       actions.push({ label: "已提交申请", primary: true, disabled: true });
     } else {
@@ -87,7 +88,7 @@ function renderCard(card, item) {
       });
     }
   }
-  if (isAdmin()) {
+  if (supported && isAdmin()) {
     if (job?.running === true) {
       actions.push({
         label: "取消",
@@ -132,8 +133,8 @@ function renderCard(card, item) {
     title: flat ? base : (variant !== "" ? variant : base),
     variant: flat && variant !== "" && variant !== base ? variant : "",
     badges: [{ text: item.channelLabel, kind: "channel" }],
-    status: { text: status.text, kind: status.kind },
-    note: item.note,
+    status: supported ? { text: status.text, kind: status.kind } : { text: "当前平台不可用", kind: "missing" },
+    note: supported ? item.note : "Ryzen AI 官方运行时只提供 Windows 版本，当前平台不可用。",
     facts: [
       `${item.steps} 步`,
       `${item.width} × ${item.height}`,

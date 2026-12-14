@@ -66,6 +66,20 @@ export const CHANNELS = [
   },
 ];
 
+// 通道与引擎标识的对应关系：平台支持与就绪状态都按它判断。
+export const ENGINE_BY_CHANNEL = {
+  thenoise: "thenoise",
+  comfyui: "comfyui",
+  openvino: "openvino",
+  "sd-cpp": "sd-cpp",
+  npu: "vigenflow",
+  ryzenai: "ryzenai",
+};
+
+export function channelEngineId(channel) {
+  return ENGINE_BY_CHANNEL[channel] ?? null;
+}
+
 export function findChannel(id) {
   return CHANNELS.find((channel) => channel.id === id) ?? null;
 }

@@ -543,6 +543,9 @@ export async function loadLoras({ offset = 0, append = false, refresh = false } 
     if (ticket !== modelState.loraRequest) {
       return;
     }
+    if (typeof payload.platform === "string") {
+      modelState.platform = payload.platform;
+    }
     const previous = append ? (modelState.loraView?.items ?? []) : [];
     modelState.loraView = {
       ...payload,

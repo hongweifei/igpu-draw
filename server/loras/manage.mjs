@@ -9,6 +9,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { allPresets } from "../models/catalog.mjs";
 import { LORA_DIR } from "../core/paths.mjs";
+import { platformLabel, PLATFORM } from "../core/platform.mjs";
 import { unregisterLora } from "../backends/vigenflow-loras.mjs";
 import { models as vigenflowModels } from "../backends/vigenflow.mjs";
 import { deleteLoraMetadata, readLoraMetadata } from "./metadata.mjs";
@@ -19,6 +20,9 @@ export function safeLoraPath(value) {
     throw new Error("缺少 LoRA 路径");
   }
   const normalized = value.trim().replace(/\\/g, "/");
+  if (normalized.includes("\u0000")) {
+    throw new Error("LoRA 路径包含非法字符");
+  }
   if (path.isAbsolute(normalized) || normalized.startsWith("../") || normalized.includes("/../")) {
     throw new Error("LoRA 路径必须位于 LoRA 目录内");
   }
@@ -93,6 +97,8 @@ export async function loraManagerView({ offset = 0, limit = 100, q = "", refresh
   });
   const stats = loraStats();
   return {
+    platform: PLATFORM,
+    platformLabel: platformLabel(),
     directory: LORA_DIR,
     count: stats.count,
     totalBytes: stats.totalBytes,

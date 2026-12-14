@@ -6,13 +6,14 @@
 
 import { spawn } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { restoreVigenflowLoras } from "../backends/vigenflow-loras.mjs";
 import { downloadFile, enqueue, taskBySubject } from "../downloads/index.mjs";
 import { killTree } from "./processes.mjs";
-import { ENGINE_MANIFEST, engineHome, enginesDir, findEngine } from "./registry.mjs";
+import { archiveKind, IS_WINDOWS, platformLabel, venvLayout } from "./platform.mjs";
+import { ENGINE_MANIFEST, engineHome, engineSupported, enginesDir, findEngine } from "./registry.mjs";
 
 const DOWNLOAD_DIR = path.join(enginesDir(), ".downloads");
 
@@ -62,14 +63,15 @@ async function resolveInstallRoot(directory, marker) {
   return directory;
 }
 
-function extract(archive, target, signal) {
+// 运行一个外部的解压命令；返回退出码而不把非零退出当成异常，
+// 这样 ZIP 可以在 unzip 不可用或失败时继续尝试 Python。
+function runTool(command, args, signal) {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(new Error("解压已中止"));
       return;
     }
-    const tar = process.platform === "win32" ? "tar.exe" : "tar";
-    const child = spawn(tar, ["-xf", archive, "-C", target], { windowsHide: true });
+    const child = spawn(command, args, { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
     let aborted = false;
     const onAbort = () => {
@@ -82,7 +84,7 @@ function extract(archive, target, signal) {
     };
     signal.addEventListener("abort", onAbort, { once: true });
     child.stderr.on("data", (chunk) => {
-      stderr += chunk.toString();
+      stderr = `${stderr}${chunk}`.slice(-2000);
     });
     child.on("error", (error) => {
       signal.removeEventListener("abort", onAbort);
@@ -90,17 +92,102 @@ function extract(archive, target, signal) {
     });
     child.on("close", (code) => {
       signal.removeEventListener("abort", onAbort);
-      if (aborted) {
+      if (aborted || signal.aborted) {
         reject(new Error("解压已中止"));
         return;
       }
-      if (code === 0) {
-        resolve();
-        return;
-      }
-      reject(new Error(`解压失败（退出码 ${code}）：${stderr.slice(0, 300)}`));
+      resolve({ code, stderr: stderr.trim() });
     });
   });
+}
+
+// Linux 发行包里的 ZIP 没有可用的 tar 实现：优先 unzip（保留 Unix 权限位），
+// 回退到 Python 标准库的 zipfile。两者都不可用时给出可执行的安装提示。
+async function extractZip(archive, target, signal) {
+  let failure = "";
+  const unzip = await runTool("unzip", ["-q", "-o", archive, "-d", target], signal)
+    .catch((error) => error);
+  if (!(unzip instanceof Error)) {
+    if (unzip.code === 0) {
+      return;
+    }
+    failure = unzip.stderr;
+  } else if (unzip.code !== "ENOENT") {
+    throw unzip;
+  }
+  for (const python of ["python3", "python"]) {
+    const result = await runTool(python, ["-m", "zipfile", "-e", archive, target], signal)
+      .catch((error) => error);
+    if (!(result instanceof Error)) {
+      if (result.code === 0) {
+        return;
+      }
+      failure = result.stderr === "" ? failure : result.stderr;
+      continue;
+    }
+    if (result.code !== "ENOENT") {
+      throw result;
+    }
+  }
+  throw new Error(
+    failure === ""
+      ? "解压 ZIP 失败：系统缺少 unzip 与 python3，请先安装 unzip 或 python3"
+      : `解压 ZIP 失败：${failure.slice(0, 300)}`,
+  );
+}
+
+async function extract(archive, target, signal, kind) {
+  // Windows 的 tar.exe 是 bsdtar，能直接展开 ZIP；Linux 交给 unzip/Python。
+  if (kind === "zip" && !IS_WINDOWS) {
+    return extractZip(archive, target, signal);
+  }
+  const result = await runTool(
+    IS_WINDOWS ? "tar.exe" : "tar",
+    [kind === "zip" ? "-xf" : "-xzf", archive, "-C", target],
+    signal,
+  );
+  if (result.code !== 0) {
+    throw new Error(`解压失败（退出码 ${result.code}）：${result.stderr.slice(0, 300)}`);
+  }
+}
+
+// Windows 的 ZIP 本来就没有 Unix 权限位；Linux 用 Python 解压时会丢掉
+// 可执行位，这里按发行包声明的入口补上。.sh 一律可执行。
+function globPattern(pattern) {
+  const escaped = pattern
+    .split("*")
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .join("[^/]*");
+  return new RegExp(`^${escaped}$`);
+}
+
+async function grantExecutables(root, patterns) {
+  if (IS_WINDOWS) {
+    return;
+  }
+  const matchers = (Array.isArray(patterns) ? patterns : []).map(globPattern);
+  const walk = async (directory) => {
+    const entries = await readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      const file = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        await walk(file);
+        continue;
+      }
+      if (!entry.isFile()) {
+        continue;
+      }
+      const relative = path.relative(root, file).split(path.sep).join("/");
+      if (!relative.endsWith(".sh") && !matchers.some((matcher) => matcher.test(relative))) {
+        continue;
+      }
+      const info = await stat(file);
+      if ((info.mode & 0o111) === 0) {
+        await chmod(file, 0o755);
+      }
+    }
+  };
+  await walk(root);
 }
 
 function installView(id, task) {
@@ -183,12 +270,12 @@ function runProcess(command, args, options = {}) {
 }
 
 function openvinoPython(target) {
-  return path.join(target, process.platform === "win32" ? "Scripts" : "bin", process.platform === "win32" ? "python.exe" : "python");
+  return venvLayout(target).python;
 }
 
 async function installPythonEngine(engine, install) {
   const target = engineHome(engine.id);
-  const bootstrap = process.env.OPENVINO_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
+  const bootstrap = process.env.OPENVINO_PYTHON ?? (IS_WINDOWS ? "python" : "python3");
   return enqueue({
     kind: "engine",
     subject: `engine:${engine.id}`,
@@ -227,6 +314,9 @@ export async function installEngine(id) {
   if (engine === null) {
     throw new Error(`未知的引擎：${id}`);
   }
+  if (!engineSupported(engine)) {
+    throw new Error(`${engine.label} 不支持当前平台：${platformLabel()}`);
+  }
   if (engine.install === null) {
     throw new Error(engine.installHint ?? `${engine.label} 没有可自动安装的发行包`);
   }
@@ -241,10 +331,11 @@ export async function installEngine(id) {
     ? install.parts
     : [{ url: install.url, sha256: install.sha256 ?? null, bytes: install.bytes ?? 0 }];
   const target = engineHome(id);
-  const archive = path.join(DOWNLOAD_DIR, `${id}.zip`);
+  const kind = install.archive ?? archiveKind(parts[0].name ?? install.url) ?? "zip";
+  const archive = path.join(DOWNLOAD_DIR, `${id}.${kind === "tar.gz" ? "tar.gz" : "zip"}`);
   const staging = path.join(DOWNLOAD_DIR, `${id}-staging`);
   const partFiles = parts.length > 1
-    ? parts.map((part, index) => path.join(DOWNLOAD_DIR, `${id}.zip.part${String(index + 1).padStart(2, "0")}`))
+    ? parts.map((part, index) => path.join(DOWNLOAD_DIR, `${id}.${kind === "tar.gz" ? "tar.gz" : "zip"}.part${String(index + 1).padStart(2, "0")}`))
     : [];
   const totalBytes = Number(install.bytes) || parts.reduce((sum, part) => sum + (Number(part.bytes) || 0), 0);
 
@@ -301,12 +392,16 @@ export async function installEngine(id) {
       ctx.report({ phase: "解压" });
       await rm(staging, { recursive: true, force: true });
       await mkdir(staging, { recursive: true });
-      await extract(archive, staging, ctx.signal);
+      await extract(archive, staging, ctx.signal, kind);
       ctx.setPausable(false);
       if (ctx.signal.aborted) {
         throw new Error("安装已中止");
       }
       const root = await resolveInstallRoot(staging, engine.marker);
+      // tar.gz 自带 Unix 权限位；只有 ZIP 的 Python 回退会丢掉可执行位。
+      if (kind === "zip") {
+        await grantExecutables(root, install.executables);
+      }
       const info = await stat(path.join(root, engine.marker)).catch(() => null);
       if (info === null || !info.isFile()) {
         throw new Error(`安装包里没有 ${engine.marker}，发行包可能不对`);

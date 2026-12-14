@@ -12,6 +12,8 @@ import {
   formatBytes,
   inferRepositoryRelative,
   inputField,
+  localPathHint,
+  localPathPlaceholder,
   MODEL_CATEGORIES,
   pathFromAddress,
   roots,
@@ -290,7 +292,7 @@ export function buildImportInstall(roots) {
   const source = create("input");
   source.type = "text";
   source.name = "source";
-  source.placeholder = "D:\\models\\model.safetensors";
+  source.placeholder = localPathPlaceholder("model.safetensors");
   sourceField.append(source);
   form.append(sourceField);
 
@@ -301,6 +303,7 @@ export function buildImportInstall(roots) {
       "浏览器上传会把文件流式写入模型目录；本机路径在同一磁盘优先建立硬链接，速度更快。支持 safetensors、ckpt、gguf 等格式，safetensors 会校验文件头。",
     ),
   );
+  form.append(create("p", "hint resource-form-note", localPathHint()));
 
   const progress = create("div", "resource-import-progress");
   progress.hidden = true;

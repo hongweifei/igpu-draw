@@ -10,6 +10,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ensureDiskSpace, recordCompleted } from "../downloads/index.mjs";
 import { LORA_DIR } from "../core/paths.mjs";
+import { expandHome } from "../core/platform.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
 import { scanLoraResources } from "../resources/index.mjs";
 import { writeLoraMetadata } from "./metadata.mjs";
@@ -52,9 +53,10 @@ async function finishImport(relative, target, bytes, source) {
 
 export async function importLoraFromPath(body = {}) {
   const { target, relative } = safeLoraPath(body.path);
-  const source = typeof body.source === "string" ? body.source.trim() : "";
+  const rawSource = typeof body.source === "string" ? body.source.trim() : "";
+  const source = expandHome(rawSource);
   if (source === "" || !path.isAbsolute(source)) {
-    throw new Error("本机路径必须是绝对路径");
+    throw new Error("本机路径必须是绝对路径（支持 ~ 家目录写法）");
   }
   const resolved = path.resolve(source);
   let info;

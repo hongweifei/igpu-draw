@@ -7,12 +7,12 @@
 // 继续时从 .part 文件续传；不支持续传的任务标记为已中断。
 // 令牌与请求头从不写入数据库。
 
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { db, transaction } from "../core/database.mjs";
+import { revealPath } from "../core/platform.mjs";
 import { validatorFor } from "../core/safetensors.mjs";
 import { downloadFromMirrors } from "./transfer.mjs";
 
@@ -736,32 +736,20 @@ export function resumeAll() {
 }
 
 // 在系统文件管理器中定位下载目标；目标已删除时打开所在目录。
-export function openTaskFolder(id) {
+export async function openTaskFolder(id) {
   const task = requireTask(id);
   if (task.target === "") {
     throw new Error("这个任务没有可打开的文件路径");
   }
   const target = path.resolve(task.target);
-  let location;
-  if (existsSync(target)) {
-    location = target;
-  } else {
-    const parent = path.dirname(target);
-    if (!existsSync(parent)) {
-      throw new Error(`目录不存在：${parent}`);
-    }
-    location = parent;
+  if (!existsSync(target) && !existsSync(path.dirname(target))) {
+    throw new Error(`目录不存在：${path.dirname(target)}`);
   }
-  const child = process.platform === "win32"
-    ? spawn("explorer.exe", [existsSync(target) ? `/select,${target}` : location], { detached: true, stdio: "ignore" })
-    : process.platform === "darwin"
-      ? spawn("open", [location], { detached: true, stdio: "ignore" })
-      : spawn("xdg-open", [location], { detached: true, stdio: "ignore" });
-  child.on("error", (error) => {
-    console.error(`打开下载目录失败：${error.message}`);
-  });
-  child.unref();
-  return { id: task.id, opened: true, path: location };
+  const result = await revealPath(target);
+  if (!result.opened) {
+    throw new Error(`无法用 ${result.command} 打开 ${result.path}：${result.error ?? "系统文件管理器不可用"}；请手动打开该路径`);
+  }
+  return { id: task.id, opened: true, path: result.path };
 }
 
 export async function taskAction(id, action) {

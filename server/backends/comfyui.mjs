@@ -20,6 +20,7 @@ import { TMP_DIR } from "../core/paths.mjs";
 import { readMachineSetting } from "../core/machine-settings.mjs";
 import { loadWorkflow } from "../workflows/index.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
+import { IS_WINDOWS, venvLayout } from "../engines/platform.mjs";
 import { sleep } from "../core/util.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
 import { applyLoras, resolveLoraFiles } from "./comfyui-lora.mjs";
@@ -141,15 +142,15 @@ async function probe() {
 }
 
 function pythonExecutable(home) {
-  const candidates = process.platform === "win32"
-    ? [path.join(home, ".venv", "Scripts", "python.exe"), path.join(home, "python_embeded", "python.exe")]
-    : [path.join(home, ".venv", "bin", "python"), path.join(home, "venv", "bin", "python")];
+  const candidates = IS_WINDOWS
+    ? [venvLayout(path.join(home, ".venv")).python, path.join(home, "python_embeded", "python.exe")]
+    : [venvLayout(path.join(home, ".venv")).python, venvLayout(path.join(home, "venv")).python];
   for (const candidate of candidates) {
     if (existsSync(candidate)) {
       return candidate;
     }
   }
-  return process.platform === "win32" ? "python" : "python3";
+  return IS_WINDOWS ? "python" : "python3";
 }
 
 const BACKEND_LABELS = {

@@ -9,14 +9,23 @@
 // 服务端据此还原 iGPU Draw 里的相对路径。
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  symlinkSync,
+  unlinkSync,
+} from "node:fs";
 import path from "node:path";
+import { canonicalFsPath, expandHome, normalizeFsText } from "../core/platform.mjs";
 
 export const LORA_LINK_NAME = "igpu-draw";
 
 function canonical(value) {
-  const resolved = path.resolve(value);
-  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  return canonicalFsPath(value);
 }
 
 function unquote(value) {
@@ -28,7 +37,7 @@ function unquote(value) {
 }
 
 // 读取 ComfyUI 根目录下的 extra_model_paths.yaml；
-// 任意 base_path 与 loras 组合指向 iGPU Draw 目录，就视为已经接好。
+// 同一段落里的 base_path 与 loras 组合指向 iGPU Draw 目录，就视为已经接好。
 export function configMapsLoraDir(home, loraDir) {
   const file = path.join(home, "extra_model_paths.yaml");
   if (!existsSync(file)) {
@@ -41,41 +50,58 @@ export function configMapsLoraDir(home, loraDir) {
     return false;
   }
 
-  const bases = [];
-  const loras = [];
+  // 按 YAML 段落解析，避免把不同段落的 base_path 与 loras 拼在一起误判。
+  const sections = [];
+  let section = null;
   const cleanLines = [];
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/#.*$/, "").trim();
+    const content = raw.replace(/#.*$/, "");
+    const line = content.trim();
     cleanLines.push(line);
     if (line === "") {
       continue;
     }
-    const base = /^base_path\s*:\s*(.+)$/i.exec(line);
-    if (base !== null) {
-      bases.push(unquote(base[1]));
+    if (/^[A-Za-z0-9_-]+\s*:\s*$/.test(content)) {
+      section = { basePath: null, loras: [] };
+      sections.push(section);
       continue;
     }
-    const lora = /^loras\s*:\s*(.+)$/i.exec(line);
-    if (lora !== null) {
-      const value = unquote(lora[1]);
-      if (value !== "|" && value !== ">") {
-        loras.push(value);
-      }
+    if (section === null) {
+      continue;
+    }
+    const entry = /^([A-Za-z0-9_-]+)\s*:\s*(.+)$/.exec(line);
+    if (entry === null) {
+      continue;
+    }
+    const key = entry[1].toLowerCase();
+    const value = unquote(entry[2]);
+    if (key === "base_path") {
+      section.basePath = value;
+    } else if (key === "loras" && value !== "|" && value !== ">") {
+      section.loras.push(value);
     }
   }
 
   const target = canonical(loraDir);
-  for (const base of [null, ...bases]) {
-    for (const value of loras) {
-      const resolved = path.isAbsolute(value) ? value : path.resolve(base ?? home, value);
+  for (const item of sections) {
+    const baseValue = item.basePath === null ? "" : expandHome(item.basePath);
+    const base = item.basePath === null
+      ? home
+      : path.isAbsolute(baseValue)
+        ? path.normalize(baseValue)
+        : path.resolve(home, baseValue);
+    for (const value of item.loras) {
+      const expanded = expandHome(value);
+      const resolved = path.isAbsolute(expanded) ? expanded : path.resolve(base, expanded);
       if (canonical(resolved) === target) {
         return true;
       }
     }
   }
 
-  const normalizedText = cleanLines.join("\n").replace(/\\/g, "/").toLowerCase();
-  return normalizedText.includes(target.replace(/\\/g, "/"));
+  // 兜底：配置文本里直接写了目标路径（例如注释或未识别的写法）。
+  const normalizedText = normalizeFsText(cleanLines.join("\n"));
+  return normalizedText.includes(normalizeFsText(loraDir));
 }
 
 // 在 ComfyUI 的 loras 目录下建立指向 iGPU Draw 的目录联接；返回是否新建。
@@ -102,7 +128,26 @@ export function ensureLoraLink(home, loraDir) {
     if (target !== null && canonical(target) === canonical(loraDir)) {
       return false;
     }
-    throw new Error(`ComfyUI 的 loras/${LORA_LINK_NAME} 已存在，且不指向 iGPU Draw 的 LoRA 目录`);
+    // 失效的符号链接：目标正确时移除后重建；其他情况保留并明确报错。
+    let linkTarget = null;
+    try {
+      linkTarget = readlinkSync(link);
+    } catch {
+      linkTarget = null;
+    }
+    if (linkTarget !== null) {
+      const resolved = path.resolve(path.dirname(link), linkTarget);
+      if (canonical(resolved) === canonical(loraDir)) {
+        if (process.platform === "win32") {
+          throw new Error(`ComfyUI 的 loras/${LORA_LINK_NAME} 已失效，请手动删除该联接后重试`);
+        }
+        unlinkSync(link);
+        stats = null;
+      }
+    }
+    if (stats !== null) {
+      throw new Error(`ComfyUI 的 loras/${LORA_LINK_NAME} 已存在，且不指向 iGPU Draw 的 LoRA 目录`);
+    }
   }
 
   if (process.platform === "win32") {

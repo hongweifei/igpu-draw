@@ -1,9 +1,14 @@
-// GitHub 发行版解析：查询最新版本，并选出 Windows 安装资产。
+// GitHub 发行版解析：查询最新版本，并按平台与 CPU 架构选出安装资产。
 //
 // Node 的证书链在部分 Windows 环境无法访问 GitHub API，失败时使用 PowerShell
 // 的系统证书库重试。查询结果在进程内缓存，版本检查与安装共用。
 
 import { spawnSync } from "node:child_process";
+import {
+  IS_WINDOWS,
+  PLATFORM,
+  platformLabel,
+} from "./platform.mjs";
 
 const CACHE_MS = 10 * 60 * 1000;
 const cache = new Map();
@@ -49,7 +54,7 @@ export async function latestGithubRelease(repo) {
     }
     release = await response.json();
   } catch (error) {
-    if (process.platform !== "win32") {
+    if (!IS_WINDOWS) {
       throw error;
     }
     release = releaseViaPowerShell(repo);
@@ -61,12 +66,23 @@ export async function latestGithubRelease(repo) {
   return release;
 }
 
+function unsupported(name) {
+  return new Error(`${name} 没有支持 ${platformLabel()} ${process.arch} 的官方发行包`);
+}
+
+// VigenFlow 只发布 Windows 与 Ubuntu amd64 两个包。
 export async function resolveVigenflowInstall() {
+  if (!["win32", "linux"].includes(PLATFORM) || process.arch !== "x64") {
+    throw unsupported("VigenFlow");
+  }
   const release = await latestGithubRelease("jia1217/vigenflow");
   const version = String(release.tag_name ?? release.name ?? "");
-  const asset = release.assets.find((item) => /^vgf_.+_windows_amd64\.zip$/i.test(String(item.name ?? "")));
+  const pattern = IS_WINDOWS
+    ? /^vgf_.+_windows_amd64\.zip$/i
+    : /^vgf_.+_ubuntu_amd64\.zip$/i;
+  const asset = release.assets.find((item) => pattern.test(String(item.name ?? "")));
   if (asset === undefined) {
-    throw new Error(`VigenFlow ${version} 没有 Windows 发行包`);
+    throw new Error(`VigenFlow ${version} 没有 ${platformLabel()} x86_64 发行包`);
   }
   return {
     label: `VigenFlow ${version}`,
@@ -74,23 +90,68 @@ export async function resolveVigenflowInstall() {
     url: asset.browser_download_url,
     sha256: digest(asset),
     bytes: Number(asset.size) || 0,
+    archive: "zip",
     mirrors: ["https://ghfast.top/"],
+    executables: IS_WINDOWS
+      ? []
+      : [
+        "server_running/vgf-serve",
+        "server_running/exe_models/*/run.exe",
+        "prepare/prepare_base.exe",
+      ],
   };
 }
 
+const SD_CPP_ASSETS = {
+  win32: {
+    vulkan: /^sd-.*-bin-win-vulkan-x64\.zip$/i,
+  },
+  linux: {
+    vulkan: /^sd-.*-bin-Linux-.*-x86_64-vulkan\.zip$/i,
+    rocm: /^sd-.*-bin-Linux-.*-x86_64-rocm-[\d.]+\.zip$/i,
+    cpu: /^sd-.*-bin-Linux-.*-x86_64\.zip$/i,
+  },
+};
+
+const SD_CPP_FLAVOR_LABELS = {
+  vulkan: "Vulkan",
+  rocm: "ROCm",
+  cpu: "CPU",
+};
+
+// stable-diffusion.cpp 在 Linux 上发布 Vulkan、ROCm 与 CPU 三套 x86_64 构建。
+// 默认选 Vulkan：与 Windows 行为一致，且 AMD、NVIDIA、Intel 通用；
+// 需要 ROCm 或纯 CPU 时设置 SD_CPP_BACKEND=rocm|cpu。
 export async function resolveSdCppInstall() {
+  if (!IS_WINDOWS && PLATFORM !== "linux") {
+    throw unsupported("stable-diffusion.cpp");
+  }
+  if (process.arch !== "x64") {
+    throw unsupported("stable-diffusion.cpp");
+  }
+  const assets = SD_CPP_ASSETS[PLATFORM];
+  const requested = String(process.env.SD_CPP_BACKEND ?? "vulkan").trim().toLowerCase();
+  const flavor = Object.hasOwn(assets, requested) ? requested : "vulkan";
   const release = await latestGithubRelease("leejet/stable-diffusion.cpp");
   const version = String(release.tag_name ?? release.name ?? "");
-  const asset = release.assets.find((item) => /^sd-.*-bin-win-vulkan-x64\.zip$/i.test(String(item.name ?? "")));
-  if (asset === undefined) {
-    throw new Error(`stable-diffusion.cpp ${version} 没有 Windows Vulkan 发行包`);
+  const candidates = flavor === "vulkan" ? ["vulkan", "cpu"] : [flavor];
+  for (const candidate of candidates) {
+    const asset = release.assets.find((item) => assets[candidate].test(String(item.name ?? "")));
+    if (asset !== undefined) {
+      return {
+        label: `stable-diffusion.cpp ${version}（${platformLabel()} ${SD_CPP_FLAVOR_LABELS[candidate]}）`,
+        version,
+        url: asset.browser_download_url,
+        sha256: digest(asset),
+        bytes: Number(asset.size) || 0,
+        archive: "zip",
+        mirrors: ["https://ghfast.top/"],
+        executables: ["sd-server", "sd-cli"],
+        target: candidate,
+      };
+    }
   }
-  return {
-    label: `stable-diffusion.cpp ${version}`,
-    version,
-    url: asset.browser_download_url,
-    sha256: digest(asset),
-    bytes: Number(asset.size) || 0,
-    mirrors: ["https://ghfast.top/"],
-  };
+  throw new Error(
+    `stable-diffusion.cpp ${version} 没有 ${platformLabel()} x86_64 ${SD_CPP_FLAVOR_LABELS[flavor]} 发行包`,
+  );
 }

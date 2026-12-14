@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { MODEL_DIR } from "../core/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
+import { executableName } from "../engines/platform.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
 import { sleep } from "../core/util.mjs";
@@ -16,7 +17,7 @@ export const engineId = "sd-cpp";
 
 const PORT = findEngine(engineId).port;
 const BASE = `http://127.0.0.1:${PORT}`;
-const EXECUTABLE = "sd-server.exe";
+const EXECUTABLE = executableName("sd-server");
 const REQUEST_TIMEOUT_MS = 15 * 60 * 1000;
 const START_TIMEOUT_MS = 30000;
 const POLL_INTERVAL_MS = 800;

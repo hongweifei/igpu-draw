@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { KNOWN_SOURCES } from "./known-sources.mjs";
 import { thenoiseSources } from "./presets/thenoise.mjs";
+import { expandHome } from "../core/platform.mjs";
 
 export const MODEL_SOURCES = [...thenoiseSources(), ...KNOWN_SOURCES];
 
@@ -78,10 +79,18 @@ export function sourceUrls(source) {
   return repositoryUrls(provider, source.repo, revision, source.file);
 }
 
+function configuredCacheRoot(value) {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (text === "") {
+    return null;
+  }
+  return path.resolve(expandHome(text));
+}
+
 function cacheRoots() {
   const roots = [
-    process.env.MODEL_CACHE,
-    process.env.HF_HUB_CACHE,
+    configuredCacheRoot(process.env.MODEL_CACHE),
+    configuredCacheRoot(process.env.HF_HUB_CACHE),
     path.join(os.homedir(), ".cache", "huggingface", "hub"),
     path.join(os.homedir(), ".cache", "modelscope", "hub"),
     path.join(os.homedir(), ".cache", "modelscope"),

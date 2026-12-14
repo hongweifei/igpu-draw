@@ -5,10 +5,11 @@
 // 停止作业时直接结束 worker，确保采样线程立即释放 GPU/NPU 资源。
 
 import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import { ROOT, TMP_DIR } from "../core/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
+import { venvLayout } from "../engines/platform.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
 import { openvinoModelPath, openvinoModelRoot } from "../models/openvino/paths.mjs";
@@ -32,7 +33,8 @@ let stdoutBuffer = "";
 let stderrLog = null;
 
 function pythonExecutable() {
-  return path.join(engineHome(engineId), engine.marker);
+  const layout = venvLayout(engineHome(engineId));
+  return existsSync(layout.python) ? layout.python : path.join(engineHome(engineId), engine.marker);
 }
 
 async function probe() {

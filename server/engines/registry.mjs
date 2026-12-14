@@ -12,6 +12,12 @@ import { readMachineSetting, writeMachineSetting } from "../core/machine-setting
 import { engineCompatible as hardwareEngineCompatible, hardwareProfile } from "../core/hardware.mjs";
 import { resolveSdCppInstall, resolveVigenflowInstall } from "./releases.mjs";
 import { resolveThennoiseInstall } from "./thenoise-release.mjs";
+import {
+  executableName,
+  PLATFORM,
+  platformLabel,
+  platformValue,
+} from "./platform.mjs";
 import { ryzenAiInstallDirs } from "./ryzenai.mjs";
 
 const LOCAL_APP_DATA = process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local");
@@ -46,7 +52,7 @@ function comfyuiExternalDirs() {
 }
 
 export function engineSupported(engine) {
-  return engine.platforms === undefined || engine.platforms.includes(process.platform);
+  return engine.platforms === undefined || engine.platforms.includes(PLATFORM);
 }
 export const ENGINE_MANIFEST = ".igpu-draw-engine.json";
 
@@ -57,38 +63,54 @@ export const ENGINES = [
     label: "TheNoise",
     port: 8002,
     health: "/health",
-    marker: "python.exe",
-    versionFile: "version.txt",
+    marker: platformValue({ win32: "python.exe", linux: "bin/thenoise" }),
+    versionFile: platformValue({ win32: "version.txt", linux: "BUILD-INFO.txt" }),
+    // BUILD-INFO.txt 不只是版本号；优先找 TheNoise/version 行，找不到时
+    // version.mjs 会退回第一条带语义版本的行。
+    versionPattern: /thenoise[^\r\n]*?(\d+\.\d+\.\d+)/i,
     note: "AMD ROCm / NVIDIA CUDA 指令式编辑，Anima Turbo 走这条通道",
-    platforms: ["win32"],
+    platforms: ["win32", "linux"],
     vendors: ["amd", "nvidia"],
     install: {
-      label: "TheNoise 官方 Windows 发行包",
+      label: platformValue({ win32: "TheNoise 官方 Windows 发行包", linux: "TheNoise 官方 Linux 发行包" }),
       resolve: resolveThennoiseInstall,
     },
-    installHint: "按显卡选择 TheNoise 官方 Windows 包：NVIDIA 用 CUDA，AMD 用 gfx；也可以在引擎面板指定已有运行时",
+    installHint: platformValue({
+      win32: "按显卡选择 TheNoise 官方 Windows 包：NVIDIA 用 CUDA，AMD 用 gfx；也可以在引擎面板指定已有运行时",
+      linux: "自动匹配 TheNoise 官方 Linux CUDA/gfx 包；系统需 libgomp1、libatomic1 与 amdgpu 驱动，大包按分片下载；识别失败可设置 THENOISE_TARGET",
+    }),
   },
   {
     id: "sd-cpp",
     label: "stable-diffusion.cpp",
     port: 1235,
     health: "/sdcpp/v1/models/status",
-    marker: "sd-server.exe",
+    marker: executableName("sd-server"),
     versionCommand: ["--version"],
     versionCommandPattern: /commit\s+([0-9a-f]+)/i,
-    note: "按需启动的 Vulkan 权重通道，AMD、NVIDIA 与 Intel 通用",
-    platforms: ["win32"],
+    note: platformValue({
+      win32: "按需启动的 Vulkan 权重通道，AMD、NVIDIA 与 Intel 通用",
+      linux: "按需启动的 Vulkan/ROCm/CPU 权重通道，AMD、NVIDIA 与 Intel 通用",
+    }),
+    platforms: ["win32", "linux"],
     install: {
-      label: "stable-diffusion.cpp 官方 Windows Vulkan 构建",
+      label: platformValue({
+        win32: "stable-diffusion.cpp 官方 Windows Vulkan 构建",
+        linux: "stable-diffusion.cpp 官方 Linux Vulkan/ROCm/CPU 构建",
+      }),
       resolve: resolveSdCppInstall,
     },
+    installHint: platformValue({
+      win32: "安装官方 Windows Vulkan 构建；启动时按需加载权重",
+      linux: "默认安装 Vulkan 构建，需系统 libvulkan.so.1 与 GPU ICD（Ubuntu 24.04 级 glibc）；可用 SD_CPP_BACKEND=rocm 或 cpu 选择其他官方构建",
+    }),
   },
   {
     id: "openvino",
     label: "OpenVINO GenAI",
     port: 11284,
     health: "/health",
-    marker: process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
+    marker: platformValue({ win32: "Scripts/python.exe", linux: "bin/python" }),
     versionCommand: ["-c", "import openvino_genai; print(openvino_genai.__version__)"],
     versionCommandPattern: /(\d+\.\d+\.\d+)/,
     note: "Intel GPU / NPU / CPU 原生推理，加载 OpenVINO IR 模型目录",
@@ -99,7 +121,10 @@ export const ENGINES = [
       label: "OpenVINO GenAI Python 运行时",
       packages: ["openvino-genai", "pillow"],
     },
-    installHint: "工作台会在 engines/openvino 创建虚拟环境并安装 openvino-genai；也可用 IGPU_DRAW_ENGINE_OPENVINO 指向已有环境",
+    installHint: platformValue({
+      win32: "工作台会在 engines/openvino 创建虚拟环境并安装 openvino-genai；也可用 IGPU_DRAW_ENGINE_OPENVINO 指向已有环境",
+      linux: "工作台会在 engines/openvino 创建 Python venv 并安装 openvino-genai；需要 Intel GPU/NPU 驱动，也可用 IGPU_DRAW_ENGINE_OPENVINO 指向已有环境",
+    }),
   },
   {
     id: "comfyui",
@@ -119,19 +144,26 @@ export const ENGINES = [
     label: "VigenFlow",
     port: 11283,
     health: "/health",
-    marker: "start_windows.bat",
+    marker: platformValue({ win32: "start_windows.bat", linux: "server_running/vgf-serve" }),
     versionFile: "VERSION",
     note: "AMD NPU 加速，FLUX.2 Klein 4B 走这条通道",
-    platforms: ["win32"],
+    platforms: ["win32", "linux"],
     cpuVendors: ["amd"],
     // 程序包放在引擎目录的 runtime 子目录，权重根在程序包目录的上一级：
     // 服务端与权重准备工具都按这个相对位置解析权重，两边必须落在同一个目录。
     packageSubdir: "runtime",
     weightsRel: "../all_model_weights",
     install: {
-      label: "VigenFlow 官方 Windows 发行包",
+      label: platformValue({
+        win32: "VigenFlow 官方 Windows 发行包",
+        linux: "VigenFlow 官方 Ubuntu XDNA2 发行包",
+      }),
       resolve: resolveVigenflowInstall,
     },
+    installHint: platformValue({
+      win32: "官方 Windows 包；需要 AMD XDNA2 NPU 与对应驱动",
+      linux: "官方 Ubuntu 包；需 Ubuntu 24.04 x86_64、AMD XDNA2 NPU、XRT 2.21+、libboost-program-options1.83.0 等系统库；视频模型另需 ffmpeg（完整依赖见 README）",
+    }),
   },
   {
     id: "ryzenai",
@@ -146,7 +178,10 @@ export const ENGINES = [
     managedLabel: "AMD Ryzen AI Software",
     onDemand: true,
     install: null,
-    installHint: "用 AMD Ryzen AI Software 安装程序安装；工作台直接调用 GenAI-SD，无需在引擎目录内另装",
+    installHint: platformValue({
+      win32: "用 AMD Ryzen AI Software 官方安装程序安装；工作台直接调用 GenAI-SD，无需在引擎目录内另装",
+      linux: "Ryzen AI 当前仅提供 Windows 官方安装；Linux 官方 NPU flow 与现有 GenAI-SD 后端不兼容",
+    }),
     external: ryzenAiInstallDirs(),
   },
 ];
@@ -245,6 +280,9 @@ export function requireEngine(id) {
   const engine = findEngine(id);
   if (engine === null) {
     throw new Error(`未登记的引擎：${id}`);
+  }
+  if (!engineSupported(engine)) {
+    throw new Error(`${engine.label} 不支持当前平台：${platformLabel()}`);
   }
   if (!engineCompatible(engine)) {
     throw new Error(`${engine.label} 与当前硬件不匹配`);
