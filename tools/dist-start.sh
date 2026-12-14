@@ -2,7 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-export PORT="${PORT:-8765}"
 export MODEL_DIR="${MODEL_DIR:-$PWD/models}"
 export IGPU_DRAW_ENGINES="${IGPU_DRAW_ENGINES:-$PWD/engines}"
 export IGPU_DRAW_DATA="${IGPU_DRAW_DATA:-$PWD/data}"
@@ -15,6 +14,9 @@ if ! command -v "$NODE" >/dev/null 2>&1; then
   echo "Node.js 24 or newer is required. Install Node.js or use the portable build." >&2
   exit 1
 fi
+
+PORT="${PORT:-$("$NODE" tools/env-port.mjs)}"
+export PORT
 
 open_browser() {
   if [ "$(uname -s)" = "Darwin" ]; then

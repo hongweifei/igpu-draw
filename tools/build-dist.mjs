@@ -75,7 +75,7 @@ const folderName = `igpu-draw-${version}-${platform}${suffix}`;
 const target = path.join(outRoot, folderName);
 const archive = path.join(outRoot, `${folderName}.${isWindows ? "zip" : "tar.gz"}`);
 const nodeName = isWindows ? "node.exe" : "node";
-const included = ["server", "public", "docs", "tools", "README.md"];
+const included = ["server", "public", "docs", "tools", "README.md", ".env.example"];
 
 function copyTree(source, destination, relative = "") {
   if (!statSync(source).isDirectory()) {
@@ -100,7 +100,7 @@ const batch = [
   "title iGPU Draw",
   "cd /d \"%~dp0\"",
   "",
-  "if not defined PORT set \"PORT=8765\"",
+  "if not defined HOST set \"HOST=127.0.0.1\"",
   "if not defined MODEL_DIR set \"MODEL_DIR=%~dp0models\"",
   "if not defined IGPU_DRAW_ENGINES set \"IGPU_DRAW_ENGINES=%~dp0engines\"",
   "if not defined IGPU_DRAW_DATA set \"IGPU_DRAW_DATA=%~dp0data\"",
@@ -116,6 +116,10 @@ const batch = [
   "  )",
   ")",
   "",
+  "set \"PORT=8765\"",
+  "for /f \"delims=\" %%P in ('\"%NODE%\" tools\\env-port.mjs 2^>nul') do set \"PORT=%%P\"",
+  "if not defined PORT set \"PORT=8765\"",
+  "",
   "start \"\" /b powershell.exe -NoProfile -WindowStyle Hidden -Command \"for($i=0;$i -lt 120;$i++){try{(Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:%PORT%/' -TimeoutSec 1)|Out-Null;Start-Process 'http://127.0.0.1:%PORT%';break}catch{Start-Sleep -Milliseconds 500}}\"",
   "\"%NODE%\" server\\index.mjs",
   "",
@@ -128,7 +132,8 @@ function writeQuickstart() {
     isWindows ? "1. 双击 start.cmd。" : "1. 运行 chmod +x start.sh && ./start.sh。",
     "2. 模型放在 models/；也可以在模型页签从站点下载或导入。",
     "3. 引擎放在 engines/；也可以在引擎面板安装。",
-    "4. 首次启动后打开 http://127.0.0.1:8765。",
+    "4. 首次启动后按启动脚本打开的地址访问。",
+    "5. 需要自定义配置时复制 .env.example 为 .env 后修改。",
     "",
     withNode ? "本包附带 Node.js，无需另装。" : "本包要求系统已安装 Node.js 24 或更新版本。",
     "模型权重、引擎运行时不包含在分发包内。",

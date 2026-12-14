@@ -4,6 +4,9 @@
 // 默认使用 http://127.0.0.1:<PORT>/mcp。
 
 import readline from "node:readline";
+import { loadEnv } from "../core/env.mjs";
+
+loadEnv();
 
 const token = process.env.IGPU_DRAW_MCP_TOKEN ?? process.env.IGPU_DRAW_TOKEN ?? "";
 if (token === "") {

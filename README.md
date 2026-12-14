@@ -242,6 +242,7 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
 | 环境变量 | 默认值 | 用途 |
 |---|---|---|
 | `PORT` | `8765` | HTTP 服务端口 |
+| `HOST` | `127.0.0.1` | 监听地址；设为 `0.0.0.0` 可供局域网访问 |
 | `MODEL_DIR` | 仓库同级 `models` | 工作台模型根目录 |
 | `IGPU_DRAW_ENGINES` | `./engines` | 引擎根目录 |
 | `IGPU_DRAW_DATA` | `./data` | 统一数据目录：SQLite、生成结果、临时文件与配方缓存 |
@@ -263,6 +264,8 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
 | `COMFYUI_ATTENTION` | `auto` | 注意力后端：`auto`、`pytorch` 或 AMD ROCm 下的 `ck` |
 | `THENOISE_TARGET` | 自动检测 | 强制 TheNoise 发行包目标，例如 `gfx1152` 或 `cuda` |
 | `IGPU_DRAW_RYZENAI_MODELS` | `./data/ryzenai-models` | Ryzen AI GenAI-SD 权重缓存 |
+
+项目根目录的 `.env` 会在服务启动时自动读取；复制 `.env.example` 为 `.env` 后修改。`.env` 中的同名值优先于启动脚本默认值与外部环境变量，且不进入版本库。
 
 TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases) 选择匹配的 Windows 便携包：NVIDIA 使用 CUDA 包，AMD 使用对应 gfx 包；无法识别时可以设置 `THENOISE_TARGET`。大于 2 GB 的发行包会按分片下载、校验后合并。
 
@@ -413,7 +416,7 @@ curl http://127.0.0.1:8765/v1/images/generations \
 
 ### 安全说明
 
-- 服务只监听 `127.0.0.1`。`/api` 需要登录会话，`/v1` 需要网关 Bearer 令牌；不要把服务直接暴露到局域网或公网。
+- 默认只监听 `127.0.0.1`。设置 `HOST=0.0.0.0` 后可通过局域网访问；`/api` 需要登录会话，`/v1` 与 `/mcp` 需要网关 Bearer 令牌。局域网访问仍使用 HTTP，密码与令牌以明文传输，请只在可信网络使用，或放在提供 TLS 的反向代理之后。
 - Civitai API Key 只保存在当前浏览器会话，不写入模型目录或数据库。
 - MCP 使用网关 Bearer 令牌认证，不额外开放匿名入口。
 - 在线模型的供应商地址与 API Key、联网搜索服务的开关、接口地址与 API Key、网关令牌与路由统计保存在 SQLite 数据库中，令牌可以随时查看；数据库文件未加密，依赖本机文件权限。生成结果与 LoRA 文件仍保存在文件系统；`data/` 不进入版本库。
@@ -617,6 +620,7 @@ Engines live under `engines/<id>` by default. Paths can be set in the engine pan
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `8765` | HTTP port |
+| `HOST` | `127.0.0.1` | Listen address; set `0.0.0.0` for LAN access |
 | `MODEL_DIR` | sibling `models` | Workbench model root |
 | `IGPU_DRAW_ENGINES` | `./engines` | Engine root |
 | `IGPU_DRAW_DATA` | `./data` | Unified data directory: SQLite, results, temporary files, and recipe cache |
@@ -638,6 +642,8 @@ Engines live under `engines/<id>` by default. Paths can be set in the engine pan
 | `COMFYUI_ATTENTION` | `auto` | Attention backend: `auto`, `pytorch`, or `ck` on AMD ROCm |
 | `THENOISE_TARGET` | auto-detected | Force the TheNoise bundle target, such as `gfx1152` or `cuda` |
 | `IGPU_DRAW_RYZENAI_MODELS` | `./data/ryzenai-models` | Ryzen AI GenAI-SD weight cache |
+
+A `.env` file in the project root is loaded automatically at startup. Copy `.env.example` to `.env` and edit it; values in `.env` take precedence over same-named start-script defaults and external environment variables, and `.env` is excluded from version control.
 
 TheNoise installation reads the PCI identity of the GPU and selects the matching Windows portable bundle from [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases): CUDA for NVIDIA and the matching gfx bundle for AMD. Set `THENOISE_TARGET` when detection is not possible. Bundles larger than 2 GB are downloaded in parts, verified, and joined before extraction.
 
@@ -771,7 +777,7 @@ See `server/api/` for the `/api` route table and `server/gateway/` for the exter
 
 ### Security
 
-- The server binds to `127.0.0.1` and requires a password login. Sessions are stored server-side and all API requests are scoped to the authenticated account; exposing the service beyond the loopback interface still requires your own network controls.
+- The server binds to `127.0.0.1` by default. Set `HOST=0.0.0.0` to allow LAN access. Sessions are stored server-side and all API requests are scoped to the authenticated account; `/v1` and `/mcp` require gateway Bearer tokens. LAN access still uses HTTP, so passwords and tokens travel in plaintext; use a trusted network or place the service behind a TLS reverse proxy.
 - Civitai API keys stay in the current browser session and are not written to model directories or the database.
 - MCP uses the gateway Bearer token and adds no anonymous entry point.
 - Online provider endpoints and API keys, web search toggles, endpoints, and keys, and gateway tokens live in the SQLite database. Gateway tokens and route statistics can be viewed at any time. Generated results and LoRA files remain on the filesystem. The database is not encrypted and relies on local file permissions; `data/` is excluded from version control.

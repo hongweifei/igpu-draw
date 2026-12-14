@@ -13,7 +13,7 @@ export class HttpError extends Error {
 
 const LOCAL_ORIGIN_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
-function trustedOrigin(value, port) {
+function trustedOrigin(value, port, hostHeader) {
   if (typeof value !== "string" || value === "" || value === "null") {
     return false;
   }
@@ -23,7 +23,14 @@ function trustedOrigin(value, port) {
   } catch {
     return false;
   }
-  if (origin.protocol !== "http:" || !LOCAL_ORIGIN_HOSTS.has(origin.hostname)) {
+  if (origin.protocol !== "http:" && origin.protocol !== "https:") {
+    return false;
+  }
+  const expected = typeof hostHeader === "string" ? hostHeader.trim().toLowerCase() : "";
+  if (expected !== "") {
+    return origin.host.toLowerCase() === expected;
+  }
+  if (!LOCAL_ORIGIN_HOSTS.has(origin.hostname)) {
     return false;
   }
   return origin.port === "" || origin.port === String(port);
@@ -43,7 +50,7 @@ export function isTrustedMutation(request, port) {
   }
   const origin = request.headers.origin;
   if (typeof origin === "string" && origin !== "") {
-    return trustedOrigin(origin, port);
+    return trustedOrigin(origin, port, request.headers.host);
   }
   return true;
 }

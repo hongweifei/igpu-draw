@@ -10,6 +10,7 @@ export const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.
 export const PUBLIC_DIR = path.join(ROOT, "public");
 export const WORKFLOW_DIR = path.join(ROOT, "server", "workflows");
 export const PORT = Number(process.env.PORT ?? 8765);
+export const HOST = process.env.HOST?.trim() || process.env.IGPU_DRAW_HOST?.trim() || "127.0.0.1";
 
 // 运行时数据统一放在数据目录：数据库、生成结果、临时文件与外部配方缓存。
 export const DATA_DIR = path.resolve(process.env.IGPU_DRAW_DATA ?? path.join(ROOT, "data"));
