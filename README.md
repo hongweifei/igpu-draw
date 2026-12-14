@@ -125,6 +125,14 @@ chmod +x start.sh
 
 然后访问 <http://127.0.0.1:8765>。
 
+无图形界面的 Linux 服务器不需要桌面环境：工作台与 ComfyUI 都以 HTTP 服务运行，只需在另一台电脑上访问。推荐用 SSH 隧道：
+
+```bash
+ssh -L 8765:127.0.0.1:8765 -L 8188:127.0.0.1:8188 <用户>@<服务器>
+```
+
+随后在本机浏览器打开 <http://127.0.0.1:8765>。需要直接走局域网时设置 `HOST=0.0.0.0`，并自行配置防火墙与访问控制；无 TLS 时优先使用 SSH 隧道或 Tailscale。启动脚本在无 `DISPLAY`/`WAYLAND_DISPLAY` 时不会尝试打开浏览器；`IGPU_DRAW_OPEN_BROWSER=0` 可显式关闭，`1` 可强制尝试。无桌面环境下“打开目录”等系统文件管理器操作会失败并显示路径，浏览器上传、服务端本机路径导入和网络下载不受影响。
+
 ### 分发构建
 
 ```bash
@@ -513,6 +521,14 @@ chmod +x start.sh
 `start.sh` and `node server/index.mjs` share the same source defaults: `models` next to the repository, and `engines`/`data` inside the project. A distribution package instead defaults to its bundled `models`, `engines`, and `data`. Both accept `MODEL_DIR`, `IGPU_DRAW_ENGINES`, `IGPU_DRAW_DATA`, and `PORT` overrides.
 
 Open <http://127.0.0.1:8765>.
+
+A headless Linux server needs no desktop: both the workbench and ComfyUI are HTTP services. Use an SSH tunnel from another computer:
+
+```bash
+ssh -L 8765:127.0.0.1:8765 -L 8188:127.0.0.1:8188 <user>@<server>
+```
+
+Then open <http://127.0.0.1:8765> locally. For direct LAN access, set `HOST=0.0.0.0` and configure firewall and access control; prefer an SSH tunnel or Tailscale without TLS. The start script skips opening a browser when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set; `IGPU_DRAW_OPEN_BROWSER=0` disables it explicitly, and `1` forces it. On a headless host, “open folder” actions fail with the path shown; browser uploads, server-side path imports, and network downloads still work.
 
 ### Distribution
 
