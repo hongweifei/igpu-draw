@@ -20,6 +20,7 @@ import {
   summary,
 } from "./shared.js";
 import { modelState } from "./state.js";
+import { buildLoraImport } from "./lora-import.js";
 
 const VIGENFLOW_STATUS = {
   ok: "可用",
@@ -418,6 +419,13 @@ export function renderLoras() {
       `VigenFlow ${vigenflowAll.length} 个 · ${missing} 个需下载 · ${enabled} 个已启用`,
     ),
   );
+
+  el.modelBody.append(buildLoraImport(() => {
+    document.dispatchEvent(new CustomEvent("loras-changed"));
+    void loadLoras({ refresh: true }).then(() => refreshLoras()).catch((error) => {
+      setStatus("LoRA 清单刷新失败", error.message);
+    });
+  }));
 
   const toolbar = create("div", "resource-toolbar");
   const search = create("input", "search");

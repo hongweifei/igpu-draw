@@ -42,11 +42,11 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **模型分辨率**：每个运行方式声明默认宽高、尺寸倍数、最小尺寸、推荐上限与官方尺寸清单；快捷尺寸按当前模型生成，手动宽高按倍数与官方清单校验。
 - **图片数量**：每次生成张数按模型能力限制；VigenFlow、TheNoise、在线模型与放大模型固定一张，其余通道可设 1 到 8 张，前后端都会校验。
 - **实时预览**：支持预览帧的通道会在生成过程中推送首帧与后续进度。
-- **LoRA 管理**：本地 LoRA 清单、触发词、详情、按通道筛选、VigenFlow 清单注册；每个已选 LoRA 可单独设置 −2.00 到 2.00 的强度，支持滑杆与精确数值输入，强度按通道记住并在复用参数时恢复。切换模型或通道时按当前模型清单核对已选 LoRA，不支持的条目自动移除并提示，核对完成前保持生成按钮禁用；同一 LoRA 文件在本地通道之间切换时按文件路径沿用。VigenFlow 的强度由服务端清单决定，工作台不发送强度。
+- **LoRA 管理**：支持通过浏览器上传或本机路径导入 safetensors 文件，导入后进入本地清单；本地 LoRA 清单、触发词、详情、按通道筛选、VigenFlow 清单注册；每个已选 LoRA 可单独设置 −2.00 到 2.00 的强度，支持滑杆与精确数值输入，强度按通道记住并在复用参数时恢复。切换模型或通道时按当前模型清单核对已选 LoRA，不支持的条目自动移除并提示，核对完成前保持生成按钮禁用；同一 LoRA 文件在本地通道之间切换时按文件路径沿用。VigenFlow 的强度由服务端清单决定，工作台不发送强度。
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器；完成的模型可以直接接入为运行方式。
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
 - **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。模型与 LoRA 文件由统一资源索引扫描并保存在 SQLite，模型文件按类别分组并提供分类筛选，列表支持服务端搜索与分页，适合大量文件。
-- **账号与权限**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、在线模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时设置的首个账号自动成为管理员；管理员可以创建账号、调整角色、停用账号、重置密码与删除账号，新注册账号默认为成员。引擎安装、模型下载、模型文件删除、下载管理器、模型装载与卸载只允许管理员执行；成员可以导入本地模型文件并接入使用，也可以在模型站点与 LoRA 站点提交下载申请，由管理员审批后进入下载队列。成员使用已就绪的模型生成并管理自己的内容；相同的待审批申请只保留一条，后提交者会收到已有申请的提示。自助注册可以通过 `IGPU_DRAW_ALLOW_REGISTRATION` 关闭。
+- **账号与权限**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、在线模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时设置的首个账号自动成为管理员；管理员可以创建账号、调整角色、停用账号、重置密码与删除账号，新注册账号默认为成员。引擎安装、模型下载、模型文件删除、下载管理器、模型装载与卸载只允许管理员执行；成员可以导入本地模型与 LoRA 文件并接入使用，也可以在模型站点与 LoRA 站点提交下载申请，由管理员审批后进入下载队列。成员使用已就绪的模型生成并管理自己的内容；相同的待审批申请只保留一条，后提交者会收到已有申请的提示。自助注册可以通过 `IGPU_DRAW_ALLOW_REGISTRATION` 关闭。
 - **在线模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力，并设置图片生成的参考图上限；OpenAI 兼容的图片编辑按 `image[]` 发送多张参考图，Gemini 按多个内联图片发送。供应商可选择 OpenAI 兼容、Anthropic Messages 或 Google Gemini 协议，文本模型可以设置思考强度、思考参数（OpenAI `reasoning_effort` 或 OpenRouter `reasoning`）与上下文窗口；响应中的 `reasoning_content`、`reasoning`、`thinking` 等内容会单独显示。配置按账号保存。在线图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
 - **网关**：对外提供 OpenAI 兼容接口（`/v1/models`、`/v1/chat/completions`、`/v1/images/generations`、`/v1/images/edits` 与 `/v1/videos/generations`），按路由把请求交给在线模型或本地模型。路由声明输入与输出能力，目标按顺序回退；未指定 `model` 时使用第一条匹配输出的启用路由。网关密钥按账号保存为摘要，完整 Bearer 令牌只在创建时显示一次。
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。Hugging Face 模型会对 `HF_ENDPOINT`、`HF_MIRROR` 与官方地址并发测速，按实际下载速度选择镜像并自动回退；OpenVINO 权重下载使用同一套测速，转换使用配置的 Hugging Face 镜像端点。
@@ -340,6 +340,8 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 | POST | `/api/workflows/copy` | 复制工作流为账号副本 |
 | POST | `/api/workflows/delete` | 删除账号导入的工作流 |
 | POST | `/api/models/attach` | 把已落位的模型文件接入为运行方式 |
+| POST | `/api/loras/import` | 从本机路径导入 LoRA 文件 |
+| POST | `/api/loras/import-upload` | 通过浏览器上传导入 LoRA 文件 |
 | POST | `/api/generate` | 创建生成作业 |
 | POST | `/api/load` | 装载模型 |
 | POST | `/api/unload` | 卸载模型 |
@@ -667,6 +669,8 @@ Accounts, sessions, online models, gateway configuration and key digests, web se
 | POST | `/api/workflows/copy` | Copy a workflow to a user workflow |
 | POST | `/api/workflows/delete` | Delete a user-imported workflow |
 | POST | `/api/models/attach` | Attach an installed model file as a runtime |
+| POST | `/api/loras/import` | Import a LoRA file from a local path |
+| POST | `/api/loras/import-upload` | Import a LoRA file from a browser upload |
 | POST | `/api/generate` | Create a generation job |
 | POST | `/api/load` | Load a model |
 | POST | `/api/unload` | Unload models |

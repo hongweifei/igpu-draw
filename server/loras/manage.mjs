@@ -14,7 +14,7 @@ import { models as vigenflowModels } from "../backends/vigenflow.mjs";
 import { deleteLoraMetadata, readLoraMetadata } from "./metadata.mjs";
 import { deleteResourceFile, loraFilePage, loraStats, scanLoraResources } from "../resources/index.mjs";
 
-function safeLoraPath(value) {
+export function safeLoraPath(value) {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error("缺少 LoRA 路径");
   }

@@ -1,8 +1,9 @@
 import { channelLoras } from "../loras/index.mjs";
 import { deleteLora, loraManagerView } from "../loras/manage.mjs";
+import { importLoraFromPath, importLoraUpload } from "../loras/import.mjs";
 import { downloadStates, searchLoras, startDownload } from "../loras/site.mjs";
 import { downloadLoras } from "../loras/vigenflow-downloads.mjs";
-import { get, postJson } from "./define.mjs";
+import { get, post, postJson } from "./define.mjs";
 
 const ADMIN = { admin: true };
 
@@ -25,6 +26,8 @@ export const routes = [
     refresh: url.searchParams.get("refresh") === "1",
   })),
   postJson(/^\/api\/loras\/delete$/, (body) => deleteLora(body.path), ADMIN),
+  postJson(/^\/api\/loras\/import$/, (body) => importLoraFromPath(body)),
+  post(/^\/api\/loras\/import-upload$/, (match, request, url) => importLoraUpload(request, url.searchParams)),
   get(/^\/api\/loras\/site\/search$/, (match, request, url) => searchLoras({
     query: url.searchParams.get("query") ?? "",
     sort: url.searchParams.get("sort") ?? "",
