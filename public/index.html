@@ -14,6 +14,8 @@
 <link rel="stylesheet" href="styles/components/details.css">
 <link rel="stylesheet" href="styles/components/downloads.css">
 <link rel="stylesheet" href="styles/components/profiles.css">
+<link rel="stylesheet" href="styles/components/members.css">
+<link rel="stylesheet" href="styles/components/requests.css">
 <link rel="stylesheet" href="styles/components/auth.css">
 <link rel="stylesheet" href="styles/components/manager.css">
 <link rel="stylesheet" href="styles/components/creation.css">
@@ -55,7 +57,7 @@
   <button class="primary-nav-item" data-view="workflows" type="button" title="工作流 · Alt + Shift + 3">工作流</button>
 </nav>
   <div class="topbar-actions">
-      <button class="icon-button download-button" id="downloadToggle" type="button" title="下载管理器" aria-label="下载管理器">
+      <button class="icon-button download-button" id="downloadToggle" type="button" title="下载管理器" aria-label="下载管理器" data-admin-only>
         下载<span class="download-badge" id="downloadBadge" hidden>0</span>
       </button>
       <button class="icon-button" id="themeToggle" type="button" title="切换主题" aria-label="切换主题">浅</button>
@@ -504,7 +506,7 @@
         </span>
         <div class="settings-heading">
           <h3 id="settingsTitle">设置</h3>
-          <p class="hint">模型、引擎、助手、搜索、网关与下载</p>
+          <p class="hint">模型、引擎、助手、搜索、网关、下载申请与成员</p>
         </div>
       </div>
       <button class="icon-button" id="settingsClose" type="button" aria-label="关闭设置">×</button>
@@ -513,13 +515,15 @@
       <aside class="settings-sidebar">
         <nav class="settings-nav" id="settingsNav" aria-label="设置分类">
           <button class="active" data-settings-section="model" type="button" aria-current="page">模型与 LoRA</button>
-          <button data-settings-section="engine" type="button">引擎</button>
+          <button data-settings-section="engine" type="button" data-admin-only>引擎</button>
           <button data-settings-section="assistant" type="button">助手</button>
           <button data-settings-section="web" type="button">联网搜索</button>
           <button data-settings-section="gateway" type="button">网关</button>
-          <button data-settings-section="downloads" type="button">下载</button>
+          <button data-settings-section="requests" type="button">下载申请</button>
+          <button data-settings-section="downloads" type="button" data-admin-only>下载</button>
+          <button data-settings-section="members" type="button" data-admin-only>成员</button>
         </nav>
-        <p class="settings-sidebar-foot">设置按账号保存</p>
+        <p class="settings-sidebar-foot">内容设置按账号保存，机器级操作由管理员维护</p>
       </aside>
       <div class="settings-content">
         <section class="settings-pane" data-settings-pane="model">
@@ -544,12 +548,12 @@
               <button class="primary small" id="modelOnlineSave" type="button" hidden>保存在线模型</button>
               <button class="ghost small" id="modelSiteOpen" type="button">模型站点</button>
               <button class="ghost small" id="modelSite" type="button">LoRA 站点</button>
-              <button class="ghost small" id="modelDownloads" type="button">下载管理器</button>
+              <button class="ghost small" id="modelDownloads" type="button" data-admin-only>下载管理器</button>
             </span>
           </footer>
         </section>
 
-        <section class="settings-pane" data-settings-pane="engine" hidden>
+        <section class="settings-pane" data-settings-pane="engine" data-admin-only hidden>
           <header class="settings-pane-head">
             <div>
               <h4>推理引擎</h4>
@@ -662,7 +666,7 @@
           </footer>
         </section>
 
-        <section class="settings-pane" data-settings-pane="downloads" hidden>
+        <section class="settings-pane" data-settings-pane="downloads" data-admin-only hidden>
           <header class="settings-pane-head">
             <div>
               <h4>下载</h4>
@@ -686,6 +690,38 @@
               <button class="ghost small" id="downloadResumeAll" type="button">全部继续</button>
               <button class="ghost small" id="downloadRefresh" type="button">刷新</button>
             </span>
+          </footer>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="requests" hidden>
+          <header class="settings-pane-head">
+            <div>
+              <h4>下载申请</h4>
+              <p class="hint">成员提交模型与 LoRA 下载申请；管理员审批后自动进入下载队列。</p>
+            </div>
+            <div class="modal-actions">
+              <button class="icon-button" id="requestsRefresh" type="button" title="刷新申请" aria-label="刷新申请">↻</button>
+            </div>
+          </header>
+          <div class="modal-body requests-body settings-pane-body" id="requestsBody"></div>
+          <footer class="modal-foot settings-pane-foot">
+            <span class="hint" id="requestsStatus" role="status">正在读取下载申请…</span>
+          </footer>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="members" data-admin-only hidden>
+          <header class="settings-pane-head">
+            <div>
+              <h4>成员与权限</h4>
+              <p class="hint">管理员可以创建账号、调整角色、停用账号、重置密码与删除账号。删除账号会同时清除它的内容、工作流与配置。</p>
+            </div>
+            <div class="modal-actions">
+              <button class="icon-button" id="membersRefresh" type="button" title="刷新成员" aria-label="刷新成员">↻</button>
+            </div>
+          </header>
+          <div class="modal-body members-body settings-pane-body" id="membersBody"></div>
+          <footer class="modal-foot settings-pane-foot">
+            <span class="hint" id="membersStatus" role="status">正在读取成员…</span>
           </footer>
         </section>
       </div>
@@ -757,7 +793,7 @@
       </div>
     </div>
 
-    <details class="site-token" id="loraSiteTokenDetails">
+    <details class="site-token" id="loraSiteTokenDetails" data-admin-only>
       <summary>下载密钥</summary>
       <div class="site-token-body">
         <p class="hint">部分模型要求登录。密钥只保存在本次浏览器会话，关闭标签页后清除。</p>
@@ -782,7 +818,7 @@
     <footer class="modal-foot">
       <span class="hint" id="loraSiteStatus" role="status">输入关键词开始搜索</span>
       <span class="modal-foot-actions">
-        <button class="ghost small" id="loraSiteDownloads" type="button">下载管理器</button>
+        <button class="ghost small" id="loraSiteDownloads" type="button" data-admin-only>下载管理器</button>
         <span class="site-pager">
           <button class="ghost tiny" id="loraSitePrev" type="button" disabled>上一页</button>
           <label class="site-page">第 <input id="loraSitePage" type="number" min="1" step="1" value="1"> 页</label>
@@ -858,7 +894,7 @@
       </div>
     </div>
 
-    <details class="site-token" id="modelSiteTokenDetails">
+    <details class="site-token" id="modelSiteTokenDetails" data-admin-only>
       <summary>下载密钥</summary>
       <div class="site-token-body">
         <p class="hint">部分模型要求登录。密钥只保存在本次浏览器会话，关闭标签页后清除。</p>
@@ -881,7 +917,7 @@
     <footer class="modal-foot">
       <span class="hint" id="modelSiteStatus" role="status">输入关键词开始搜索</span>
       <span class="modal-foot-actions">
-        <button class="ghost small" id="modelSiteDownloads" type="button">下载管理器</button>
+        <button class="ghost small" id="modelSiteDownloads" type="button" data-admin-only>下载管理器</button>
         <span class="site-pager">
           <button class="ghost tiny" id="modelSitePrev" type="button" disabled>上一页</button>
           <label class="site-page">第 <input id="modelSitePage" type="number" min="1" step="1" value="1"> 页</label>

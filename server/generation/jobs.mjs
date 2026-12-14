@@ -207,6 +207,15 @@ export function activeJobView() {
   return active === null ? null : jobView(active.id);
 }
 
+export function hasActiveJobForScope(userId) {
+  for (const job of jobs.values()) {
+    if (job.status === "running" && job.scopeKey === userId) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function cancelJob(id) {
   const job = requireJob(id);
   if (job.status === "running") {

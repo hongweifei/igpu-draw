@@ -62,10 +62,12 @@ export function scopeFromGatewayKey(token) {
   if (typeof token !== "string" || !token.startsWith(KEY_PREFIX)) {
     return null;
   }
-  const row = db().prepare(
-    "SELECT scope_id FROM gateway_keys WHERE key_hash = ?",
-  ).get(digest(token));
-  if (row === undefined) {
+  const row = db().prepare(`
+    SELECT k.scope_id AS scope_id, u.disabled AS disabled
+    FROM gateway_keys k JOIN users u ON u.id = k.scope_id
+    WHERE k.key_hash = ?
+  `).get(digest(token));
+  if (row === undefined || row.disabled !== 0) {
     return null;
   }
   db().prepare("UPDATE gateway_keys SET last_used_at = ? WHERE key_hash = ?").run(Date.now(), digest(token));

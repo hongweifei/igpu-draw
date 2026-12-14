@@ -25,7 +25,7 @@ import { MODEL_EXTENSIONS, modelRoots, rootById, safeModelPath } from "./roots.m
 import { modelFileNamed, scanModelResources } from "../resources/index.mjs";
 import { validatorFor } from "../core/safetensors.mjs";
 
-const MODEL_CATEGORIES = new Set([
+export const MODEL_CATEGORIES = new Set([
   "checkpoints",
   "diffusion_models",
   "text_encoders",

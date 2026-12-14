@@ -13,6 +13,10 @@ import { buildModelCard } from "./card.js";
 import { openModelSettings } from "./settings.js";
 import { hideModelManager, statusText, variantLabel } from "./shared.js";
 import { modelState } from "./state.js";
+import { isAdmin } from "../core/session.js";
+import { submitDownloadRequest } from "../core/requests.js";
+
+const requestedOpenvino = new Set();
 
 function presetLoaded(preset) {
   const entry = modelState.baseView?.loaded?.[preset.channel];
@@ -89,6 +93,27 @@ function deleteOpenvino(preset, button) {
     });
 }
 
+async function requestOpenvino(preset, button) {
+  button.disabled = true;
+  button.textContent = "提交中…";
+  try {
+    await submitDownloadRequest({
+      kind: "model",
+      action: "openvino",
+      payload: { id: preset.openvino.catalogId, label: preset.label },
+    });
+    requestedOpenvino.add(preset.openvino.catalogId);
+    button.textContent = "已提交申请";
+    statusText(`下载申请已提交：${preset.label}`);
+    setStatus("OpenVINO 模型下载申请已提交", preset.label);
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = preset.openvino.mode === "convert" ? "申请转换" : "申请下载";
+    statusText(error.message);
+    setStatus("OpenVINO 模型下载申请未提交", error.message);
+  }
+}
+
 function statusFor(preset) {
   if (presetLoaded(preset)) {
     return { text: "已装载", kind: "ready" };
@@ -139,6 +164,7 @@ function recipeAction(preset, sources) {
   return {
     label: `下载整套配方（${missing.length} 个文件）`,
     className: "ghost tiny",
+    adminOnly: true,
     onClick: async (event) => {
       const button = event.currentTarget;
       button.disabled = true;
@@ -171,12 +197,14 @@ function actionsFor(preset, sources) {
   if (presetLoaded(preset)) {
     actions.push({
       label: "卸载",
+      adminOnly: true,
       onClick: (event) => unloadPreset(preset, event.currentTarget),
     });
   } else if (preset.npu === true && preset.weightsReady !== true) {
     actions.push({
       label: "准备权重",
       primary: true,
+      adminOnly: true,
       onClick: () => {
         hideModelManager();
         void openEnginePanel();
@@ -186,6 +214,7 @@ function actionsFor(preset, sources) {
     actions.push({
       label: "装载",
       primary: true,
+      adminOnly: true,
       onClick: () => loadPreset(preset),
     });
   }
@@ -193,6 +222,7 @@ function actionsFor(preset, sources) {
     actions.push({
       label: "设置路径",
       primary: true,
+      adminOnly: true,
       onClick: () => {
         hideModelManager();
         void openEnginePanel();
@@ -204,13 +234,27 @@ function actionsFor(preset, sources) {
       actions.push({
         label: "删除",
         className: "ghost tiny danger-text",
+        adminOnly: true,
         onClick: (event) => deleteOpenvino(preset, event.currentTarget),
       });
-    } else {
+    } else if (isAdmin()) {
       actions.push({
         label: preset.openvino.mode === "convert" ? "转换安装" : "下载模型",
         primary: true,
+        adminOnly: true,
         onClick: (event) => syncOpenvino(preset, event.currentTarget),
+      });
+    } else if (!requestedOpenvino.has(preset.openvino.catalogId)) {
+      actions.push({
+        label: preset.openvino.mode === "convert" ? "申请转换" : "申请下载",
+        primary: true,
+        onClick: (event) => requestOpenvino(preset, event.currentTarget),
+      });
+    } else {
+      actions.push({
+        label: "已提交申请",
+        primary: true,
+        disabled: true,
       });
     }
   }
@@ -259,6 +303,6 @@ export function buildPresetCard(preset, sources, modelLabel, options = {}) {
     note: preset.note,
     facts: factsFor(preset),
     details,
-    actions: actionsFor(preset, sources),
+    actions: actionsFor(preset, sources).filter((action) => !action.adminOnly || isAdmin()),
   });
 }

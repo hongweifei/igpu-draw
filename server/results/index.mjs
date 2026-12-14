@@ -672,6 +672,21 @@ export async function deleteResult(id, scope = currentScope()) {
   return true;
 }
 
+export async function deleteScopeResults(scope) {
+  const owner = scopeKey(scope);
+  const rows = db().prepare(
+    "SELECT id, created_at FROM results WHERE scope_id = ?",
+  ).all(owner);
+  for (const row of rows) {
+    await rm(resultDirectory(row.id, scope, row.created_at), { recursive: true, force: true });
+  }
+  await rm(resultsDir(scope), { recursive: true, force: true });
+  transaction((database) => {
+    database.prepare("DELETE FROM results WHERE scope_id = ?").run(owner);
+  });
+  return rows.length;
+}
+
 export async function clearResults(scope = "all") {
   const active = currentScope();
   const all = allResults(active);

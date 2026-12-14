@@ -71,7 +71,7 @@ function authForm({ title, subtitle, mode, submitLabel }) {
     register.type = "button";
     register.addEventListener("click", () => authForm({
       title: "创建账号",
-      subtitle: "新账号拥有独立的内容库、工作流与设置。",
+      subtitle: "新账号默认为成员，拥有独立的内容库、工作流与设置；管理员可以调整角色。",
       mode: "register",
       submitLabel: "创建并登录",
     }));
@@ -128,7 +128,7 @@ export async function startAuth() {
   if (status.setupRequired) {
     authForm({
       title: "初始化首个账号",
-      subtitle: "这是首次启用账号认证。设置密码后，当前本地内容会保留给这个账号。",
+      subtitle: "这是首次启用账号认证。首个账号自动成为管理员，当前本地内容会保留给这个账号。",
       mode: "setup",
       submitLabel: "创建账号",
     });

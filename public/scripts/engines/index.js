@@ -4,6 +4,7 @@ import { getJson, postJson } from "../core/api.js";
 import { delay } from "../core/async.js";
 import { el, setStatus } from "../core/dom.js";
 import { showSettings } from "../settings/index.js";
+import { isAdmin } from "../core/session.js";
 import { refreshStatus } from "../generation/status.js";
 import { state } from "../core/store.js";
 import { create, makeButton } from "../core/ui.js";
@@ -384,6 +385,10 @@ export async function refreshEngines() {
 }
 
 export async function openEnginePanel() {
+  if (!isAdmin()) {
+    setStatus("需要管理员权限", "引擎管理仅限管理员");
+    return;
+  }
   showSettings("engine");
   await refreshEngines();
 }

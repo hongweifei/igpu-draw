@@ -5,6 +5,8 @@
 
 import { getJson, postJson } from "../core/api.js";
 import { setStatus } from "../core/dom.js";
+import { isAdmin } from "../core/session.js";
+import { submitDownloadRequest } from "../core/requests.js";
 import { buildModelCard, renderModelCard } from "./card.js";
 import { formatBytes, statusText, variantLabel } from "./shared.js";
 import { modelState } from "./state.js";
@@ -14,6 +16,7 @@ let installedSignature = "";
 let refreshing = false;
 let timer = null;
 const cards = new Map();
+const requestedRyzen = new Set();
 
 function installedKey(data) {
   return data.items
@@ -50,7 +53,7 @@ function metaText(item) {
   } else if (item.partial) {
     parts.push(`${formatBytes(item.bytes)} 已缓存`);
   } else {
-    parts.push("等待下载");
+    parts.push(isAdmin() ? "等待下载" : "等待管理员下载");
   }
   return parts.join(" · ");
 }
@@ -73,41 +76,54 @@ function renderCard(card, item) {
   const base = item.modelLabel ?? item.label;
   const flat = card.dataset.flat === "true";
   const actions = [];
-  if (job?.running === true) {
-    actions.push({
-      label: "取消",
-      onClick: (event) => cancel(item, event.currentTarget),
-    });
-  } else {
-    const busy = anyInstallRunning();
-    if (item.installed) {
-      actions.push({
-        label: "校验",
-        disabled: busy,
-        title: busy ? "已有模型正在下载" : "",
-        onClick: (event) => verify(item, event.currentTarget),
-      });
+  if (!isAdmin() && !item.installed) {
+    if (requestedRyzen.has(item.id)) {
+      actions.push({ label: "已提交申请", primary: true, disabled: true });
     } else {
       actions.push({
-        label: item.partial ? "继续下载" : "下载模型",
+        label: item.partial ? "申请继续下载" : "申请下载",
         primary: true,
-        disabled: busy,
-        title: busy ? "已有模型正在下载" : "",
-        onClick: (event) => install(item, event.currentTarget),
+        onClick: (event) => requestInstall(item, event.currentTarget),
       });
     }
-    if (item.installed || item.partial) {
+  }
+  if (isAdmin()) {
+    if (job?.running === true) {
       actions.push({
-        label: "打开目录",
-        onClick: (event) => openDirectory(item, event.currentTarget),
+        label: "取消",
+        onClick: (event) => cancel(item, event.currentTarget),
       });
-      actions.push({
-        label: "删除",
-        className: "ghost tiny danger-text",
-        disabled: busy,
-        title: busy ? "下载期间不能删除模型" : "",
-        onClick: (event) => remove(item, event.currentTarget),
-      });
+    } else {
+      const busy = anyInstallRunning();
+      if (item.installed) {
+        actions.push({
+          label: "校验",
+          disabled: busy,
+          title: busy ? "已有模型正在下载" : "",
+          onClick: (event) => verify(item, event.currentTarget),
+        });
+      } else {
+        actions.push({
+          label: item.partial ? "继续下载" : "下载模型",
+          primary: true,
+          disabled: busy,
+          title: busy ? "已有模型正在下载" : "",
+          onClick: (event) => install(item, event.currentTarget),
+        });
+      }
+      if (item.installed || item.partial) {
+        actions.push({
+          label: "打开目录",
+          onClick: (event) => openDirectory(item, event.currentTarget),
+        });
+        actions.push({
+          label: "删除",
+          className: "ghost tiny danger-text",
+          disabled: busy,
+          title: busy ? "下载期间不能删除模型" : "",
+          onClick: (event) => remove(item, event.currentTarget),
+        });
+      }
     }
   }
 
@@ -178,6 +194,27 @@ async function refresh() {
     if (timer === null) {
       refreshing = false;
     }
+  }
+}
+
+async function requestInstall(item, button) {
+  button.disabled = true;
+  button.textContent = "提交中…";
+  try {
+    await submitDownloadRequest({
+      kind: "model",
+      action: "ryzenai",
+      payload: { id: item.id, label: item.label },
+    });
+    requestedRyzen.add(item.id);
+    button.textContent = "已提交申请";
+    statusText(`下载申请已提交：${item.label}`);
+    setStatus("Ryzen AI 模型下载申请已提交", item.label);
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = item.partial ? "申请继续下载" : "申请下载";
+    statusText(error.message);
+    setStatus("Ryzen AI 模型下载申请未提交", error.message);
   }
 }
 

@@ -1,6 +1,8 @@
 // 基础模型安装：本地导入、直链下载、仓库安装与表单。
 
 import { postJson } from "../core/api.js";
+import { isAdmin } from "../core/session.js";
+import { submitDownloadRequest } from "../core/requests.js";
 import { el, setStatus } from "../core/dom.js";
 import { showToast } from "../core/toast.js";
 import { create, makeButton } from "../core/ui.js";
@@ -170,7 +172,29 @@ export function buildRequirement(requirement, sources) {
     }
     const source = requirement.sourceId === null ? null : sources.get(requirement.sourceId);
     if (source === undefined || source === null) {
-      row.append(create("span", "hint", "没有可自动安装的来源"));
+      row.append(create("span", "hint", isAdmin() ? "没有可自动安装的来源" : "可导入模型文件"));
+    } else if (!isAdmin()) {
+      const request = makeButton("申请下载", "ghost tiny", async () => {
+        request.disabled = true;
+        request.textContent = "提交中…";
+        try {
+          await submitDownloadRequest({
+            kind: "model",
+            action: "model-install",
+            payload: { id: source.id, root: requirement.root, label: source.label },
+          });
+          request.textContent = "已提交申请";
+          statusText(`下载申请已提交：${source.label}`);
+          setStatus("模型下载申请已提交", source.label);
+        } catch (error) {
+          request.disabled = false;
+          request.textContent = "申请下载";
+          statusText(error.message);
+          setStatus("模型下载申请未提交", error.message);
+        }
+      });
+      request.title = source.url;
+      row.append(request);
     } else {
       const install = makeButton(
         installSource(source, requirement),
@@ -369,8 +393,13 @@ export function buildImportInstall(roots) {
       statusText("正在添加本机导入任务…");
       postJson("/api/models/import", { root, path: relative, source: sourcePath })
         .then((task) => {
-          statusText(`导入任务已加入下载管理器 · ${task.phase}`);
-          setStatus("模型导入已加入下载管理器", relative);
+          if (isAdmin()) {
+            statusText(`导入任务已加入下载管理器 · ${task.phase}`);
+            setStatus("模型导入已加入下载管理器", relative);
+          } else {
+            statusText("导入任务已开始，完成后刷新模型清单");
+            setStatus("模型导入已开始", relative);
+          }
           showToast("模型导入已开始", { detail: relative, kind: "success" });
           source.value = "";
           automatic = true;

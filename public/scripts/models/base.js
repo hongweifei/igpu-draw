@@ -3,6 +3,7 @@
 import { getJson, postJson } from "../core/api.js";
 import { openEnginePanel } from "../engines/index.js";
 import { el, setStatus } from "../core/dom.js";
+import { isAdmin } from "../core/session.js";
 import { isSettingsSection } from "../settings/index.js";
 import { showToast } from "../core/toast.js";
 import { create, makeButton } from "../core/ui.js";
@@ -85,7 +86,7 @@ function buildModelRow(item, root) {
     row.append(attach);
   }
 
-  if (item.extra !== true) {
+  if (isAdmin() && item.extra !== true) {
     const remove = makeButton("删除", "ghost tiny danger-text", () => {
       const confirmed = window.confirm(
         `删除模型文件？\n\n${root.label}：${item.path}\n\n只删除该模型目录中的文件，下载缓存不会删除。此操作无法撤销。`,
@@ -410,27 +411,33 @@ function buildModelSection(models, sources) {
   toolbar.append(makeButton("运行参数", "ghost small", () => {
     openModelSettings();
   }));
-  const add = makeButton("添加模型", "ghost small", () => focusInstall("import"));
-  add.title = "本地导入、直链下载或从仓库安装";
-  toolbar.append(add);
-  const syncRecipes = makeButton("更新 TheNoise 配方", "ghost small", async (event) => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    statusText("正在把 TheNoise 官方配方加入下载管理器…");
-    try {
-      const task = await postJson("/api/models/thenoise-recipes/sync");
-      statusText(`TheNoise 配方已加入下载管理器 · ${task.phase}`);
-      setStatus("TheNoise 配方正在同步", "下载完成后模型清单会自动刷新");
-    } catch (error) {
-      statusText(`配方同步失败：${error.message}`);
-      setStatus("TheNoise 配方同步失败", error.message);
-      showToast("配方同步失败", { detail: error.message, kind: "error" });
-    } finally {
-      button.disabled = false;
-    }
-  });
-  syncRecipes.title = "从 TheNoise 官方仓库下载最新图像配方";
-  toolbar.append(syncRecipes);
+  if (isAdmin()) {
+    const add = makeButton("添加模型", "ghost small", () => focusInstall("import"));
+    add.title = "本地导入、直链下载或从仓库安装";
+    toolbar.append(add);
+    const syncRecipes = makeButton("更新 TheNoise 配方", "ghost small", async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      statusText("正在把 TheNoise 官方配方加入下载管理器…");
+      try {
+        const task = await postJson("/api/models/thenoise-recipes/sync");
+        statusText(`TheNoise 配方已加入下载管理器 · ${task.phase}`);
+        setStatus("TheNoise 配方正在同步", "下载完成后模型清单会自动刷新");
+      } catch (error) {
+        statusText(`配方同步失败：${error.message}`);
+        setStatus("TheNoise 配方同步失败", error.message);
+        showToast("配方同步失败", { detail: error.message, kind: "error" });
+      } finally {
+        button.disabled = false;
+      }
+    });
+    syncRecipes.title = "从 TheNoise 官方仓库下载最新图像配方";
+    toolbar.append(syncRecipes);
+  } else {
+    const importModel = makeButton("导入模型", "ghost small", () => focusInstall("import"));
+    importModel.title = "从浏览器上传或本机路径导入模型文件";
+    toolbar.append(importModel);
+  }
   fragment.append(toolbar);
   fragment.append(sectionTitle(
     "模型库",
@@ -446,10 +453,12 @@ function buildModelSection(models, sources) {
         "ComfyUI 的模型由本地文件决定。配置安装目录后会自动发现检查点；组件式模型与 GGUF 文件可在模型文件中组合。",
       ),
     );
-    notice.append(makeButton("设置 ComfyUI 路径", "primary small", () => {
-      document.dispatchEvent(new CustomEvent("model-manager-close"));
-      void openEnginePanel();
-    }));
+    if (isAdmin()) {
+      notice.append(makeButton("设置 ComfyUI 路径", "primary small", () => {
+        document.dispatchEvent(new CustomEvent("model-manager-close"));
+        void openEnginePanel();
+      }));
+    }
     fragment.append(notice);
   }
 
@@ -527,6 +536,11 @@ function buildFilesSection(allRoots) {
 
 function buildInstallSection(allRoots) {
   const fragment = document.createDocumentFragment();
+  if (!isAdmin()) {
+    fragment.append(sectionTitle("导入模型", "从浏览器上传或本机路径导入模型文件"));
+    fragment.append(buildImportInstall(allRoots));
+    return fragment;
+  }
   fragment.append(sectionTitle("导入与安装", "本地导入、仓库下载与自定义运行方式"));
   fragment.append(buildImportInstall(allRoots));
   fragment.append(buildRepositoryInstall(allRoots));
@@ -558,8 +572,12 @@ function renderBase() {
   const sections = [
     { id: "library", label: "模型库", count: libraryGroups.length },
     { id: "files", label: "模型文件", count },
-    { id: "install", label: "导入与安装", count: null },
   ];
+  sections.push({
+    id: "install",
+    label: isAdmin() ? "导入与安装" : "导入模型",
+    count: null,
+  });
   if (!sections.some((section) => section.id === modelState.baseSection)) {
     modelState.baseSection = "library";
   }

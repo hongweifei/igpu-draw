@@ -1,11 +1,14 @@
 // HTTP 接口表：领域路由按资源拆分，入口只负责按方法与路径匹配。
 //
 // 处理函数返回载荷时统一序列化为 JSON；已经直接写响应的接口返回 undefined。
+// 访问范围由路由声明：未声明 public 的接口要求登录，admin 接口还要求管理员角色。
 
 import { replyJson } from "../core/http.mjs";
-import { scopeFromRequest } from "../core/auth.mjs";
+import { isAdmin, requestIdentity } from "../core/auth.mjs";
 import { withScope } from "../core/scopes.mjs";
 import { routes as authRoutes } from "./auth.mjs";
+import { routes as userRoutes } from "./users.mjs";
+import { routes as requestRoutes } from "./requests.mjs";
 import { routes as assistantRoutes } from "./assistant.mjs";
 import { routes as catalogRoutes } from "./catalog.mjs";
 import { routes as downloadRoutes } from "./downloads.mjs";
@@ -21,6 +24,8 @@ import { routes as workflowRoutes } from "./workflows.mjs";
 
 const routes = [
   ...authRoutes,
+  ...userRoutes,
+  ...requestRoutes,
   ...downloadRoutes,
   ...catalogRoutes,
   ...modelRoutes,
@@ -44,15 +49,18 @@ export async function handleApi(request, response, url) {
     if (match === null) {
       continue;
     }
-    const publicAuth = url.pathname.startsWith("/api/auth/");
-    const scope = scopeFromRequest(request);
-    if (!publicAuth && scope === null) {
+    const identity = route.public ? null : requestIdentity(request);
+    if (!route.public && identity === null) {
       replyJson(response, 401, { error: "请先登录" });
       return true;
     }
-    const payload = scope === null
+    if (route.adminOnly && !isAdmin(identity?.user)) {
+      replyJson(response, 403, { error: "需要管理员权限" });
+      return true;
+    }
+    const payload = identity === null
       ? await route.handle(match, request, url, response)
-      : await withScope(scope, () => route.handle(match, request, url, response));
+      : await withScope(identity.scope, () => route.handle(match, request, url, response));
     if (payload !== undefined) {
       replyJson(response, 200, payload);
     }

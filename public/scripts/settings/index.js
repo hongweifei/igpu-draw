@@ -1,11 +1,13 @@
-// 设置中心：单一弹窗内切换模型、引擎、助手、联网搜索与下载。
+// 设置中心：单一弹窗内切换模型、引擎、助手、联网搜索、网关、下载、申请与成员。
 //
 // 各面板自带内容与底部操作，外壳只负责分类导航、显隐与统一尺寸。
 // 面板自己的打开函数调用 showSettings 定位分类，导航切换只负责刷新当前分类。
 
 import { el } from "../core/dom.js";
+import { isAdmin } from "../core/session.js";
 
-const SECTIONS = new Set(["model", "engine", "assistant", "web", "gateway", "downloads"]);
+const SECTIONS = new Set(["model", "engine", "assistant", "web", "gateway", "requests", "downloads", "members"]);
+const ADMIN_SECTIONS = new Set(["engine", "downloads", "members"]);
 const refreshers = new Map();
 let current = "model";
 
@@ -32,7 +34,8 @@ function renderActive() {
 }
 
 export function showSettings(section = current) {
-  current = SECTIONS.has(section) ? section : "model";
+  const allowed = SECTIONS.has(section) && (isAdmin() || !ADMIN_SECTIONS.has(section));
+  current = allowed ? section : "model";
   el.settingsOverlay.hidden = false;
   renderActive();
   document.dispatchEvent(new CustomEvent("settings-section-changed", { detail: current }));

@@ -46,7 +46,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器；完成的模型可以直接接入为运行方式。
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
 - **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。模型与 LoRA 文件由统一资源索引扫描并保存在 SQLite，模型文件按类别分组并提供分类筛选，列表支持服务端搜索与分页，适合大量文件。
-- **账号**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、在线模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时为本地内容设置首个账号密码；之后可以创建独立账号，也可以关闭自助注册。
+- **账号与权限**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、在线模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时设置的首个账号自动成为管理员；管理员可以创建账号、调整角色、停用账号、重置密码与删除账号，新注册账号默认为成员。引擎安装、模型下载、模型文件删除、下载管理器、模型装载与卸载只允许管理员执行；成员可以导入本地模型文件并接入使用，也可以在模型站点与 LoRA 站点提交下载申请，由管理员审批后进入下载队列。成员使用已就绪的模型生成并管理自己的内容；相同的待审批申请只保留一条，后提交者会收到已有申请的提示。自助注册可以通过 `IGPU_DRAW_ALLOW_REGISTRATION` 关闭。
 - **在线模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力，并设置图片生成的参考图上限；OpenAI 兼容的图片编辑按 `image[]` 发送多张参考图，Gemini 按多个内联图片发送。供应商可选择 OpenAI 兼容、Anthropic Messages 或 Google Gemini 协议，文本模型可以设置思考强度、思考参数（OpenAI `reasoning_effort` 或 OpenRouter `reasoning`）与上下文窗口；响应中的 `reasoning_content`、`reasoning`、`thinking` 等内容会单独显示。配置按账号保存。在线图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
 - **网关**：对外提供 OpenAI 兼容接口（`/v1/models`、`/v1/chat/completions`、`/v1/images/generations`、`/v1/images/edits` 与 `/v1/videos/generations`），按路由把请求交给在线模型或本地模型。路由声明输入与输出能力，目标按顺序回退；未指定 `model` 时使用第一条匹配输出的启用路由。网关密钥按账号保存为摘要，完整 Bearer 令牌只在创建时显示一次。
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。Hugging Face 模型会对 `HF_ENDPOINT`、`HF_MIRROR` 与官方地址并发测速，按实际下载速度选择镜像并自动回退；OpenVINO 权重下载使用同一套测速，转换使用配置的 Hugging Face 镜像端点。
@@ -295,7 +295,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 
 运行时目录 `engines/`、`data/` 和 `tunableop_results*.csv` 不进入版本库。
 
-账号、会话、在线模型、网关配置与密钥摘要、联网搜索、自定义模型、用户工作流、生成结果元数据、下载历史、LoRA 元数据以及模型与 LoRA 文件索引统一保存在 `data/igpu-draw.sqlite`，使用 Node 内置的 SQLite。密码以 scrypt 加盐哈希保存；登录会话只保存 SHA-256 摘要，Cookie 只携带随机令牌。首次启动时设置首个账号密码。下载的 Civitai 模型按类别与基础模型放在 `models/<类别>/civitai/<基础模型>/`，LoRA 放在 `models/loras/civitai/<基础模型>/`；生成结果中的图片与视频保存在 `data/results/users/<账号>/<年>/<月>/<日>/<结果ID>/`，外部配方与 Ryzen AI 权重也在 `data/` 下。设置 `IGPU_DRAW_DATA` 可以改变数据目录；`data/` 不进入版本库。自助注册默认开启，设置 `IGPU_DRAW_ALLOW_REGISTRATION=false` 可以关闭；服务默认只监听本机回环地址。
+账号、会话、下载申请、在线模型、网关配置与密钥摘要、联网搜索、自定义模型、用户工作流、生成结果元数据、下载历史、LoRA 元数据以及模型与 LoRA 文件索引统一保存在 `data/igpu-draw.sqlite`，使用 Node 内置的 SQLite。密码以 scrypt 加盐哈希保存；登录会话只保存 SHA-256 摘要，Cookie 只携带随机令牌。账号保存管理员或成员角色与停用状态，至少保留一个已启用的管理员。首次启动时设置首个账号密码并自动授予管理员角色。下载的 Civitai 模型按类别与基础模型放在 `models/<类别>/civitai/<基础模型>/`，LoRA 放在 `models/loras/civitai/<基础模型>/`；生成结果中的图片与视频保存在 `data/results/users/<账号>/<年>/<月>/<日>/<结果ID>/`，外部配方与 Ryzen AI 权重也在 `data/` 下。设置 `IGPU_DRAW_DATA` 可以改变数据目录；`data/` 不进入版本库。自助注册默认开启，设置 `IGPU_DRAW_ALLOW_REGISTRATION=false` 可以关闭；服务默认只监听本机回环地址。
 
 ### 主要接口
 
@@ -306,6 +306,18 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 | POST | `/api/auth/login` | 登录 |
 | POST | `/api/auth/register` | 注册账号 |
 | POST | `/api/auth/logout` | 退出登录 |
+| POST | `/api/auth/password` | 修改当前账号密码 |
+| GET | `/api/users` | 成员列表与角色（管理员） |
+| POST | `/api/users/create` | 创建账号（管理员） |
+| POST | `/api/users/role` | 调整账号角色（管理员） |
+| POST | `/api/users/disabled` | 停用或启用账号（管理员） |
+| POST | `/api/users/password` | 重置账号密码（管理员） |
+| POST | `/api/users/delete` | 删除账号及其内容（管理员） |
+| GET | `/api/download-requests` | 查看下载申请，管理员可以查看全部 |
+| POST | `/api/download-requests` | 提交模型或 LoRA 下载申请 |
+| POST | `/api/download-requests/cancel` | 取消自己的待审批申请 |
+| POST | `/api/download-requests/approve` | 批准申请并启动下载（管理员） |
+| POST | `/api/download-requests/reject` | 拒绝申请（管理员） |
 | GET | `/api/catalog` | 模型、运行方式与通道能力 |
 | GET | `/api/status` | 后端运行状态与已装载模型 |
 | GET | `/api/models` | 模型清单、目录与依赖状态 |

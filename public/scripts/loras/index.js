@@ -5,6 +5,8 @@
 
 import { getJson, postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
+import { isAdmin } from "../core/session.js";
+import { submitDownloadRequest } from "../core/requests.js";
 import {
   LORA_WEIGHT_MAX,
   LORA_WEIGHT_MIN,
@@ -15,6 +17,12 @@ import {
 import { currentPreset, state } from "../core/store.js";
 import { writeSettings } from "../core/settings.js";
 import { create, makeButton } from "../core/ui.js";
+
+const requestedLoras = new Set();
+
+function requestKey(item) {
+  return `${state.loraChannel}:${currentPreset()?.modelId ?? ""}:${item.file ?? item.id}`;
+}
 
 const STATUS_LABELS = {
   ok: { text: "可用", kind: "ready" },
@@ -239,6 +247,25 @@ async function downloadLora(item, button, status) {
     setStatus("无法下载 LoRA", "当前模型没有 VigenFlow 标识");
     return;
   }
+  if (!isAdmin()) {
+    button.disabled = true;
+    status.textContent = "提交中…";
+    try {
+      await submitDownloadRequest({
+        kind: "lora",
+        action: "lora-vigenflow",
+        payload: { model, file: item.file },
+      });
+      requestedLoras.add(requestKey(item));
+      setStatus("下载申请已提交", item.label);
+      renderList();
+    } catch (error) {
+      button.disabled = false;
+      status.textContent = "申请下载";
+      setStatus("下载申请未提交", error.message);
+    }
+    return;
+  }
   button.disabled = true;
   status.textContent = "加入中…";
   try {
@@ -389,25 +416,36 @@ function renderList() {
 
   for (const item of matched) {
     const selected = isSelected(item.id);
-    const downloadable = state.loraChannel === "npu" && needsDownload(item);
+    const missing = needsDownload(item);
+    const requested = requestedLoras.has(requestKey(item));
+    const requestable = !isAdmin() && state.loraChannel === "npu" && missing && !requested;
+    const downloadable = isAdmin() && state.loraChannel === "npu" && missing;
     const atLimit = !selected && state.loras.length >= limit;
+    const blocked = !isAdmin() && missing && !requestable;
     const button = create("button", "lora-item");
     button.type = "button";
     button.classList.toggle("selected", selected);
     button.classList.toggle(
       "unavailable",
       !downloadable
+        && !requestable
         && item.status !== undefined
         && item.status !== ""
         && !["ok", "ready", "available"].includes(item.status),
     );
     button.dataset.file = item.file ?? item.id;
-    button.disabled = downloadable ? false : atLimit;
+    button.disabled = requested || blocked ? true : (downloadable || requestable ? false : atLimit);
     button.title = downloadable
       ? "加入下载管理器"
-      : atLimit
-        ? `最多选择 ${limit} 个 LoRA`
-        : (item.file ?? item.label);
+      : requestable
+        ? "提交下载申请"
+        : requested
+          ? "等待管理员审批"
+          : blocked
+            ? "需管理员下载"
+            : atLimit
+              ? `最多选择 ${limit} 个 LoRA`
+              : (item.file ?? item.label);
 
     const check = create("span", "lora-check", "✓");
     const text = create("span", "lora-text");
@@ -419,11 +457,18 @@ function renderList() {
       text.append(create("span", "lora-trigger", `触发词 ${item.trigger}`));
     }
     const view = statusView(item.status);
-    const status = create("span", `lora-state ${view.kind}`, view.text);
+    const statusText = requested
+      ? "已提交申请"
+      : requestable
+        ? "申请下载"
+        : (!isAdmin() && missing)
+          ? "需管理员下载"
+          : view.text;
+    const status = create("span", `lora-state ${view.kind}`, statusText);
 
     button.append(check, text, status);
     button.addEventListener("click", () => {
-      if (downloadable) {
+      if (downloadable || requestable) {
         void downloadLora(item, button, status);
       } else {
         toggleLora(item);

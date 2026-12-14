@@ -4,6 +4,8 @@ import { downloadStates, searchLoras, startDownload } from "../loras/site.mjs";
 import { downloadLoras } from "../loras/vigenflow-downloads.mjs";
 import { get, postJson } from "./define.mjs";
 
+const ADMIN = { admin: true };
+
 export const routes = [
   get(/^\/api\/loras$/, (match, request, url) => channelLoras(
     url.searchParams.get("channel") ?? "comfyui",
@@ -22,7 +24,7 @@ export const routes = [
     q: url.searchParams.get("q") ?? "",
     refresh: url.searchParams.get("refresh") === "1",
   })),
-  postJson(/^\/api\/loras\/delete$/, (body) => deleteLora(body.path)),
+  postJson(/^\/api\/loras\/delete$/, (body) => deleteLora(body.path), ADMIN),
   get(/^\/api\/loras\/site\/search$/, (match, request, url) => searchLoras({
     query: url.searchParams.get("query") ?? "",
     sort: url.searchParams.get("sort") ?? "",
@@ -38,9 +40,9 @@ export const routes = [
     channel: body.channel ?? "",
     model: body.model ?? "",
     fileName: body.fileName ?? "",
-  })),
+  }), ADMIN),
   postJson(/^\/api\/loras\/vigenflow\/download$/, async (body) => ({
     tasks: await downloadLoras(body.model, body.file ?? ""),
-  })),
-  get(/^\/api\/loras\/site\/downloads$/, () => downloadStates()),
+  }), ADMIN),
+  get(/^\/api\/loras\/site\/downloads$/, () => downloadStates(), ADMIN),
 ];

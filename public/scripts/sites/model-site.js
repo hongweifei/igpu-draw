@@ -4,10 +4,12 @@
 // 模型只允许落入模型根目录的固定类别，下载完成后刷新模型清单。
 
 import { getJson, postJson } from "../core/api.js";
-import { el } from "../core/dom.js";
+import { el, setStatus } from "../core/dom.js";
+import { isAdmin } from "../core/session.js";
 import { attachModelFile } from "../models/attach.js";
 import { MODEL_CATEGORIES } from "../models/shared.js";
 import { create } from "../core/ui.js";
+import { submitDownloadRequest } from "../core/requests.js";
 
 import {
   MIRROR_KEY,
@@ -146,11 +148,19 @@ function renderDownload(entry) {
   attach.hidden = true;
   attach.disabled = false;
   state.className = "site-download-state";
+  if (download?.request === true) {
+    button.textContent = "已提交申请";
+    button.disabled = true;
+    state.textContent = "等待管理员审批";
+    return;
+  }
   if (download === undefined) {
-    button.textContent = "下载到本地";
-    state.textContent = installed
-      ? "模型目录中已有同名文件；下载会使用版本后缀，不覆盖原文件"
-      : "选择模型目录和类别后下载";
+    button.textContent = isAdmin() ? "下载到本地" : "申请下载";
+    state.textContent = isAdmin()
+      ? (installed
+        ? "模型目录中已有同名文件；下载会使用版本后缀，不覆盖原文件"
+        : "选择模型目录和类别后下载")
+      : "选择模型目录和类别后提交申请";
     return;
   }
   if (download.running) {
@@ -663,6 +673,32 @@ async function download(entry) {
   }
   const button = entry.refs.button;
   button.disabled = true;
+  if (!isAdmin()) {
+    try {
+      await submitDownloadRequest({
+        kind: "model",
+        action: "model-site",
+        payload: {
+          versionId: version.id,
+          fileName: file.name,
+          root: entry.refs.root.value,
+          category: entry.refs.category.value,
+          allowMirror: false,
+          modelName: entry.model.name,
+          baseModel: version.baseModel,
+        },
+      });
+      entry.download = { request: true, running: false, done: false, error: null, phase: "等待管理员审批" };
+      entry.root = entry.refs.root.value;
+      entry.category = entry.refs.category.value;
+      renderDownload(entry);
+      setStatusText(`下载申请已提交：${file.name}`);
+    } catch (error) {
+      button.disabled = false;
+      setStatusText(error.message);
+    }
+    return;
+  }
   try {
     const task = await postJson("/api/models/site/download", {
       versionId: version.id,
@@ -704,6 +740,9 @@ function applyDownloads(tasks) {
 }
 
 async function poll() {
+  if (!isAdmin()) {
+    return;
+  }
   if (polling) {
     schedulePoll();
     return;
@@ -737,7 +776,7 @@ function schedulePoll() {
 }
 
 function startPolling() {
-  if (!opened) {
+  if (!isAdmin() || !opened) {
     return;
   }
   clearTimeout(pollTimer);

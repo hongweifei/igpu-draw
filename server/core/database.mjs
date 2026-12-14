@@ -16,6 +16,8 @@ const SCHEMA = `
     name_key TEXT NOT NULL UNIQUE,
     password_salt TEXT NOT NULL DEFAULT '',
     password_hash TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'member',
+    disabled INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
   ) STRICT;
 
@@ -129,6 +131,25 @@ const SCHEMA = `
     created_at INTEGER NOT NULL,
     last_used_at INTEGER
   ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS download_requests (
+    id TEXT PRIMARY KEY,
+    scope_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    action TEXT NOT NULL,
+    title TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    task_id TEXT,
+    error TEXT,
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER,
+    decided_by TEXT
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS download_requests_scope_status ON download_requests(scope_id, status, created_at DESC);
+  CREATE INDEX IF NOT EXISTS download_requests_status_created ON download_requests(status, created_at DESC);
   CREATE INDEX IF NOT EXISTS gateway_keys_scope ON gateway_keys(scope_id, created_at);
 
   CREATE TABLE IF NOT EXISTS resource_files (
@@ -156,7 +177,7 @@ const SCHEMA = `
   ) STRICT;
 `;
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 5;
 let connection = null;
 let transactionDepth = 0;
 
@@ -167,8 +188,31 @@ function ensureDefaultUser(database) {
   }
   const now = Date.now();
   database.prepare(
-    "INSERT INTO users (id, name, name_key, password_salt, password_hash, created_at) VALUES (?, ?, ?, '', '', ?)",
+    "INSERT INTO users (id, name, name_key, password_salt, password_hash, role, disabled, created_at) VALUES (?, ?, ?, '', '', 'admin', 0, ?)",
   ).run("local", "本地用户", "本地用户", now);
+}
+
+function ensureAccountColumns(database) {
+  const columns = database.prepare("PRAGMA table_info(users)").all();
+  if (!columns.some((column) => column.name === "role")) {
+    database.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'member'");
+  }
+  if (!columns.some((column) => column.name === "disabled")) {
+    database.exec("ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0");
+  }
+  const admins = database.prepare(
+    "SELECT COUNT(*) AS count FROM users WHERE role = 'admin'",
+  ).get();
+  if (admins.count === 0) {
+    const target = database.prepare(
+      "SELECT id FROM users ORDER BY disabled, created_at, rowid LIMIT 1",
+    ).get();
+    if (target !== undefined) {
+      database.prepare(
+        "UPDATE users SET role = 'admin', disabled = 0 WHERE id = ?",
+      ).run(target.id);
+    }
+  }
 }
 
 function open() {
@@ -197,6 +241,7 @@ function open() {
   if (!resultColumns.some((column) => column.name === "timings")) {
     database.exec("ALTER TABLE results ADD COLUMN timings TEXT NOT NULL DEFAULT '{}'");
   }
+  ensureAccountColumns(database);
   ensureDefaultUser(database);
   database.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   connection = database;

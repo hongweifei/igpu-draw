@@ -7,7 +7,7 @@ export const routes = [
   postJson(/^\/api\/load$/, (body) => {
     const preset = findPreset(body.preset);
     return submitLoad(preset, body.channel ?? preset.channel);
-  }),
-  postJson(/^\/api\/unload$/, (body) => unloadModel(body.channel ?? null)),
+  }, { admin: true }),
+  postJson(/^\/api\/unload$/, (body) => unloadModel(body.channel ?? null), { admin: true }),
   postJson(/^\/api\/generate$/, (body) => submit(findPreset(body.preset), body.options ?? {})),
 ];

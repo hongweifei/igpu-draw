@@ -23,6 +23,8 @@ import { modelDetail, modelSiteDownloads, searchModels, startModelDownload } fro
 import { enqueueThenoiseRecipeSync } from "../models/thenoise-recipes.mjs";
 import { get, post, postJson } from "./define.mjs";
 
+const ADMIN = { admin: true };
+
 export const routes = [
   get(/^\/api\/models$/, async (match, request, url) => {
     const [view, runtime] = await Promise.all([
@@ -44,15 +46,15 @@ export const routes = [
     category: url.searchParams.get("category") ?? "",
     usage: url.searchParams.get("usage") !== "0",
   })),
-  postJson(/^\/api\/models\/thenoise-recipes\/sync$/, () => enqueueThenoiseRecipeSync()),
-  postJson(/^\/api\/models\/openvino\/install$/, (body) => installOpenvinoModel(body.id)),
-  postJson(/^\/api\/models\/openvino\/delete$/, (body) => deleteOpenvinoModel(body.id)),
-  postJson(/^\/api\/models\/openvino\/convert$/, (body) => enqueueOpenvinoConversion(body)),
+  postJson(/^\/api\/models\/thenoise-recipes\/sync$/, () => enqueueThenoiseRecipeSync(), ADMIN),
+  postJson(/^\/api\/models\/openvino\/install$/, (body) => installOpenvinoModel(body.id), ADMIN),
+  postJson(/^\/api\/models\/openvino\/delete$/, (body) => deleteOpenvinoModel(body.id), ADMIN),
+  postJson(/^\/api\/models\/openvino\/convert$/, (body) => enqueueOpenvinoConversion(body), ADMIN),
   get(/^\/api\/models\/ryzenai$/, () => ryzenAiModelView()),
-  postJson(/^\/api\/models\/ryzenai\/install$/, (body) => installRyzenAiModel(body.id, body.repair === true)),
-  postJson(/^\/api\/models\/ryzenai\/open$/, (body) => openRyzenAiModelDirectory(body.id)),
-  postJson(/^\/api\/models\/ryzenai\/cancel$/, (body) => cancelRyzenAiInstall(body.id)),
-  postJson(/^\/api\/models\/ryzenai\/delete$/, (body) => deleteRyzenAiModel(body.id)),
+  postJson(/^\/api\/models\/ryzenai\/install$/, (body) => installRyzenAiModel(body.id, body.repair === true), ADMIN),
+  postJson(/^\/api\/models\/ryzenai\/open$/, (body) => openRyzenAiModelDirectory(body.id), ADMIN),
+  postJson(/^\/api\/models\/ryzenai\/cancel$/, (body) => cancelRyzenAiInstall(body.id), ADMIN),
+  postJson(/^\/api\/models\/ryzenai\/delete$/, (body) => deleteRyzenAiModel(body.id), ADMIN),
   get(/^\/api\/models\/custom$/, () => ({ items: customPresets() })),
   postJson(/^\/api\/models\/custom\/save$/, (body) => saveCustomPreset(body)),
   postJson(/^\/api\/models\/custom\/delete$/, (body) => deleteCustomPreset(body.id)),
@@ -63,8 +65,8 @@ export const routes = [
     bearerToken(request),
     Object.fromEntries(url.searchParams),
   )),
-  postJson(/^\/api\/models\/site\/download$/, (body) => startModelDownload(body)),
-  get(/^\/api\/models\/site\/downloads$/, () => modelSiteDownloads()),
+  postJson(/^\/api\/models\/site\/download$/, (body) => startModelDownload(body), ADMIN),
+  get(/^\/api\/models\/site\/downloads$/, () => modelSiteDownloads(), ADMIN),
   postJson(/^\/api\/models\/import$/, (body) => importModelFromPath(body)),
   post(/^\/api\/models\/import-upload$/, (match, request, url) => importUpload(request, url.searchParams)),
   postJson(/^\/api\/models\/attach$/, (body) => attachModelFile(body)),
@@ -73,6 +75,6 @@ export const routes = [
       return installKnownModel(body.id, body.root);
     }
     return body.repo === undefined ? installCustomModel(body) : installRepositoryModel(body);
-  }),
-  postJson(/^\/api\/models\/delete$/, (body) => deleteModel(body.root, body.path)),
+  }, ADMIN),
+  postJson(/^\/api\/models\/delete$/, (body) => deleteModel(body.root, body.path), ADMIN),
 ];

@@ -21,6 +21,8 @@ export class AuthError extends Error {
   }
 }
 
+export const ACCOUNT_ROLES = ["admin", "member"];
+
 function cleanName(value, label) {
   const name = typeof value === "string" ? value.trim().slice(0, 40) : "";
   if (name === "") {
@@ -41,16 +43,16 @@ function nameKey(name) {
   return name.toLocaleLowerCase();
 }
 
+export function isAdmin(user) {
+  return user?.role === "admin";
+}
+
 function publicUser(user) {
   return {
     id: user.id,
     name: user.name,
+    role: user.role,
   };
-}
-
-function userById(userId) {
-  const row = db().prepare("SELECT id, name FROM users WHERE id = ?").get(userId);
-  return row === undefined ? null : row;
 }
 
 function nameTaken(name, exceptId = null) {
@@ -59,6 +61,8 @@ function nameTaken(name, exceptId = null) {
   ).get(nameKey(name), exceptId, exceptId);
   return row !== undefined;
 }
+
+export { cleanName, cleanPassword, nameKey, nameTaken, passwordRecord, verifyPassword };
 
 export function setupRequired() {
   const row = db().prepare(
@@ -108,14 +112,6 @@ function sessionToken(request) {
   return cookieValue(request.headers.cookie, SESSION_COOKIE);
 }
 
-function scopeForSession(session) {
-  const user = userById(session.userId);
-  if (user === null) {
-    return null;
-  }
-  return { userId: user.id, key: user.id };
-}
-
 export function sessionFromRequest(request) {
   const token = sessionToken(request);
   if (token === "") {
@@ -123,14 +119,15 @@ export function sessionFromRequest(request) {
   }
   const hash = tokenHash(token);
   const row = db().prepare(`
-    SELECT s.user_id AS user_id, s.expires_at AS expires_at, u.id AS id, u.name AS name
+    SELECT s.user_id AS user_id, s.expires_at AS expires_at,
+      u.id AS id, u.name AS name, u.role AS role, u.disabled AS disabled
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ?
   `).get(hash);
   if (row === undefined) {
     return null;
   }
-  if (row.expires_at <= Date.now()) {
+  if (row.expires_at <= Date.now() || row.disabled !== 0) {
     db().prepare("DELETE FROM sessions WHERE token_hash = ?").run(hash);
     return null;
   }
@@ -138,13 +135,23 @@ export function sessionFromRequest(request) {
     token,
     tokenHash: hash,
     session: { userId: row.user_id, expiresAt: row.expires_at },
-    user: { id: row.id, name: row.name },
+    user: { id: row.id, name: row.name, role: row.role },
+  };
+}
+
+export function requestIdentity(request) {
+  const current = sessionFromRequest(request);
+  if (current === null) {
+    return null;
+  }
+  return {
+    user: current.user,
+    scope: { userId: current.user.id, key: current.user.id },
   };
 }
 
 export function scopeFromRequest(request) {
-  const current = sessionFromRequest(request);
-  return current === null ? null : scopeForSession(current.session);
+  return requestIdentity(request)?.scope ?? null;
 }
 
 export function authView(request) {
@@ -166,7 +173,7 @@ export function authView(request) {
   };
 }
 
-function createSession(userId) {
+export function createSession(userId) {
   const token = randomBytes(32).toString("base64url");
   const now = Date.now();
   db().prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now);
@@ -192,12 +199,12 @@ export async function setupAccount(name, password) {
   }
   const record = await passwordRecord(cleanPassword(password));
   db().prepare(
-    "UPDATE users SET name = ?, name_key = ?, password_salt = ?, password_hash = ? WHERE id = ?",
+    "UPDATE users SET name = ?, name_key = ?, password_salt = ?, password_hash = ?, role = 'admin', disabled = 0 WHERE id = ?",
   ).run(clean, nameKey(clean), record.salt, record.hash, target.id);
   return {
     token: createSession(target.id),
     scope: target.id,
-    user: { id: target.id, name: clean },
+    user: { id: target.id, name: clean, role: "admin" },
   };
 }
 
@@ -215,22 +222,25 @@ export async function registerAccount(name, password) {
   const record = await passwordRecord(cleanPassword(password));
   const id = `u-${randomUUID().slice(0, 8)}`;
   db().prepare(
-    "INSERT INTO users (id, name, name_key, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT INTO users (id, name, name_key, password_salt, password_hash, role, disabled, created_at) VALUES (?, ?, ?, ?, ?, 'member', 0, ?)",
   ).run(id, clean, nameKey(clean), record.salt, record.hash, Date.now());
   return {
     token: createSession(id),
     scope: id,
-    user: { id, name: clean },
+    user: { id, name: clean, role: "member" },
   };
 }
 
 export async function login(name, password) {
   const clean = cleanName(name, "账号");
   const user = db().prepare(
-    "SELECT id, name, password_salt, password_hash FROM users WHERE name_key = ?",
+    "SELECT id, name, role, disabled, password_salt, password_hash FROM users WHERE name_key = ?",
   ).get(nameKey(clean));
   if (user === undefined || !(await verifyPassword(user, String(password ?? "")))) {
     throw new AuthError("用户名或密码不正确", 401);
+  }
+  if (user.disabled !== 0) {
+    throw new AuthError("账号已停用，请联系管理员", 403);
   }
   return {
     token: createSession(user.id),

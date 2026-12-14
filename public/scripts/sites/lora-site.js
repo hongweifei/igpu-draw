@@ -9,11 +9,13 @@ import { getJson, postJson } from "../core/api.js";
 import { delay } from "../core/async.js";
 import { refreshLoras } from "../generation/catalog.js";
 import { el, setStatus } from "../core/dom.js";
+import { isAdmin } from "../core/session.js";
 import { revealTab } from "../core/layout.js";
 import { fileKey, locateLora } from "../loras/index.js";
 import { openLoraDetail } from "./lora-detail.js";
 import { currentPreset, state } from "../core/store.js";
 import { create } from "../core/ui.js";
+import { submitDownloadRequest } from "../core/requests.js";
 
 import {
   MIRROR_KEY,
@@ -236,6 +238,14 @@ function renderDownload(entry, downloadState) {
   const managed = state.loraChannel === "npu" && entry.version.vigenflowManaged === true;
   const missing = state.loraChannel === "npu" && entry.version.vigenflowMissing === true;
 
+  if (downloadState?.request === true) {
+    entry.button.disabled = true;
+    entry.button.textContent = "已提交申请";
+    entry.status.textContent = "等待管理员审批";
+    entry.progress.hidden = true;
+    return;
+  }
+
   if (downloadState?.paused === true) {
     entry.button.disabled = true;
     entry.button.textContent = "已暂停";
@@ -359,15 +369,21 @@ function renderDownload(entry, downloadState) {
   } else if (missingFile) {
     entry.button.textContent = "没有可下载文件";
   } else {
-    entry.button.textContent = missing ? "下载并补权重" : "下载到本地";
+    entry.button.textContent = isAdmin()
+      ? (missing ? "下载并补权重" : "下载到本地")
+      : "申请下载";
   }
   if (missing) {
-    entry.button.title = "VigenFlow 清单已有该版本，但条目指向的权重文件缺失；下载后会更新该条目的文件路径";
-    entry.status.textContent = "VigenFlow 缺权重";
+    entry.button.title = isAdmin()
+      ? "VigenFlow 清单已有该版本，但条目指向的权重文件缺失；下载后会更新该条目的文件路径"
+      : "VigenFlow 清单缺少该权重，提交申请后由管理员下载";
+    entry.status.textContent = isAdmin() ? "VigenFlow 缺权重" : "VigenFlow 缺权重，可提交申请";
     entry.status.title = entry.button.title;
     return;
   }
-  entry.status.textContent = formatSizeKB(file?.sizeKB ?? entry.version.sizeKB);
+  entry.status.textContent = isAdmin()
+    ? formatSizeKB(file?.sizeKB ?? entry.version.sizeKB)
+    : "提交后由管理员审核";
 }
 
 function populateFiles(entry) {
@@ -652,6 +668,9 @@ async function viewDownload(entry) {
 }
 
 async function poll() {
+  if (!isAdmin()) {
+    return;
+  }
   if (pollBusy) {
     schedulePoll();
     return;
@@ -729,14 +748,49 @@ async function download(entry) {
   entry.notified = false;
   entry.errorNotified = false;
   entry.authHinted = false;
+  const versionCompatible = compatible(entry.version);
+  const npu = state.loraChannel === "npu" && versionCompatible && state.loraModel !== "";
+  if (!isAdmin()) {
+    entry.button.disabled = true;
+    entry.registerButton.disabled = true;
+    entry.button.textContent = "正在提交";
+    entry.status.classList.remove("error", "done");
+    entry.status.textContent = "正在提交下载申请…";
+    try {
+      await submitDownloadRequest({
+        kind: "lora",
+        action: "lora-site",
+        payload: {
+          versionId: Number(entry.version.id),
+          fileName: entry.file?.name ?? "",
+          allowMirror: false,
+          channel: npu ? "npu" : "",
+          model: npu ? state.loraModel : "",
+        },
+      });
+      const requested = {
+        id: `request:${downloadKey(entry)}`,
+        request: true,
+        running: false,
+        done: false,
+        error: null,
+        phase: "等待管理员审批",
+      };
+      downloads.set(downloadKey(entry), requested);
+      renderDownload(entry, requested);
+      el.loraSiteStatus.textContent = `${entry.model.name} 下载申请已提交`;
+    } catch (error) {
+      renderDownload(entry, stateFor(entry));
+      el.loraSiteStatus.textContent = error.message;
+    }
+    return;
+  }
   saveToken();
   entry.button.disabled = true;
   entry.registerButton.disabled = true;
   entry.button.textContent = "正在开始";
   entry.status.classList.remove("error", "done");
   entry.status.textContent = "正在通知服务端…";
-  const versionCompatible = compatible(entry.version);
-  const npu = state.loraChannel === "npu" && versionCompatible && state.loraModel !== "";
   try {
     const downloadState = await postJson("/api/loras/site/download", {
       versionId: Number(entry.version.id),

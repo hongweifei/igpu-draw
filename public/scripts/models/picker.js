@@ -1,6 +1,7 @@
 // 顶栏模型选择器：按模型分组展示运行方式，并支持搜索、切换、装载与卸载。
 
 import { el, setStatus } from "../core/dom.js";
+import { isAdmin } from "../core/session.js";
 import { selectModelPreset } from "../generation/catalog.js";
 import { loadModelById } from "../generation/generator.js";
 import { openEnginePanel } from "../engines/index.js";
@@ -148,23 +149,25 @@ function buildRow(preset, model, loaded) {
     return row;
   }
 
-  const action = create("button", loaded ? "ghost tiny danger-text model-picker-action" : "ghost tiny model-picker-action", loaded ? "卸载" : "装载");
-  action.type = "button";
-  action.disabled = state.busy || (!loaded && preset.weightsReady === false);
-  action.title = loaded
-    ? `卸载 ${preset.label}`
-    : preset.weightsReady === false
-      ? "先在引擎面板准备 VigenFlow 权重"
-      : `装载 ${preset.label}`;
-  action.addEventListener("click", (event) => {
-    event.stopPropagation();
-    if (loaded) {
-      void unloadPreset(preset, action);
-    } else {
-      startLoad(preset);
-    }
-  });
-  row.append(action);
+  if (isAdmin()) {
+    const action = create("button", loaded ? "ghost tiny danger-text model-picker-action" : "ghost tiny model-picker-action", loaded ? "卸载" : "装载");
+    action.type = "button";
+    action.disabled = state.busy || (!loaded && preset.weightsReady === false);
+    action.title = loaded
+      ? `卸载 ${preset.label}`
+      : preset.weightsReady === false
+        ? "先在引擎面板准备 VigenFlow 权重"
+        : `装载 ${preset.label}`;
+    action.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (loaded) {
+        void unloadPreset(preset, action);
+      } else {
+        startLoad(preset);
+      }
+    });
+    row.append(action);
+  }
 
   row.addEventListener("click", (event) => {
     if (event.target.closest(".model-picker-action") !== null) {
@@ -221,18 +224,18 @@ function renderList() {
   if (count === 0) {
     const blocked = state.catalog.presets.filter((preset) => preset.usable === false);
     const engineMissing = blocked.find((preset) => preset.weightsReady === true && preset.engineReady === false);
-    const empty = create(
-      "p",
-      "model-picker-empty",
-      state.catalog.presets.length === 0
-        ? "模型目录尚未读取。"
-        : presets.length === 0
-          ? engineMissing === undefined
-            ? "没有可用的模型。请先在模型管理中准备权重。"
-            : `模型权重已就绪，但 ${engineMissing.channelLabel} 引擎未安装或与当前硬件不匹配。`
-          : "没有匹配的模型。",
-    );
-    if (engineMissing !== undefined) {
+    let emptyText = state.catalog.presets.length === 0
+      ? "模型目录尚未读取。"
+      : presets.length === 0
+        ? engineMissing === undefined
+          ? "没有可用的模型。请先在模型管理中准备权重。"
+          : `模型权重已就绪，但 ${engineMissing.channelLabel} 引擎未安装或与当前硬件不匹配。`
+        : "没有匹配的模型。";
+    if (!isAdmin() && presets.length === 0 && state.catalog.presets.length > 0) {
+      emptyText = "没有可用的模型，请联系管理员准备模型与引擎。";
+    }
+    const empty = create("p", "model-picker-empty", emptyText);
+    if (isAdmin() && engineMissing !== undefined) {
       const install = create("button", "primary small", "安装引擎");
       install.type = "button";
       install.addEventListener("click", () => {

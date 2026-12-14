@@ -165,3 +165,24 @@
   color: var(--text-3);
   font-size: var(--text-xs);
 }
+
+.profile-role {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.profile-role.admin {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.profile-role.member {
+  background: var(--bg-inset);
+  color: var(--text-2);
+}
+
+.profile-password .field {
+  grid-column: 1 / -1;
+}

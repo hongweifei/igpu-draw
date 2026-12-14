@@ -3,6 +3,7 @@
 import { getJson, postJson } from "../core/api.js";
 import { refreshLoras } from "../generation/catalog.js";
 import { el, setStatus } from "../core/dom.js";
+import { isAdmin } from "../core/session.js";
 import { openEnginePanel } from "../engines/index.js";
 import { revealTab } from "../core/layout.js";
 import { locateLora } from "../loras/index.js";
@@ -175,8 +176,10 @@ function buildLoraRow(item) {
     }),
   );
   actions.append(makeButton("定位", "ghost tiny", () => locateLoraItem(item)));
-  const remove = makeButton("删除", "ghost tiny danger-text", () => deleteLoraItem(item, remove));
-  actions.append(remove);
+  if (isAdmin()) {
+    const remove = makeButton("删除", "ghost tiny danger-text", () => deleteLoraItem(item, remove));
+    actions.append(remove);
+  }
   row.append(actions);
   return row;
 }
@@ -207,7 +210,11 @@ function buildLocalSection(all, visible, total = all.length) {
   const section = create("section", "resource-lora-section");
   section.append(sectionTitle("本地 LoRA", `${total} 个 · ${formatBytes(all.reduce((sum, item) => sum + item.bytes, 0))}`));
   if (total === 0) {
-    section.append(create("p", "resource-empty", "本地 LoRA 目录为空，打开 LoRA 站点下载。"));
+    section.append(create(
+      "p",
+      "resource-empty",
+      isAdmin() ? "本地 LoRA 目录为空，打开 LoRA 站点下载。" : "本地 LoRA 目录为空，请联系管理员下载。",
+    ));
     return section;
   }
   if (visible.length === 0) {
@@ -287,7 +294,7 @@ function buildVigenflowRow(item) {
 
   const actions = create("div", "resource-row-actions");
   actions.append(makeButton("详情", "ghost tiny", () => openVigenflowDetail(item)));
-  if (missingStatus(item.status) && item.file !== "") {
+  if (isAdmin() && missingStatus(item.status) && item.file !== "") {
     const download = makeButton("下载", "ghost tiny resource-download", () => {
       void queueDownload(item.model, item.file, download, label === "" ? item.file : label);
     });
@@ -308,13 +315,21 @@ function buildVigenflowSection(all, visible) {
     ),
   );
   if (modelState.loraView.vigenflow?.running !== true) {
-    section.append(create("p", "hint", "VigenFlow 未运行。启动引擎后刷新，可查看当前模型清单。"));
-    section.append(
-      makeButton("引擎面板", "ghost tiny", () => {
-        hideModelManager();
-        void openEnginePanel();
-      }),
-    );
+    section.append(create(
+      "p",
+      "hint",
+      isAdmin()
+        ? "VigenFlow 未运行。启动引擎后刷新，可查看当前模型清单。"
+        : "VigenFlow 未运行，请联系管理员启动引擎。",
+    ));
+    if (isAdmin()) {
+      section.append(
+        makeButton("引擎面板", "ghost tiny", () => {
+          hideModelManager();
+          void openEnginePanel();
+        }),
+      );
+    }
     return section;
   }
   if (all.length === 0) {
@@ -337,7 +352,7 @@ function buildVigenflowSection(all, visible) {
     const group = create("div", "resource-vigenflow-group");
     const head = create("div", "resource-vigenflow-head");
     head.append(create("strong", "", model), create("span", "hint", `${items.length} 个 · ${missingItems.length} 个需下载`));
-    if (missingItems.length > 0) {
+    if (isAdmin() && missingItems.length > 0) {
       const download = makeButton("下载缺失", "ghost tiny", () => {
         void queueDownload(model, "", download, `${model} 的缺失 LoRA`);
       });
@@ -419,12 +434,14 @@ export function renderLoras() {
     }, 250);
   });
   toolbar.append(search);
-  toolbar.append(
-    makeButton("打开 LoRA 站点", "ghost small", () => {
-      hideModelManager();
-      openLoraSite();
-    }),
-  );
+  if (isAdmin()) {
+    toolbar.append(
+      makeButton("打开 LoRA 站点", "ghost small", () => {
+        hideModelManager();
+        openLoraSite();
+      }),
+    );
+  }
   el.modelBody.append(toolbar);
 
   const filters = create("div", "resource-filters");

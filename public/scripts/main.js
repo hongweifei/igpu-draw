@@ -27,6 +27,9 @@ import { recoverActiveJob } from "./generation/generator.js";
 import { refreshStatus } from "./generation/status.js";
 import { startTheme } from "./core/theme.js";
 import { startAccount } from "./account/index.js";
+import { startMembers } from "./account/members.js";
+import { startRequests } from "./account/requests.js";
+import { setSessionUser, isAdmin } from "./core/session.js";
 import { startGallery } from "./results/gallery.js";
 import { bindViewer } from "./results/viewer.js";
 import { startCreationCanvas } from "./generation/canvas.js";
@@ -56,6 +59,7 @@ async function boot() {
     return;
   }
   const previousStatus = readPersistedStatus();
+  setSessionUser(account.user);
   startAccount(account.user);
   restoreSettings();
   state.brush = Number(el.brushSize.value);
@@ -74,9 +78,15 @@ async function boot() {
   bindLoraDetail();
   startModels();
   startSettings();
+  startMembers();
+  startRequests();
   startModelPicker();
   startModelSite();
-  startDownloads();
+  if (isAdmin()) {
+    startDownloads();
+  } else {
+    el.downloadToggle.hidden = true;
+  }
   bindViewer();
   startPreview();
   startMetrics();
