@@ -10,6 +10,7 @@ const THEMES = [
 ];
 
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+const themeColors = document.querySelectorAll('meta[name="theme-color"]');
 
 function resolvedTheme(id) {
   if (id === "system") {
@@ -19,7 +20,11 @@ function resolvedTheme(id) {
 }
 
 function applyTheme(id) {
-  document.documentElement.dataset.theme = resolvedTheme(id);
+  const resolved = resolvedTheme(id);
+  document.documentElement.dataset.theme = resolved;
+  for (const meta of themeColors) {
+    meta.content = resolved === "dark" ? "#090c12" : "#eef1f6";
+  }
   const theme = THEMES.find((item) => item.id === id) ?? THEMES[0];
   el.themeToggle.textContent = theme.icon;
   el.themeToggle.title = `主题：${theme.label}`;

@@ -199,20 +199,3 @@
   font-size: var(--text-sm);
   text-align: center;
 }
-
-@media (max-width: 720px) {
-  .download-head {
-    flex-wrap: wrap;
-  }
-
-  .download-label {
-    flex-basis: 100%;
-    order: 3;
-  }
-
-  .download-metrics {
-    white-space: normal;
-    overflow: hidden;
-    text-overflow: unset;
-  }
-}

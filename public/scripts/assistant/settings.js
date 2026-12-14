@@ -217,7 +217,9 @@ export function openAssistantSettings(message = "", field = null) {
     showError(message, field);
   }
   void refreshOptions(settings);
-  (field ?? el.assistantOnlineModel).focus();
+  if (!window.matchMedia("(pointer: coarse)").matches) {
+    (field ?? el.assistantOnlineModel).focus();
+  }
 }
 
 function hideAssistantSettings() {

@@ -6,6 +6,7 @@
 import { syncChannel, syncUi } from "./catalog.js";
 import { writeSettings } from "../core/settings.js";
 import { blobToBase64, el, setStatus } from "../core/dom.js";
+import { create } from "../core/ui.js";
 import { resetMask } from "./mask.js";
 import { currentPreset, state } from "../core/store.js";
 
@@ -167,6 +168,69 @@ function promoteReference(index) {
   moveReference(index, 0);
 }
 
+let referenceMenuButton = null;
+
+function closeReferenceMenu() {
+  if (el.referenceMenu.hidden) {
+    return;
+  }
+  el.referenceMenu.hidden = true;
+  el.referenceMenu.replaceChildren();
+  if (referenceMenuButton !== null) {
+    referenceMenuButton.setAttribute("aria-expanded", "false");
+  }
+  referenceMenuButton = null;
+}
+
+function referenceMenuItem(label, action, disabled = false, danger = false) {
+  const button = create(
+    "button",
+    danger ? "card-menu-item danger-text" : "card-menu-item",
+    label,
+  );
+  button.type = "button";
+  button.setAttribute("role", "menuitem");
+  button.disabled = disabled;
+  button.addEventListener("click", () => {
+    closeReferenceMenu();
+    action();
+  });
+  el.referenceMenu.append(button);
+}
+
+function openReferenceMenu(button, index) {
+  if (referenceMenuButton === button && !el.referenceMenu.hidden) {
+    closeReferenceMenu();
+    return;
+  }
+  closeReferenceMenu();
+  referenceMenuButton = button;
+  button.setAttribute("aria-expanded", "true");
+  el.referenceMenu.replaceChildren();
+  referenceMenuItem("移到最前", () => promoteReference(index), index === 0);
+  referenceMenuItem("左移", () => moveReference(index, index - 1), index === 0);
+  referenceMenuItem("右移", () => moveReference(index, index + 1), index >= state.references.length - 1);
+  const divider = create("div", "card-menu-divider");
+  divider.setAttribute("role", "separator");
+  el.referenceMenu.append(divider);
+  referenceMenuItem("移除", () => removeReference(index), false, true);
+  el.referenceMenu.hidden = false;
+
+  const anchor = button.getBoundingClientRect();
+  const panel = el.referenceMenu.getBoundingClientRect();
+  const left = Math.min(
+    window.innerWidth - panel.width - 8,
+    Math.max(8, anchor.right - panel.width),
+  );
+  const below = anchor.bottom + 6;
+  const top = below + panel.height > window.innerHeight - 8
+    ? Math.max(8, anchor.top - panel.height - 6)
+    : below;
+  el.referenceMenu.style.left = `${left}px`;
+  el.referenceMenu.style.top = `${top}px`;
+  el.referenceMenu.querySelector("button:not([disabled])")?.focus({ preventScroll: true });
+}
+
 export function renderReferences() {
   el.referenceGrid.innerHTML = "";
   state.references.forEach((item, index) => {
@@ -253,10 +317,46 @@ export function renderReferences() {
     remove.title = "移除这张";
     remove.addEventListener("click", () => removeReference(index));
 
-    card.append(image, badge, remove);
+    const menu = document.createElement("button");
+    menu.type = "button";
+    menu.className = "reference-menu-button";
+    menu.textContent = "⇅";
+    menu.title = "调整顺序";
+    menu.setAttribute("aria-label", `参考图 ${index + 1} 排序菜单`);
+    menu.setAttribute("aria-haspopup", "menu");
+    menu.setAttribute("aria-expanded", "false");
+    menu.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openReferenceMenu(menu, index);
+    });
+
+    card.append(image, badge, remove, menu);
     el.referenceGrid.append(card);
   });
 }
+
+document.addEventListener("pointerdown", (event) => {
+  if (el.referenceMenu.hidden) {
+    return;
+  }
+  if (
+    event.target.closest("#referenceMenu") !== null
+    || event.target.closest(".reference-menu-button") !== null
+  ) {
+    return;
+  }
+  closeReferenceMenu();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !el.referenceMenu.hidden) {
+    closeReferenceMenu();
+  }
+});
+document.addEventListener("scroll", closeReferenceMenu, true);
+window.addEventListener("resize", closeReferenceMenu);
+document.addEventListener("view-change", closeReferenceMenu);
+document.addEventListener("inspector-drawer-open", closeReferenceMenu);
+document.addEventListener("inspector-tab-change", closeReferenceMenu);
 
 function closestAllowedSize(preset, width, height) {
   const target = width / height;

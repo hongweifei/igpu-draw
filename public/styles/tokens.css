@@ -65,6 +65,31 @@
   --topbar-h: 60px;
   --statusbar-h: 34px;
   --inspector-w: 424px;
+
+  /* 刘海屏安全区；桌面浏览器解析为 0。 */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --tap: 44px;
+
+  /* 由 visualViewport 更新；不支持时回退到 1dvh。 */
+  --vvh: 100dvh;
+  --kb: 0px;
+
+  --z-topbar: 40;
+  --z-statusbar: 40;
+  --z-bulk: 45;
+  --z-scrim: 50;
+  --z-drawer: 60;
+  --z-popover: 65;
+  --z-picker: 70;
+  --z-overlay: 80;
+  --z-auth: 100;
+  --z-toast: 120;
+  --z-menu: 140;
+
+  --success: var(--ok);
 }
 
 [data-theme="dark"] {

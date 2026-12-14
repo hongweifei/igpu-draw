@@ -158,4 +158,5 @@ export function startAccount(user) {
       close();
     }
   });
+  document.addEventListener("inspector-drawer-open", close);
 }

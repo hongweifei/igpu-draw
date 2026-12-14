@@ -191,24 +191,8 @@
   margin-top: 8px;
 }
 
-@media (max-width: 720px) {
-  .creation-empty {
-    padding: 24px;
-  }
-
-  .creation-empty-art {
-    width: 88px;
-    height: 88px;
-    border-radius: 28px;
-  }
-
-  .creation-empty-art svg {
-    width: 52px;
-    height: 52px;
-  }
-}
-
 .creation-result {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
@@ -252,6 +236,12 @@
 
 .creation-result.details-open .creation-detail {
   display: flex;
+}
+
+/* 详情内容单独成层，操作条作为 .creation-detail 的直接子元素固定在其上方；
+   display: contents 让详情内容继续沿用 .creation-detail 的 flex 布局。 */
+.creation-detail-body {
+  display: contents;
 }
 
 .viewer-stage-index {
@@ -329,36 +319,4 @@
   border-color: var(--accent);
   color: var(--accent);
   background: var(--accent-soft);
-}
-
-@media (max-width: 760px) {
-  .creation-result.details-open {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(180px, 38%) auto;
-  }
-
-  .creation-result.details-open .creation-detail {
-    grid-column: 1;
-    grid-row: 2;
-    border-top: 1px solid var(--border);
-    border-left: 0;
-  }
-
-  .creation-result.details-open .creation-result-info {
-    grid-row: 3;
-  }
-}
-
-@media (max-width: 900px) {
-  .creation-canvas-head .model-bar {
-    flex: 1 1 100%;
-    order: 3;
-    max-width: none;
-    margin-left: 0;
-  }
-
-  .creation-canvas-actions {
-    order: 2;
-    margin-left: auto;
-  }
 }

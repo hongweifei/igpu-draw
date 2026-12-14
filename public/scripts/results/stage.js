@@ -74,6 +74,7 @@ export function createResultStage(options = {}) {
     originY: 0,
     pointers: new Map(),
     pinch: null,
+    swipe: null,
   };
   let current = null;
   let showIndex = options.showIndex === true;
@@ -312,9 +313,13 @@ export function createResultStage(options = {}) {
     if (view.pointers.size === 2) {
       view.dragging = false;
       view.pinch = null;
+      view.swipe = null;
       applyTransform();
       return;
     }
+    view.swipe = event.pointerType !== "mouse" && !canPan()
+      ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+      : null;
     if (canPan()) {
       view.dragging = true;
       view.pointerStartX = event.clientX;
@@ -332,6 +337,7 @@ export function createResultStage(options = {}) {
     view.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const points = pointerPositions();
     if (points.length >= 2) {
+      view.swipe = null;
       const [first, second] = points;
       const distance = Math.hypot(second.x - first.x, second.y - first.y);
       const center = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 };
@@ -367,6 +373,28 @@ export function createResultStage(options = {}) {
     try {
       canvas.releasePointerCapture(event.pointerId);
     } catch {
+    }
+    const swipe = view.swipe;
+    view.swipe = null;
+    if (
+      swipe !== null
+      && event.type !== "pointercancel"
+      && swipe.id === event.pointerId
+      && current !== null
+      && !previewing
+    ) {
+      const dx = event.clientX - swipe.x;
+      const dy = event.clientY - swipe.y;
+      if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        view.dragging = false;
+        setIndex(current.index + (dx < 0 ? 1 : -1));
+        return;
+      }
+      if (dy > 72 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+        view.dragging = false;
+        options.onDismiss?.();
+        return;
+      }
     }
     view.pinch = null;
     const remaining = pointerPositions();

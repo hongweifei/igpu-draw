@@ -2,7 +2,9 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#eef1f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#090c12" media="(prefers-color-scheme: dark)">
 <title>iGPU Draw</title>
 <link rel="stylesheet" href="styles/tokens.css">
 <link rel="stylesheet" href="styles/base.css">
@@ -22,6 +24,7 @@
 <link rel="stylesheet" href="styles/components/workflows.css">
 <link rel="stylesheet" href="styles/components/assistant.css">
 <link rel="stylesheet" href="styles/components/settings.css">
+<link rel="stylesheet" href="styles/responsive.css">
 </head>
 <body class="auth-locked">
 
@@ -78,8 +81,11 @@
       <div class="stage-heading">
         <h2 id="stageTitle">生成结果</h2>
         <span class="counter" id="resultCount">0 个</span>
+        <button class="ghost small library-filter-toggle" id="libraryFilterToggle" type="button" aria-expanded="false" aria-controls="stageActions libraryToolbarControls">
+          筛选
+        </button>
       </div>
-      <div class="stage-actions">
+      <div class="stage-actions" id="stageActions">
         <div class="result-filter" id="resultContentFilter" role="group" aria-label="结果内容筛选">
           <button class="active" data-content="all" type="button" aria-pressed="true">全部</button>
           <button data-content="sfw" type="button" aria-pressed="false">SFW</button>
@@ -98,22 +104,24 @@
 
     <div class="library-toolbar" id="libraryToolbar">
       <input class="search library-search" id="librarySearch" type="search" placeholder="搜索提示词、模型、通道或结果标识" aria-label="搜索内容库">
-      <select id="librarySort" aria-label="排序">
-        <option value="newest">最新优先</option>
-        <option value="oldest">最早优先</option>
-        <option value="duration">耗时优先</option>
-        <option value="resolution">尺寸优先</option>
-      </select>
-      <select id="libraryMedia" aria-label="结果类型">
-        <option value="all">全部类型</option>
-        <option value="image">图片</option>
-        <option value="video">视频</option>
-      </select>
-      <select id="libraryChannel" aria-label="生成通道">
-        <option value="all">全部通道</option>
-      </select>
-      <button class="ghost small" id="libraryRefresh" type="button">刷新</button>
-      <button class="ghost small" id="librarySelect" type="button" aria-pressed="false">选择</button>
+      <div class="library-toolbar-controls" id="libraryToolbarControls">
+        <select id="librarySort" aria-label="排序">
+          <option value="newest">最新优先</option>
+          <option value="oldest">最早优先</option>
+          <option value="duration">耗时优先</option>
+          <option value="resolution">尺寸优先</option>
+        </select>
+        <select id="libraryMedia" aria-label="结果类型">
+          <option value="all">全部类型</option>
+          <option value="image">图片</option>
+          <option value="video">视频</option>
+        </select>
+        <select id="libraryChannel" aria-label="生成通道">
+          <option value="all">全部通道</option>
+        </select>
+        <button class="ghost small" id="libraryRefresh" type="button">刷新</button>
+        <button class="ghost small" id="librarySelect" type="button" aria-pressed="false">选择</button>
+      </div>
     </div>
 
     <div class="library-bulk" id="libraryBulk" hidden>
@@ -1117,6 +1125,7 @@
   </div>
 </div>
 <div class="card-menu" id="cardMenu" role="menu" hidden></div>
+<div class="card-menu reference-menu" id="referenceMenu" role="menu" aria-label="参考图排序" hidden></div>
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
 <script type="module" src="scripts/main.js"></script>

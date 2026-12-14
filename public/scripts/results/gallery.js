@@ -101,10 +101,31 @@ function updateCount() {
   }
   el.emptyAction.hidden = state.view !== "library" || state.results > 0;
   el.emptyAction.textContent = hasActiveFilters() ? "清除筛选" : "去创作";
+  syncLibraryFilterToggle();
 }
 
 function hasActiveFilters() {
   return query !== "" || mediaFilter !== "all" || channelFilter !== "all" || contentFilter !== "all" || favoriteOnly;
+}
+
+function libraryStage() {
+  return el.libraryFilterToggle?.closest(".stage") ?? null;
+}
+
+function setLibraryFiltersOpen(open) {
+  const stage = libraryStage();
+  if (stage === null) {
+    return;
+  }
+  stage.classList.toggle("filters-open", open);
+  el.libraryFilterToggle.setAttribute("aria-expanded", String(open));
+}
+
+function syncLibraryFilterToggle() {
+  if (el.libraryFilterToggle === null) {
+    return;
+  }
+  el.libraryFilterToggle.dataset.active = String(hasActiveFilters());
 }
 
 function resetLibraryFilters() {
@@ -829,6 +850,13 @@ export function startGallery() {
       void loadResults(true);
     }, 220);
   });
+  el.libraryFilterToggle.addEventListener("click", () => {
+    const stage = libraryStage();
+    setLibraryFiltersOpen(stage !== null && !stage.classList.contains("filters-open"));
+  });
+  document.addEventListener("view-change", () => {
+    setLibraryFiltersOpen(false);
+  });
   el.librarySort.addEventListener("change", () => {
     sortMode = el.librarySort.value;
     void loadResults(true);
@@ -903,6 +931,11 @@ export function startGallery() {
       closeCardMenu();
       return;
     }
+    if (el.privateOverlay.hidden && libraryStage()?.classList.contains("filters-open") === true) {
+      setLibraryFiltersOpen(false);
+      el.libraryFilterToggle.focus();
+      return;
+    }
     if (selectionMode && el.privateOverlay.hidden) {
       setSelectionMode(false);
     }
@@ -931,5 +964,6 @@ export function startGallery() {
     }
   });
   updateSelectionUi();
+  syncLibraryFilterToggle();
   void loadResults(true);
 }

@@ -227,7 +227,9 @@ export function openContentLibraryPicker({
   el.referenceLibraryStatus.textContent = "正在读取内容库…";
   updateSelection();
   el.referenceLibraryOverlay.hidden = false;
-  el.referenceLibrarySearch.focus();
+  if (!window.matchMedia("(pointer: coarse)").matches) {
+    el.referenceLibrarySearch.focus();
+  }
   void load(true);
   return true;
 }

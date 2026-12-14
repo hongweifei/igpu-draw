@@ -176,10 +176,3 @@ body:not(.is-admin) [data-admin-only] {
   display: flex;
   gap: 6px;
 }
-
-@media (max-width: 860px) {
-  .member-create-form,
-  .member-reset {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}

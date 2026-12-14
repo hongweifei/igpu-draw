@@ -35,6 +35,7 @@ import { bindViewer } from "./results/viewer.js";
 import { startCreationCanvas } from "./generation/canvas.js";
 import { startWorkflowPage } from "./workflows/page.js";
 import { state } from "./core/store.js";
+import { startViewport } from "./core/viewport.js";
 
 function refreshCatalog() {
   void loadCatalog().then((changed) => {
@@ -53,6 +54,7 @@ document.addEventListener("online-models-changed", refreshCatalog);
 document.addEventListener("model-catalog-changed", refreshCatalog);
 
 async function boot() {
+  startViewport();
   startTheme();
   const account = await startAuth();
   if (account === null) {

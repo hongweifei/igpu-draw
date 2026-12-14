@@ -9,7 +9,7 @@
   display: flex;
   flex-direction: column;
   width: min(1500px, 97vw);
-  height: min(94vh, 1000px);
+  height: min(94dvh, var(--vvh, 94dvh), 1000px);
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -55,6 +55,7 @@
 }
 
 .viewer-body {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
   grid-template-rows: minmax(0, 1fr);
@@ -184,7 +185,7 @@
   gap: 2px;
   padding: 4px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: var(--radius);
+  border-radius: var(--radius-md);
   background: rgba(8, 12, 20, 0.72);
   backdrop-filter: blur(8px);
 }
@@ -372,7 +373,7 @@
 
 .card-menu {
   position: fixed;
-  z-index: 140;
+  z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
   min-width: 176px;
@@ -401,77 +402,17 @@
   background: var(--bg-hover);
 }
 
+.card-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .card-menu-divider {
   height: 1px;
   margin: 4px 6px;
   background: var(--border-subtle);
 }
 
-@media (hover: none) {
-  .card-menu-button {
-    opacity: 1;
-    pointer-events: auto;
-    transform: none;
-  }
-}
-
-@media (max-width: 900px) {
-  .viewer-shell {
-    width: 96vw;
-    height: 94vh;
-  }
-
-  .viewer-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) minmax(180px, 40vh);
-  }
-
-  .viewer-shell.details-hidden .viewer-body {
-    grid-template-rows: minmax(0, 1fr);
-  }
-
-  .viewer-detail {
-    border-top: 1px solid var(--border);
-    border-left: 0;
-  }
-}
-
-@media (max-width: 720px) {
-  .overlay {
-    padding: 10px;
-  }
-
-  .modal-head,
-  .modal-body,
-  .modal-foot,
-  .mask-tools {
-    padding-left: 13px;
-    padding-right: 13px;
-  }
-
-  .site-toolbar,
-  .site-token {
-    padding-left: 13px;
-    padding-right: 13px;
-  }
-
-}
-
-@media (max-width: 520px) {
-  .site-card {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 140px minmax(0, 1fr);
-    height: 500px;
-  }
-
-  .site-preview {
-    min-height: 0;
-  }
-
-  .site-filters select {
-    flex: 1 1 120px;
-  }
-}
 .lora-item.located {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-soft);

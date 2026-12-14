@@ -48,9 +48,3 @@
   margin-left: auto;
   flex: 0 0 auto;
 }
-
-@media (max-width: 720px) {
-  .workflow-page {
-    padding: 12px;
-  }
-}

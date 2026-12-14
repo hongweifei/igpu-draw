@@ -2,6 +2,7 @@
 
 import { getJson } from "../core/api.js";
 import { el } from "../core/dom.js";
+import { revealTab } from "../core/layout.js";
 import { currentPreset, state } from "../core/store.js";
 import { create } from "../core/ui.js";
 import { setView } from "../core/views.js";
@@ -21,7 +22,22 @@ let stage = null;
 let actionsHost = null;
 let noteHost = null;
 let detailHost = null;
+let detailBody = null;
+let infoHost = null;
 let detailsOpen = false;
+
+const narrowDetails = window.matchMedia("(max-width: 720px)");
+
+function placeActions() {
+  if (actionsHost === null) {
+    return;
+  }
+  if (detailsOpen && narrowDetails.matches && detailHost !== null) {
+    detailHost.prepend(actionsHost);
+  } else if (infoHost !== null && actionsHost.parentElement !== infoHost) {
+    infoHost.append(actionsHost);
+  }
+}
 
 function formatDuration(milliseconds) {
   const seconds = Number(milliseconds) / 1000;
@@ -49,8 +65,9 @@ function buildEmpty() {
   const action = create("button", "primary small creation-empty-action", "开始写提示词");
   action.type = "button";
   action.addEventListener("click", () => {
-    el.prompt.focus();
-    el.prompt.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    revealTab("compose");
+    el.prompt.focus({ preventScroll: true });
+    el.prompt.scrollIntoView({ block: "center", behavior: "smooth" });
   });
   box.append(art, title, hint, action);
   return box;
@@ -70,9 +87,10 @@ function ensureStage() {
 }
 
 function updateDetails() {
-  if (detailsOpen && detailHost !== null && latest !== null) {
-    renderDetailContent(detailHost, latest);
+  if (detailsOpen && detailBody !== null && latest !== null) {
+    renderDetailContent(detailBody, latest);
   }
+  placeActions();
 }
 
 function syncDetailsAvailability() {
@@ -92,6 +110,7 @@ function setDetails(open) {
   if (open) {
     updateDetails();
   }
+  placeActions();
   requestAnimationFrame(() => stage?.reset());
 }
 
@@ -167,8 +186,10 @@ function buildFrame(result) {
   stageHost.append(ensureStage().root);
   body.append(stageHost);
   detailHost = create("aside", "viewer-detail creation-detail");
+  detailBody = create("div", "creation-detail-body");
+  detailHost.append(detailBody);
   if (detailsOpen) {
-    renderDetailContent(detailHost, result);
+    renderDetailContent(detailBody, result);
   }
 
   const info = create("div", "creation-result-info");
@@ -189,8 +210,10 @@ function buildFrame(result) {
   );
   actionsHost = create("div", "creation-result-actions");
   fillActions(result);
+  infoHost = info;
   info.append(copy, actionsHost);
   frame.append(body, info, detailHost);
+  placeActions();
   return frame;
 }
 
@@ -248,6 +271,11 @@ export function startCreationCanvas() {
   el.creationDetails.addEventListener("click", () => {
     if (latest !== null) {
       setDetails(!detailsOpen);
+    }
+  });
+  narrowDetails.addEventListener("change", () => {
+    if (detailsOpen) {
+      placeActions();
     }
   });
   document.addEventListener("result-saved", (event) => {

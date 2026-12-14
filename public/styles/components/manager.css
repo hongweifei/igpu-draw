@@ -271,12 +271,6 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-@media (max-width: 760px) {
-  .model-card-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .resource-path {
   display: inline-block;
   align-self: flex-start;
@@ -485,19 +479,6 @@
   margin: 0;
 }
 
-@media (max-width: 900px) {
-  .custom-model-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 620px) {
-  .custom-model-grid,
-  .custom-channel-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .model-config {
   gap: 10px;
 }
@@ -528,7 +509,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  grid-column: span 3;
+  grid-column: 1 / -1;
   gap: 5px;
   padding-top: 18px;
 }
@@ -555,27 +536,6 @@
 .resource-badge.custom {
   background: var(--accent-soft);
   color: var(--accent);
-}
-
-@media (max-width: 900px) {
-  .model-config-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 520px) {
-  .model-config-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .model-config-preview,
-  .model-config-capabilities {
-    padding-top: 0;
-  }
-
-  .model-config-capabilities {
-    grid-column: 1 / -1;
-  }
 }
 
 .lora-detail-modal {
@@ -661,16 +621,6 @@
 
 .model-detail-file .hint {
   flex: 0 0 auto;
-}
-
-@media (max-width: 640px) {
-  .site-detail-overview {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .site-detail-preview {
-    height: 280px;
-  }
 }
 
 .modal-body.lora-detail-body {
@@ -903,23 +853,6 @@
 
 .danger-text {
   color: var(--danger);
-}
-
-@media (max-width: 760px) {
-  .resource-install-form {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .resource-file,
-  .resource-lora {
-    flex-wrap: wrap;
-  }
-
-  .resource-actions,
-  .resource-row-actions {
-    width: 100%;
-    justify-content: flex-end;
-  }
 }
 
 .resource-root {
@@ -1172,12 +1105,6 @@
 
 .online-modality input {
   accent-color: var(--accent);
-}
-
-@media (max-width: 720px) {
-  .online-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* 资源文件分页 --------------------------------------------------------- */

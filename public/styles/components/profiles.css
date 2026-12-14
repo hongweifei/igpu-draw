@@ -127,25 +127,7 @@
   font-size: var(--text-xs);
 }
 
-@media (max-width: 1280px) {
-  .profile-copy span {
-    display: none;
-  }
 
-  .profile-copy strong {
-    max-width: 72px;
-  }
-}
-
-@media (max-width: 720px) {
-  .profile-trigger {
-    padding: 4px;
-  }
-
-  .profile-copy {
-    display: none;
-  }
-}
 
 .profile-account {
   grid-column: 1 / -1;

@@ -11,6 +11,8 @@ import { unloadAll } from "../generation/status.js";
 import { availablePresets, currentPreset, state } from "../core/store.js";
 import { create } from "../core/ui.js";
 
+const coarsePointer = window.matchMedia("(pointer: coarse)");
+
 function loadedPresetIds() {
   return new Set(
     Object.values(state.loaded ?? {})
@@ -260,7 +262,9 @@ function openPicker() {
   el.modelPickerPanel.hidden = false;
   el.modelPickerToggle.setAttribute("aria-expanded", "true");
   renderList();
-  el.modelPickerSearch.focus();
+  if (!coarsePointer.matches) {
+    el.modelPickerSearch.focus();
+  }
 }
 
 function closePicker() {
@@ -301,7 +305,13 @@ export function startModelPicker() {
       el.modelPickerToggle.focus();
     }
   });
-  window.addEventListener("resize", closePicker);
+  // 触屏键盘会改变视口高度；只在桌面窗口尺寸变化时收起，避免手机弹层闪退。
+  window.addEventListener("resize", () => {
+    if (!coarsePointer.matches) {
+      closePicker();
+    }
+  });
+  document.addEventListener("inspector-drawer-open", closePicker);
   for (const name of ["catalog-updated", "model-selected", "loaded-models-changed", "job-state-change"]) {
     document.addEventListener(name, refresh);
   }

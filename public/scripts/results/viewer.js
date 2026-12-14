@@ -114,6 +114,7 @@ async function updateViewerFlags(patch) {
 export function bindViewer() {
   stage = createResultStage({
     root: el.viewerStage,
+    onDismiss: closeViewer,
     onIndexChange: (index) => {
       if (current !== null) {
         current.index = index;

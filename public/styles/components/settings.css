@@ -2,7 +2,7 @@
 
 .settings-modal {
   width: min(1180px, 94vw);
-  height: min(88vh, 900px);
+  height: min(88dvh, var(--vvh, 88dvh), 900px);
   max-height: none;
 }
 
@@ -99,7 +99,7 @@
 
 .settings-nav button:hover {
   background: var(--bg-hover);
-  color: var(--text-1);
+  color: var(--text);
 }
 
 .settings-nav button.active {
@@ -181,42 +181,7 @@
   flex: 0 0 auto;
 }
 
-@media (max-width: 860px) {
-  .settings-modal {
-    width: 100%;
-    height: min(92vh, 900px);
-  }
 
-  .settings-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .settings-sidebar {
-    flex-direction: row;
-    align-items: center;
-    padding: 8px 12px;
-    overflow-x: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .settings-nav {
-    flex-direction: row;
-  }
-
-  .settings-nav button {
-    white-space: nowrap;
-  }
-
-  .settings-sidebar-foot {
-    display: none;
-  }
-
-  .settings-pane-head {
-    padding: 14px 16px 12px;
-  }
-}
 
 /* 网关设置 ------------------------------------------------------------- */
 
@@ -383,7 +348,7 @@
 
 .gateway-model-head strong {
   overflow: hidden;
-  color: var(--text-1);
+  color: var(--text);
   font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -3,7 +3,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-overlay);
   display: grid;
   place-items: center;
   padding: var(--space-5);
@@ -21,7 +21,7 @@ body.preview-active .creation-viewport > .job-card {
 .modal {
   display: flex;
   flex-direction: column;
-  max-height: min(86vh, 920px);
+  max-height: min(86dvh, var(--vvh, 86dvh), 920px);
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -39,6 +39,7 @@ body.preview-active .creation-viewport > .job-card {
 
 .modal-head {
   display: flex;
+  flex: 0 0 auto;
   align-items: flex-start;
   gap: 12px;
   padding: 16px 18px;
@@ -63,15 +64,19 @@ body.preview-active .creation-viewport > .job-card {
 
 .modal-body {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 9px;
+  min-height: 0;
   padding: 16px 18px;
   background: var(--bg-surface-2);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .modal-foot {
   display: flex;
+  flex: 0 0 auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;

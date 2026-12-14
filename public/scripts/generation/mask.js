@@ -111,15 +111,34 @@ export async function applyMask() {
 }
 
 export function bindMaskCanvas() {
+  let activePointer = null;
+
   el.maskCanvas.addEventListener("pointerdown", (event) => {
+    if (activePointer !== null) {
+      return;
+    }
     event.preventDefault();
+    activePointer = event.pointerId;
     el.maskCanvas.setPointerCapture(event.pointerId);
     paint(event);
   });
 
   el.maskCanvas.addEventListener("pointermove", (event) => {
-    if (event.buttons === 1) {
+    if (event.pointerId === activePointer) {
       paint(event);
     }
   });
+
+  const endPointer = (event) => {
+    if (event.pointerId !== activePointer) {
+      return;
+    }
+    activePointer = null;
+    try {
+      el.maskCanvas.releasePointerCapture(event.pointerId);
+    } catch {
+    }
+  };
+  el.maskCanvas.addEventListener("pointerup", endPointer);
+  el.maskCanvas.addEventListener("pointercancel", endPointer);
 }

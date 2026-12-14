@@ -33,6 +33,7 @@ const STYLE_OPTIONS = [
 
 let imagePicker = null;
 let stylePicker = null;
+const coarsePointer = window.matchMedia("(pointer: coarse)");
 
 const INSPIRATIONS = [
   [
@@ -989,7 +990,9 @@ export function openAiDraw() {
   refreshConfig();
   renderChat();
   el.aiDrawOverlay.hidden = false;
-  el.aiDrawInput.focus();
+  if (!coarsePointer.matches) {
+    el.aiDrawInput.focus();
+  }
   void loadOnlineOptions().then(refreshConfig).catch((error) => showError(error.message));
 }
 
@@ -1033,7 +1036,9 @@ function resetChat() {
   renderContext();
   refreshConfig();
   renderChat();
-  el.aiDrawInput.focus();
+  if (!coarsePointer.matches) {
+    el.aiDrawInput.focus();
+  }
 }
 
 export function startAiDraw() {

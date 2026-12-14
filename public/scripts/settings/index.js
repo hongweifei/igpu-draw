@@ -33,11 +33,25 @@ function renderActive() {
   }
 }
 
+function revealActiveSection() {
+  const active = el.settingsNav.querySelector("[data-settings-section].active");
+  const sidebar = el.settingsNav.closest(".settings-sidebar");
+  if (active === null || sidebar === null || sidebar.scrollWidth <= sidebar.clientWidth + 1) {
+    return;
+  }
+  active.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 export function showSettings(section = current) {
   const allowed = SECTIONS.has(section) && (isAdmin() || !ADMIN_SECTIONS.has(section));
   current = allowed ? section : "model";
   el.settingsOverlay.hidden = false;
   renderActive();
+  requestAnimationFrame(() => {
+    if (!el.settingsOverlay.hidden) {
+      revealActiveSection();
+    }
+  });
   document.dispatchEvent(new CustomEvent("settings-section-changed", { detail: current }));
 }
 

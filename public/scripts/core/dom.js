@@ -52,6 +52,7 @@ export const el = {
   serviceStatus: document.getElementById("serviceStatus"),
   serviceText: document.getElementById("serviceText"),
 
+  inspector: document.querySelector(".inspector"),
   inspectorClose: document.getElementById("inspectorClose"),
   inspectorTabs: document.getElementById("inspectorTabs"),
   inspectorBody: document.getElementById("inspectorBody"),
@@ -152,6 +153,7 @@ export const el = {
   clearResults: document.getElementById("clearResults"),
   resultMore: document.getElementById("resultMore"),
   librarySearch: document.getElementById("librarySearch"),
+  libraryFilterToggle: document.getElementById("libraryFilterToggle"),
   librarySort: document.getElementById("librarySort"),
   libraryMedia: document.getElementById("libraryMedia"),
   libraryChannel: document.getElementById("libraryChannel"),
@@ -292,6 +294,7 @@ export const el = {
 
   toastStack: document.getElementById("toastStack"),
   cardMenu: document.getElementById("cardMenu"),
+  referenceMenu: document.getElementById("referenceMenu"),
   loraSitePreview: document.getElementById("loraSitePreview"),
   loraDetailOverlay: document.getElementById("loraDetailOverlay"),
   loraDetailTitle: document.getElementById("loraDetailTitle"),

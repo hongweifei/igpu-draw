@@ -10,10 +10,13 @@ body.auth-locked .app-shell {
 .auth-overlay {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: var(--z-auth);
   display: grid;
-  place-items: center;
+  place-items: start center;
+  height: var(--vvh, 100dvh);
   padding: 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background:
     radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 45%),
     var(--bg-app);
@@ -25,6 +28,7 @@ body.auth-locked .app-shell {
 
 .auth-card {
   width: min(420px, 100%);
+  margin: auto;
   padding: 24px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
