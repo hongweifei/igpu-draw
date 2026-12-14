@@ -523,6 +523,7 @@
       <aside class="settings-sidebar">
         <nav class="settings-nav" id="settingsNav" aria-label="设置分类">
           <button class="active" data-settings-section="model" type="button" aria-current="page">模型与 LoRA</button>
+          <button data-settings-section="directories" type="button" data-admin-only>目录</button>
           <button data-settings-section="engine" type="button" data-admin-only>引擎</button>
           <button data-settings-section="assistant" type="button">助手</button>
           <button data-settings-section="web" type="button">联网搜索</button>
@@ -557,6 +558,23 @@
               <button class="ghost small" id="modelSiteOpen" type="button">模型站点</button>
               <button class="ghost small" id="modelSite" type="button">LoRA 站点</button>
               <button class="ghost small" id="modelDownloads" type="button" data-admin-only>下载管理器</button>
+            </span>
+          </footer>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="directories" data-admin-only hidden>
+          <header class="settings-pane-head">
+            <div>
+              <h4>模型与 LoRA 目录</h4>
+              <p class="hint">配置工作台扫描的模型目录和 LoRA 目录；第一项为主目录，导入与下载写入这里。</p>
+            </div>
+          </header>
+          <div class="modal-body settings-pane-body directory-body" id="directoriesBody"></div>
+          <footer class="modal-foot settings-pane-foot">
+            <span class="hint" id="directoriesStatus" role="status">读取目录设置…</span>
+            <span class="modal-foot-actions">
+              <button class="ghost small" id="directoriesReset" type="button">恢复默认</button>
+              <button class="primary small" id="directoriesSave" type="button">保存目录</button>
             </span>
           </footer>
         </section>

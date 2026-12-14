@@ -4,6 +4,7 @@ import { startAuth } from "./auth/index.js";
 import { applyCurrentModelProfile, applyPresetDefaults, loadCatalog, renderSizeChips, syncChannel, syncControls } from "./generation/catalog.js";
 import { el, readPersistedStatus, restoreStatus, setStatus } from "./core/dom.js";
 import { bindEvents } from "./core/events.js";
+import { startDirectories } from "./directories/index.js";
 import { startDownloads } from "./downloads/index.js";
 import { startInspector } from "./core/inspector.js";
 import { startLayout } from "./core/layout.js";
@@ -80,6 +81,9 @@ async function boot() {
   bindLoraDetail();
   startModels();
   startSettings();
+  if (isAdmin()) {
+    startDirectories();
+  }
   startMembers();
   startRequests();
   startModelPicker();

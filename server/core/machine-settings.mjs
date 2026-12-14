@@ -15,3 +15,7 @@ export function writeMachineSetting(key, value) {
     ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at
   `).run(key, JSON.stringify(value), Date.now());
 }
+
+export function deleteMachineSetting(key) {
+  db().prepare("DELETE FROM machine_settings WHERE key = ?").run(key);
+}

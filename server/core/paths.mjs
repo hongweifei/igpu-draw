@@ -51,15 +51,14 @@ function resolveModelDirs() {
     : directories;
 }
 
-export const MODEL_DIRS = resolveModelDirs();
-export const MODEL_DIR = MODEL_DIRS[0];
+export const DEFAULT_MODEL_DIRS = resolveModelDirs();
 
 // LORA_DIRS 默认来自每个模型根目录下的 loras；也可以用同名变量单独配置。
 // 第一项是主目录，导入与下载写入这里，其余目录只参与扫描与读取。
-function resolveLoraDirs() {
+function resolveLoraDirs(modelDirectories) {
   const configured = process.env.LORA_DIRS?.trim();
   const values = configured === undefined || configured === ""
-    ? MODEL_DIRS.map((directory) => path.join(directory, "loras"))
+    ? modelDirectories.map((directory) => path.join(directory, "loras"))
     : configured.split(path.delimiter);
   const directories = [];
   for (const value of values) {
@@ -72,8 +71,35 @@ function resolveLoraDirs() {
       directories.push(directory);
     }
   }
-  return directories.length === 0 ? [path.join(MODEL_DIR, "loras")] : directories;
+  return directories.length === 0 ? [path.join(modelDirectories[0], "loras")] : directories;
 }
 
-export const LORA_DIRS = resolveLoraDirs();
-export const LORA_DIR = LORA_DIRS[0];
+export const DEFAULT_LORA_DIRS = resolveLoraDirs(DEFAULT_MODEL_DIRS);
+export let MODEL_DIRS = DEFAULT_MODEL_DIRS;
+export let MODEL_DIR = MODEL_DIRS[0];
+export let LORA_DIRS = DEFAULT_LORA_DIRS;
+export let LORA_DIR = LORA_DIRS[0];
+let directoryRevision = 0;
+
+// 设置中心保存目录后立即替换这些绑定；所有调用方按需读取，无需重启服务。
+export function setModelDirectories(directories) {
+  if (directories.length === 0) {
+    throw new Error("至少需要一个模型目录");
+  }
+  MODEL_DIRS = [...directories];
+  MODEL_DIR = MODEL_DIRS[0];
+  directoryRevision += 1;
+}
+
+export function setLoraDirectories(directories) {
+  if (directories.length === 0) {
+    throw new Error("至少需要一个 LoRA 目录");
+  }
+  LORA_DIRS = [...directories];
+  LORA_DIR = LORA_DIRS[0];
+  directoryRevision += 1;
+}
+
+export function currentDirectoryRevision() {
+  return directoryRevision;
+}

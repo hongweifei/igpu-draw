@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import path from "node:path";
-import { LORA_DIRS, MODEL_DIR, MODEL_DIRS } from "../core/paths.mjs";
+import { currentDirectoryRevision, LORA_DIRS, MODEL_DIR, MODEL_DIRS } from "../core/paths.mjs";
 import { splitLoraId } from "../loras/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { executableName } from "../engines/platform.mjs";
@@ -26,18 +26,22 @@ const POLL_INTERVAL_MS = 800;
 const MAX_VRAM = process.env.SD_MAX_VRAM ?? "10";
 const CACHE_MODE = process.env.SD_CACHE_MODE ?? "easycache";
 // 显式配置的 LoRA 目录若位于其他模型根下，也要把父目录交给 sd-server 扫描。
-const SD_MODEL_DIRS = [...MODEL_DIRS];
-for (const loraDir of LORA_DIRS) {
-  const parent = path.dirname(loraDir);
-  const name = path.basename(loraDir).toLowerCase();
-  if ((name === "loras" || name === "lora") && !SD_MODEL_DIRS.includes(parent)) {
-    SD_MODEL_DIRS.push(parent);
+function sdModelDirs() {
+  const directories = [...MODEL_DIRS];
+  for (const loraDir of LORA_DIRS) {
+    const parent = path.dirname(loraDir);
+    const name = path.basename(loraDir).toLowerCase();
+    if ((name === "loras" || name === "lora") && !directories.includes(parent)) {
+      directories.push(parent);
+    }
   }
+  return directories;
 }
 
 let serverProcess = null;
 let starting = null;
 let loadedPresetId = null;
+let startedRevision = -1;
 
 async function probe() {
   try {
@@ -88,7 +92,11 @@ export function ensure() {
 async function startAndWait() {
   const directory = requireEngine(engineId);
   if (await probe()) {
-    return PORT;
+    if (startedRevision !== -1 && startedRevision !== currentDirectoryRevision()) {
+      stop();
+    } else {
+      return PORT;
+    }
   }
   if (serverProcess === null) {
     startServer(directory);
@@ -115,12 +123,13 @@ function startServer(directory) {
     "--flash-attn",
     "auto",
   ];
-  for (const directory of SD_MODEL_DIRS) {
+  for (const directory of sdModelDirs()) {
     args.push("--model-dir", directory);
   }
   if (CACHE_MODE !== "") {
     args.push("--cache-mode", CACHE_MODE);
   }
+  startedRevision = currentDirectoryRevision();
   serverProcess = spawn(path.join(directory, EXECUTABLE), args, {
     cwd: directory,
     windowsHide: true,
@@ -138,6 +147,7 @@ function startServer(directory) {
 // 停止 sd-server：结束自己启动的进程，并回收占用端口的遗留进程。
 export function stop() {
   loadedPresetId = null;
+  startedRevision = -1;
   if (serverProcess !== null) {
     serverProcess.kill();
     serverProcess = null;

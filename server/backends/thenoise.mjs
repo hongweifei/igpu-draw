@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { modelFilePath } from "../models/roots.mjs";
+import { currentDirectoryRevision } from "../core/paths.mjs";
 import { ensureNoiseLoraDir } from "../loras/aggregate.mjs";
 import { loraSpecifier } from "../loras/paths.mjs";
 import { hardwareProfile } from "../core/hardware.mjs";
@@ -264,7 +265,7 @@ export async function stop() {
 export async function load(preset, context = null, report = true) {
   requireEngine(engineId);
   const spec = preset.config;
-  const key = `${spec.dit}|${spec.vae}|${spec.textEncoder}|${spec.ditLow ?? ""}|${spec.audioVae ?? ""}|${spec.spatialUpscaler ?? ""}|${spec.textProjection ?? ""}`;
+  const key = `${currentDirectoryRevision()}|${spec.dit}|${spec.vae}|${spec.textEncoder}|${spec.ditLow ?? ""}|${spec.audioVae ?? ""}|${spec.spatialUpscaler ?? ""}|${spec.textProjection ?? ""}`;
   if (report) {
     context?.progress?.({ stage: "loading", completed: 0, total: 1, detail: "准备 TheNoise 运行时" });
   }

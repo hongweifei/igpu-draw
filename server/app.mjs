@@ -12,8 +12,10 @@ import { isTrustedMutation, replyJson, serveStatic } from "./core/http.mjs";
 import { handleGateway } from "./gateway/http.mjs";
 import { handleMcp } from "./mcp/http.mjs";
 import { collectMetrics, readCpu } from "./core/metrics.mjs";
+import { loadDirectorySettings } from "./core/directories.mjs";
 import { HOST, LORA_DIRS, MODEL_DIRS, PORT, PUBLIC_DIR } from "./core/paths.mjs";
 
+loadDirectorySettings();
 installSystemCAs();
 
 const server = http.createServer(async (request, response) => {

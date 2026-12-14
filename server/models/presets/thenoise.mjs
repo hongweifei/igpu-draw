@@ -44,7 +44,12 @@ function promptStyle(name) {
 const LOCAL_EXTENSIONS = new Set([".safetensors", ".ckpt", ".pt", ".pth", ".gguf"]);
 
 // 索引以文件名为键：配方只给出文件名，符号链接目录与真实目录中的同名文件等价。
+let localFiles = null;
+
 function localModelFiles() {
+  if (localFiles !== null) {
+    return localFiles;
+  }
   const index = new Map();
   for (const directory of MODEL_DIRS) {
     walkModelFiles(directory, { maxDepth: 3, extensions: LOCAL_EXTENSIONS }, ({ name, relative }) => {
@@ -53,10 +58,13 @@ function localModelFiles() {
       }
     });
   }
-  return index;
+  localFiles = index;
+  return localFiles;
 }
 
-const LOCAL_MODEL_FILES = localModelFiles();
+export function invalidateThenoiseModelFiles() {
+  localFiles = null;
+}
 
 function knownSource(spec) {
   if (spec.repo === null) {
@@ -77,7 +85,7 @@ function checkpointTarget(file, role, spec) {
     return managed;
   }
   if (spec.file !== null) {
-    const local = LOCAL_MODEL_FILES.get(path.basename(spec.file));
+    const local = localModelFiles().get(path.basename(spec.file));
     if (local !== undefined) {
       return local;
     }

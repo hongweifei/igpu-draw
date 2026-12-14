@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
-import { ROOT, TMP_DIR } from "../core/paths.mjs";
+import { currentDirectoryRevision, ROOT, TMP_DIR } from "../core/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { venvLayout } from "../engines/platform.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
@@ -28,6 +28,7 @@ const DEVICE = process.env.OPENVINO_DEVICE ?? "GPU";
 
 let serverProcess = null;
 let loadedPresetId = null;
+let startedRevision = -1;
 let activeContext = null;
 let stdoutBuffer = "";
 let stderrLog = null;
@@ -104,7 +105,11 @@ export async function ensure(context = null) {
   requireEngine(engineId);
   const existing = await probe();
   if (existing !== null) {
-    return existing;
+    if (startedRevision !== -1 && startedRevision !== currentDirectoryRevision()) {
+      stop();
+    } else {
+      return existing;
+    }
   }
   if (serverProcess !== null) {
     return await waitForServer({
@@ -119,6 +124,7 @@ export async function ensure(context = null) {
   }
   mkdirSync(path.dirname(LOG_FILE), { recursive: true });
   stderrLog = openSync(LOG_FILE, "w");
+  startedRevision = currentDirectoryRevision();
   serverProcess = spawn(
     pythonExecutable(),
     [WORKER, "--port", String(PORT), "--models-root", openvinoModelRoot(), "--device", DEVICE],
@@ -154,6 +160,7 @@ export async function ensure(context = null) {
 export function stop() {
   loadedPresetId = null;
   activeContext = null;
+  startedRevision = -1;
   if (serverProcess !== null) {
     serverProcess.kill();
     serverProcess = null;

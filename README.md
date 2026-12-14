@@ -195,7 +195,7 @@ Linux 与 macOS 的包解压后执行 `chmod +x start.sh && ./start.sh`。
 
 默认工作台模型目录是仓库根目录同级的 `models`（仓库内写作 `../models`，Windows 上等价于 `..\models`）。Linux 与 macOS 的完整路径示例是 `/home/<用户>/models` 或 `/Users/<用户>/models`。
 
-源码启动（`./start.sh` 或 `node server/index.mjs`）默认使用仓库同级的 `models`；分发包默认使用包内的 `models`。`MODEL_DIRS` 可以配置多个模型根目录，使用系统路径分隔符：Windows 为 `;`，Linux 与 macOS 为 `:`。第一项是主目录，模型下载与安装写入这里；其余目录只参与扫描，同名文件按目录顺序取第一项。只配置一个目录时也可以继续使用 `MODEL_DIR`；两种写法都支持绝对路径、相对启动目录的路径和 `~/models` 这类家目录写法。引擎与数据目录默认分别是项目（或分发包）内的 `engines`、`data`，可用 `IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA` 覆盖。目录约定：
+源码启动（`./start.sh` 或 `node server/index.mjs`）默认使用仓库同级的 `models`；分发包默认使用包内的 `models`。`MODEL_DIRS` 可以配置多个模型根目录，使用系统路径分隔符：Windows 为 `;`，Linux 与 macOS 为 `:`。第一项是主目录，模型下载与安装写入这里；其余目录只参与扫描，同名文件按目录顺序取第一项。只配置一个目录时也可以继续使用 `MODEL_DIR`；两种写法都支持绝对路径、相对启动目录的路径和 `~/models` 这类家目录写法。管理员可以在设置中心的「目录」中直接添加、移除和排序模型与 LoRA 目录；保存后立即生效并刷新资源索引，界面保存的配置优先于环境变量，恢复默认会重新使用环境变量或内置路径。引擎与数据目录默认分别是项目（或分发包）内的 `engines`、`data`，可用 `IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA` 覆盖。目录约定：
 
 ```text
 models/
@@ -213,7 +213,7 @@ models/
 
 模型页签的「打开目录」与下载管理器的「打开目录」使用系统命令：Windows 调用 `explorer.exe`，macOS 调用 `open`，Linux 调用 `xdg-open`。命令缺失或启动失败时界面会显示错误与目标路径，不会中断服务；Linux 上需要安装提供 `xdg-open` 的 `xdg-utils`。
 
-LoRA 目录默认来自每个模型目录下的 `loras/`（默认 `../models/loras`）；也可以用 `LORA_DIRS` 单独配置多个目录，使用与模型目录相同的系统路径分隔符。第一项用于本机导入与 Civitai 下载，其余目录参与扫描与运行；文件标识在额外目录前加 `@<序号>/`。stable-diffusion.cpp 会扫描每个模型目录下的 `loras`；`LORA_DIRS` 指向模型目录外的另一个 `loras` 时，其父目录也会加入该通道的模型搜索根。Civitai 下载放在主目录的 `loras/civitai/<基础模型>/`。本机导入支持绝对路径与 `~/` 家目录写法，空格、Unicode 与符号链接路径按目标文件校验。站点文件名会统一清洗（路径分隔符、控制字符、Windows 保留名、UTF-8 长度上限），Linux 上不会因为超长或冒号等字符失败。文件名匹配按平台处理：Windows 与 macOS 默认不区分大小写，Linux 区分。ComfyUI 没有通过 `extra_model_paths.yaml` 指向工作台 LoRA 目录时，工作台会在其 `models/loras/igpu-draw` 建立目录链接（Linux/macOS 用符号链接，Windows 用目录联接）；已有正确链接不再重复创建，指向其他位置会明确报错而不是覆盖。
+LoRA 目录默认来自每个模型目录下的 `loras/`（默认 `../models/loras`）；也可以用 `LORA_DIRS` 单独配置多个目录，使用与模型目录相同的系统路径分隔符。第一项用于本机导入与 Civitai 下载，其余目录参与扫描与运行；文件标识在额外目录前加 `@<序号>/`。管理员可以在设置中心的「目录」中直接管理这些路径。stable-diffusion.cpp 会扫描每个模型目录下的 `loras`；`LORA_DIRS` 指向模型目录外的另一个 `loras` 时，其父目录也会加入该通道的模型搜索根。Civitai 下载放在主目录的 `loras/civitai/<基础模型>/`。本机导入支持绝对路径与 `~/` 家目录写法，空格、Unicode 与符号链接路径按目标文件校验。站点文件名会统一清洗（路径分隔符、控制字符、Windows 保留名、UTF-8 长度上限），Linux 上不会因为超长或冒号等字符失败。文件名匹配按平台处理：Windows 与 macOS 默认不区分大小写，Linux 区分。ComfyUI 没有通过 `extra_model_paths.yaml` 指向工作台 LoRA 目录时，工作台会在其 `models/loras/igpu-draw` 建立目录链接（Linux/macOS 用符号链接，Windows 用目录联接）；已有正确链接不再重复创建，指向其他位置会明确报错而不是覆盖。
 
 ComfyUI 的 Python 环境需要安装对应厂商的 PyTorch：NVIDIA 使用 CUDA 轮子，AMD 使用 ROCm 轮子，Intel 使用 XPU 轮子，macOS 使用 Metal。工作台启动 ComfyUI 时读取 `torch.version.cuda`、`torch.version.hip`、`torch.xpu` 与 `torch.backends.mps`，按实际后端生成参数；探测不适配时可用 `IGPU_DRAW_COMFYUI_BACKEND` 覆盖。
 OpenVINO GenAI 是 Intel 专用通道。引擎面板会使用 `OPENVINO_PYTHON` 指定的 Python 创建 `engines/openvino` 虚拟环境并安装 `openvino-genai`；请选择 OpenVINO 支持的 Python 版本（例如 3.10–3.13），也可以通过 `IGPU_DRAW_ENGINE_OPENVINO` 指向已有环境。
@@ -380,6 +380,9 @@ TheNoise 安装会读取当前显卡的 PCI 标识（Linux 优先读取 KFD 拓�
 | POST | `/api/download-requests/reject` | 拒绝申请（管理员） |
 | GET | `/api/catalog` | 模型、运行方式与通道能力 |
 | GET | `/api/status` | 后端运行状态与已装载模型 |
+| GET | `/api/directories` | 模型与 LoRA 目录设置 |
+| POST | `/api/directories/save` | 保存模型与 LoRA 目录并刷新索引 |
+| POST | `/api/directories/reset` | 恢复环境变量或内置目录默认值 |
 | GET | `/api/models` | 模型清单、目录与依赖状态 |
 | GET | `/api/models/files` | 按根目录分页搜索模型文件 |
 | GET | `/api/models/ryzenai` | Ryzen AI 官方权重缓存状态 |
@@ -634,7 +637,7 @@ Default workbench model root (relative to the repository root):
 ../models
 ```
 
-Source runs (`./start.sh` or `node server/index.mjs`) default to `models` next to the repository; a distribution package defaults to its bundled `models`. `MODEL_DIRS` accepts multiple model roots separated by the platform path delimiter (`;` on Windows, `:` on Linux and macOS); the first root receives downloads and installs, and later roots are scanned in order. A single root can use `MODEL_DIR` instead. Both accept absolute paths, paths relative to the working directory, and `~/models`. On Windows the default is `..\models`; on Linux it is typically `/home/<user>/models`. Engine and data directories default to `engines` and `data` inside the project or package, overridable with `IGPU_DRAW_ENGINES` and `IGPU_DRAW_DATA`. Directory convention:
+Source runs (`./start.sh` or `node server/index.mjs`) default to `models` next to the repository; a distribution package defaults to its bundled `models`. `MODEL_DIRS` accepts multiple model roots separated by the platform path delimiter (`;` on Windows, `:` on Linux and macOS); the first root receives downloads and installs, and later roots are scanned in order. A single root can use `MODEL_DIR` instead. Both accept absolute paths, paths relative to the working directory, and `~/models`. Administrators manage model and LoRA roots in the Directory settings section: add, remove, and reorder entries, then save to apply immediately and refresh the resource indexes. Saved entries take precedence over environment defaults; Reset returns to the environment or built-in paths. On Windows the default is `..\models`; on Linux it is typically `/home/<user>/models`. Engine and data directories default to `engines` and `data` inside the project or package, overridable with `IGPU_DRAW_ENGINES` and `IGPU_DRAW_DATA`. Directory convention:
 
 ```text
 models/
@@ -652,7 +655,7 @@ ComfyUI uses its own `models` directory. The workbench discovers the ComfyUI ins
 
 “Open directory” in the model tab and download manager uses the system command: `explorer.exe` on Windows, `open` on macOS, and `xdg-open` on Linux. If the command is missing or fails to launch, the UI shows the error and target path instead of crashing; Linux needs `xdg-utils` for `xdg-open`.
 
-LoRA roots default to `loras/` under each model root (default `../models/loras`). `LORA_DIRS` can configure multiple roots with the same platform path delimiter; the first receives local imports and Civitai downloads, while the others are scanned and usable for generation. Extra roots use an `@<index>/` prefix in file identifiers. stable-diffusion.cpp scans `loras` under each model root; when `LORA_DIRS` names a `loras` directory outside the model roots, its parent directory is added to that channel's model search roots. Civitai downloads go to `loras/civitai/<base-model>/` under the primary root. Local import accepts absolute paths and `~/`, including spaces, Unicode, and symlinked sources. Site filenames are sanitized uniformly (path separators, control characters, Windows reserved names, UTF-8 length limit), so Linux does not fail on long names or characters such as `:`. Name matching follows the platform: Windows and macOS are case-insensitive by default, Linux is case-sensitive. When ComfyUI does not already map the workbench LoRA directory through `extra_model_paths.yaml`, the workbench creates `models/loras/igpu-draw` as a symlink (Linux/macOS) or directory junction (Windows); an existing correct link is reused and a conflicting one raises a clear error instead of being overwritten.
+LoRA roots default to `loras/` under each model root (default `../models/loras`). `LORA_DIRS` can configure multiple roots with the same platform path delimiter; the first receives local imports and Civitai downloads, while the others are scanned and usable for generation. Extra roots use an `@<index>/` prefix in file identifiers and are managed in the Directory settings section. stable-diffusion.cpp scans `loras` under each model root; when `LORA_DIRS` names a `loras` directory outside the model roots, its parent directory is added to that channel's model search roots. Civitai downloads go to `loras/civitai/<base-model>/` under the primary root. Local import accepts absolute paths and `~/`, including spaces, Unicode, and symlinked sources. Site filenames are sanitized uniformly (path separators, control characters, Windows reserved names, UTF-8 length limit), so Linux does not fail on long names or characters such as `:`. Name matching follows the platform: Windows and macOS are case-insensitive by default, Linux is case-sensitive. When ComfyUI does not already map the workbench LoRA directory through `extra_model_paths.yaml`, the workbench creates `models/loras/igpu-draw` as a symlink (Linux/macOS) or directory junction (Windows); an existing correct link is reused and a conflicting one raises a clear error instead of being overwritten.
 
 ComfyUI needs a PyTorch build for the installed GPU: CUDA for NVIDIA, ROCm for AMD, XPU for Intel, and Metal on macOS. When launching ComfyUI, the workbench reads `torch.version.cuda`, `torch.version.hip`, `torch.xpu`, and `torch.backends.mps` and builds its arguments for the detected backend; set `IGPU_DRAW_COMFYUI_BACKEND` to override.
 

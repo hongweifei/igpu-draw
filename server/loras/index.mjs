@@ -11,7 +11,7 @@ import path from "node:path";
 import { LORA_DIRS } from "../core/paths.mjs";
 import { splitLoraId } from "./paths.mjs";
 import { availableLoras as comfyuiLoras } from "../backends/comfyui.mjs";
-import { configMapsLoraDir, ensureLoraLink, loraLinkName } from "../backends/comfyui-paths.mjs";
+import { configMapsLoraDir, ensureLoraLink, loraLinkName, removeStaleLoraLinks } from "../backends/comfyui-paths.mjs";
 import { ensure as ensureVigenflow, models as vigenflowModels } from "../backends/vigenflow.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { normalizeFsText } from "../core/platform.mjs";
@@ -140,14 +140,17 @@ async function comfyuiItems(local) {
   const home = location?.directory ?? null;
   let names = await comfyuiLoras();
 
-  if (home !== null && local.length > 0) {
-    for (const [index, directory] of LORA_DIRS.entries()) {
-      if (configMapsLoraDir(home, directory)) {
-        continue;
+  if (home !== null) {
+    removeStaleLoraLinks(home, LORA_DIRS.length);
+    if (local.length > 0) {
+      for (const [index, directory] of LORA_DIRS.entries()) {
+        if (configMapsLoraDir(home, directory)) {
+          continue;
+        }
+        ensureLoraLink(home, directory, loraLinkName(index));
       }
-      ensureLoraLink(home, directory, loraLinkName(index));
+      names = await comfyuiLoras();
     }
-    names = await comfyuiLoras();
   }
 
   if (names === null) {

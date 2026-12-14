@@ -13,6 +13,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -30,6 +31,10 @@ export function loraLinkName(index) {
 
 function canonical(value) {
   return canonicalFsPath(value);
+}
+
+function managedLink(name) {
+  return name === LORA_LINK_NAME || /^igpu-draw-\d+$/.test(name);
 }
 
 function unquote(value) {
@@ -108,6 +113,25 @@ export function configMapsLoraDir(home, loraDir) {
   return normalizedText.includes(normalizeFsText(loraDir));
 }
 
+// 移除已经不在 LORA_DIRS 中的带序号联接，避免 ComfyUI 继续列出旧目录。
+export function removeStaleLoraLinks(home, count) {
+  const linkDir = path.join(home, "models", "loras");
+  if (!existsSync(linkDir)) {
+    return;
+  }
+  for (const name of readdirSync(linkDir)) {
+    const match = /^igpu-draw-(\d+)$/.exec(name);
+    if (match === null || Number(match[1]) < count) {
+      continue;
+    }
+    const link = path.join(linkDir, name);
+    const stats = lstatSync(link);
+    if (stats.isSymbolicLink()) {
+      unlinkSync(link);
+    }
+  }
+}
+
 // 在 ComfyUI 的 loras 目录下建立指向 iGPU Draw 的目录联接；返回是否新建。
 export function ensureLoraLink(home, loraDir, linkName = LORA_LINK_NAME) {
   mkdirSync(loraDir, { recursive: true });
@@ -131,6 +155,13 @@ export function ensureLoraLink(home, loraDir, linkName = LORA_LINK_NAME) {
     }
     if (target !== null && canonical(target) === canonical(loraDir)) {
       return false;
+    }
+    if (managedLink(linkName)) {
+      if (!stats.isSymbolicLink()) {
+        throw new Error(`ComfyUI 的 loras/${linkName} 不是目录联接`);
+      }
+      unlinkSync(link);
+      stats = null;
     }
     // 失效的符号链接：目标正确时移除后重建；其他情况保留并明确报错。
     let linkTarget = null;

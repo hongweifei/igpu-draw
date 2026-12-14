@@ -11,6 +11,7 @@ import { routes as userRoutes } from "./users.mjs";
 import { routes as requestRoutes } from "./requests.mjs";
 import { routes as assistantRoutes } from "./assistant.mjs";
 import { routes as catalogRoutes } from "./catalog.mjs";
+import { routes as directoryRoutes } from "./directories.mjs";
 import { routes as downloadRoutes } from "./downloads.mjs";
 import { routes as engineRoutes } from "./engines.mjs";
 import { routes as gatewayRoutes } from "./gateway.mjs";
@@ -24,6 +25,7 @@ import { routes as workflowRoutes } from "./workflows.mjs";
 
 const routes = [
   ...authRoutes,
+  ...directoryRoutes,
   ...userRoutes,
   ...requestRoutes,
   ...downloadRoutes,
