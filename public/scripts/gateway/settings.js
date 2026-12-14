@@ -195,6 +195,34 @@ function modelRow(model) {
   return row;
 }
 
+function mcpCard() {
+  const card = create("section", "gateway-example");
+  const head = create("div", "resource-heading");
+  head.append(create("h3", "", "MCP 服务"));
+  head.append(create("span", "hint", "Streamable HTTP；使用网关令牌作为 Bearer"));
+  card.append(head);
+  const base = create("p", "gateway-base");
+  base.append(create("span", "field-label", "MCP 地址"), create("code", "", `${window.location.origin}/mcp`));
+  base.append(makeButton("复制", "ghost tiny", async () => {
+    await navigator.clipboard.writeText(`${window.location.origin}/mcp`);
+    el.gatewayStatus.textContent = "MCP 地址已复制";
+  }));
+  card.append(base);
+  const code = create("pre", "gateway-code");
+  code.textContent = JSON.stringify({
+    mcpServers: {
+      "igpu-draw": {
+        type: "http",
+        url: `${window.location.origin}/mcp`,
+        headers: { Authorization: "Bearer <网关令牌>" },
+      },
+    },
+  }, null, 2);
+  card.append(code);
+  card.append(create("p", "hint", "也可以用 IGPU_DRAW_MCP_TOKEN 运行 node server/mcp/stdio.mjs，通过标准输入输出转发到本机 MCP 服务。"));
+  return card;
+}
+
 function modelsCard() {
   const card = create("section", "gateway-models");
   const head = create("div", "resource-heading");
@@ -287,7 +315,7 @@ function render() {
   base.append(create("span", "field-label", "接口地址"), create("code", "", BASE_URL));
   intro.append(base);
   intro.append(create("p", "hint", "对外接口使用 OpenAI 兼容结构；请求头需要 Authorization: Bearer <网关令牌>。"));
-  el.gatewayBody.append(intro, keyCard(), modelsCard(), exampleCard());
+  el.gatewayBody.append(intro, keyCard(), mcpCard(), modelsCard(), exampleCard());
 
   el.gatewayBody.scrollTop = scroll;
   el.gatewayStatus.textContent = `${view.models.length} 个自动路由 · 网关始终启用`;

@@ -10,6 +10,7 @@ import { installSystemCAs } from "./core/certificates.mjs";
 import { scopeFromRequest } from "./core/auth.mjs";
 import { isTrustedMutation, replyJson, serveStatic } from "./core/http.mjs";
 import { handleGateway } from "./gateway/http.mjs";
+import { handleMcp } from "./mcp/http.mjs";
 import { collectMetrics, readCpu } from "./core/metrics.mjs";
 import { MODEL_DIR, PORT, PUBLIC_DIR } from "./core/paths.mjs";
 
@@ -18,6 +19,11 @@ installSystemCAs();
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, "http://localhost");
   try {
+    if (url.pathname === "/mcp") {
+      await handleMcp(request, response);
+      return;
+    }
+
     if (url.pathname === "/metrics") {
       if (scopeFromRequest(request) === null) {
         replyJson(response, 401, { error: "请先登录" });

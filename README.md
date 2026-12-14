@@ -47,6 +47,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
 - **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。模型与 LoRA 文件由统一资源索引扫描并保存在 SQLite，模型文件按类别分组并提供分类筛选，列表支持服务端搜索与分页，适合大量文件。
 - **账号与权限**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、在线模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时设置的首个账号自动成为管理员；管理员可以创建账号、调整角色、停用账号、重置密码与删除账号，新注册账号默认为成员。引擎安装、模型下载、模型文件删除、下载管理器、模型装载与卸载只允许管理员执行；成员可以导入本地模型与 LoRA 文件并接入使用，也可以在模型站点与 LoRA 站点提交下载申请，由管理员审批后进入下载队列。成员使用已就绪的模型生成并管理自己的内容；相同的待审批申请只保留一条，后提交者会收到已有申请的提示。自助注册可以通过 `IGPU_DRAW_ALLOW_REGISTRATION` 关闭。
+- **MCP 服务**：在 `/mcp` 提供 MCP Streamable HTTP 服务，使用网关令牌认证；提供模型查询、文本对话、图片生成、图片编辑、视频生成、结果查询与本地 LoRA 查询工具。也可以通过 `node server/mcp/stdio.mjs` 把标准输入输出桥接到本机 MCP 端点。
 - **在线模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力，并设置图片生成的参考图上限；OpenAI 兼容的图片编辑按 `image[]` 发送多张参考图，Gemini 按多个内联图片发送。供应商可选择 OpenAI 兼容、Anthropic Messages 或 Google Gemini 协议，文本模型可以设置思考强度、思考参数（OpenAI `reasoning_effort` 或 OpenRouter `reasoning`）与上下文窗口；响应中的 `reasoning_content`、`reasoning`、`thinking` 等内容会单独显示。配置按账号保存。在线图片与视频模型会进入模型选择器，与本地模型共用创作、作业、结果与内容库结构。
 - **网关**：对外提供 OpenAI 兼容接口（`/v1/models`、`/v1/chat/completions`、`/v1/images/generations`、`/v1/images/edits` 与 `/v1/videos/generations`）。路由自动来自当前账号的在线模型配置与可直接运行的本地预设，不需要手动维护；`/v1/models` 列出全部自动路由，`model` 使用自动标识，省略时图片优先本地模型、文本优先在线模型。本地图片生成支持 `loras` 数组（文件、强度、触发词），在线模型不接受 LoRA。网关始终启用；令牌按账号创建、查看、重新生成、撤销并显示最近使用时间，完整 Bearer 令牌保存在本机数据库中，可以随时查看和复制。设置页同时按路由显示请求量、成功率、平均耗时、令牌用量、媒体用量与最近使用时间。
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。Hugging Face 模型会对 `HF_ENDPOINT`、`HF_MIRROR` 与官方地址并发测速，按实际下载速度选择镜像并自动回退；OpenVINO 权重下载使用同一套测速，转换使用配置的 Hugging Face 镜像端点。
@@ -369,6 +370,8 @@ TheNoise 安装会读取当前显卡的 PCI 标识，从 [lemonade-sdk/thenoise]
 | GET | `/v1/media/:result/image/:index` | 读取生成结果图片 |
 | GET | `/v1/media/:result/video/:index` | 读取生成结果视频 |
 
+MCP Streamable HTTP 端点位于 `/mcp`，请求头需要 `Authorization: Bearer <网关令牌>`。
+
 ```bash
 curl http://127.0.0.1:8765/v1/chat/completions \
   -H "Authorization: Bearer igpu_..." \
@@ -383,10 +386,36 @@ curl http://127.0.0.1:8765/v1/images/generations \
 
 `/api` 下的完整路由见 `server/api/`；对外网关路由在 `server/gateway/`。
 
+### MCP 服务
+
+- 端点：`POST /mcp`，使用 `Authorization: Bearer <网关令牌>`。
+- 传输：MCP Streamable HTTP，JSON-RPC 2.0；初始化响应会返回 `Mcp-Session-Id`。
+- 工具：`list_models`、`chat`、`generate_image`、`edit_image`、`generate_video`、`list_results`、`get_result`、`list_loras`。
+- `generate_image` 与 `edit_image` 支持 `loras`，结果以 MCP 图片内容返回；视频以 MCP 资源返回。
+- MCP 调用同样计入网关路由统计与用量。
+- stdio 桥接：
+  ```bash
+  IGPU_DRAW_MCP_TOKEN=igpu_... node server/mcp/stdio.mjs
+  ```
+  默认转发到 `http://127.0.0.1:8765/mcp`，可用 `IGPU_DRAW_MCP_URL` 覆盖。
+- 客户端配置示例：
+  ```json
+  {
+    "mcpServers": {
+      "igpu-draw": {
+        "type": "http",
+        "url": "http://127.0.0.1:8765/mcp",
+        "headers": { "Authorization": "Bearer igpu_..." }
+      }
+    }
+  }
+  ```
+
 ### 安全说明
 
 - 服务只监听 `127.0.0.1`。`/api` 需要登录会话，`/v1` 需要网关 Bearer 令牌；不要把服务直接暴露到局域网或公网。
 - Civitai API Key 只保存在当前浏览器会话，不写入模型目录或数据库。
+- MCP 使用网关 Bearer 令牌认证，不额外开放匿名入口。
 - 在线模型的供应商地址与 API Key、联网搜索服务的开关、接口地址与 API Key、网关令牌与路由统计保存在 SQLite 数据库中，令牌可以随时查看；数据库文件未加密，依赖本机文件权限。生成结果与 LoRA 文件仍保存在文件系统；`data/` 不进入版本库。
 - AI 帮画只在浏览器本地保存所选助手模型、图像模型、提示词格式、绘图执行方式与联网开关；供应商地址与 API Key 分别由在线模型配置和联网服务配置管理。联网工具拒绝本机与内网地址，抓取内容作为不可信数据处理。
 - 私密空间使用浏览器本地 PIN 校验，结果文件仍然保存在磁盘上；它不是磁盘加密。
@@ -419,6 +448,7 @@ curl http://127.0.0.1:8765/v1/images/generations \
 - **Model management**: the Models tab is split into the model library, model files, and import/install sections; the library filters by all, local, each inference engine, and custom models, runtimes in the same family stay together, and weight downloads and local files remain separate. Model and LoRA files are indexed in SQLite; model files are grouped by category with category filters, and lists use server-side search and pagination for large collections.
 - **Accounts**: password login, with an independent content scope per account. The content library, account workflows, custom models, online model configuration, and UI settings are isolated per account; model weights, inference engines, and the download manager are shared. First launch sets the first account password; additional accounts can register, or self-registration can be turned off.
 - **Online models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities, plus a reference-image limit for image generation; OpenAI-compatible image edits send multiple references as `image[]`, while Gemini sends multiple inline images. Providers choose OpenAI-compatible, Anthropic Messages, or Google Gemini protocols; text models can choose a reasoning effort, parameter style (OpenAI `reasoning_effort` or OpenRouter `reasoning`), and context window; `reasoning_content`, `reasoning`, and `thinking` fields are shown separately. The configuration is stored per account. Online image and video models join the model picker and share the creation, job, result, and library structure with local models.
+- **MCP service**: exposes an MCP Streamable HTTP endpoint at `/mcp`, authenticated with gateway tokens. Tools cover model discovery, text chat, image generation, image editing, video generation, result lookup, and local LoRA lookup. `node server/mcp/stdio.mjs` bridges stdio JSON-RPC to the local MCP endpoint.
 - **Gateway**: an OpenAI-compatible surface (`/v1/models`, `/v1/chat/completions`, `/v1/images/generations`, `/v1/images/edits`, and `/v1/videos/generations`). Routes are generated automatically from the account online models and runnable local presets, so there is no manual route setup. `/v1/models` lists every automatic route; `model` takes its automatic identifier, and an omitted `model` prefers a local image model or an online text model. Local image generation accepts a `loras` array (file, weight, trigger); online models reject LoRA. The gateway is always enabled. Tokens are created, viewed, regenerated, and revoked per account, show their last use, and the full Bearer token is stored in the local database so it can be viewed and copied at any time.
 - **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions. Hugging Face models benchmark `HF_ENDPOINT`, `HF_MIRROR`, and the official endpoint concurrently, choose the fastest mirror, and fall back automatically without losing partial progress. OpenVINO weight downloads use the same benchmark, while conversion uses the configured Hugging Face mirror endpoint.
 - **AI drawing assistant**: multimodal chat answers in a stream. The assistant model and image model are both chosen manually in assistant settings, and the assistant never switches the image model on its own. The assistant prompt carries no image model information. Prompt format supports automatic, natural language, and tag style; automatic is the default and injects no format instruction, letting the assistant decide. The image model defaults to the current model. The input area combines the image model, format, attachments, and send action in one transparent composer, with image models grouped by channel. Messages follow the selected model's text, image, and video input capabilities, and image attachments can be chosen directly from the content library. When a model returns reasoning, the conversation shows a collapsible thinking block while the final reply and tool calls stay separate. The assistant can call `web_search` for public web results and `fetch_url` to read page text, listing sources in the conversation; networking can be disabled in assistant settings. It uses Firecrawl and Keenable keyless allowances by default, falls back to local page reading, and exposes Firecrawl, Keenable, Tavily, Exa, and SearXNG in the search service settings with custom endpoints and API keys. Personal quotas can also come from `FIRECRAWL_API_KEY`, `KEENABLE_API_KEY`, `TAVILY_API_KEY`, or `EXA_API_KEY`. Conversations are stored locally per account and restored after reload; context is budgeted against the model window, keeps the newest messages, and shows usage in the interface. When creation is needed, it fills English prompts, negative prompts, image parameters, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Attachments fall back to text-only when the endpoint rejects them.
@@ -703,6 +733,8 @@ The gateway is always enabled; manage tokens in the Gateway settings section. Ev
 | GET | `/v1/media/:result/image/:index` | Read a generated image |
 | GET | `/v1/media/:result/video/:index` | Read a generated video |
 
+The MCP Streamable HTTP endpoint is `/mcp` and requires `Authorization: Bearer <gateway-token>`.
+
 ```bash
 curl http://127.0.0.1:8765/v1/chat/completions \
   -H "Authorization: Bearer igpu_..." \
@@ -712,10 +744,36 @@ curl http://127.0.0.1:8765/v1/chat/completions \
 
 See `server/api/` for the `/api` route table and `server/gateway/` for the external gateway.
 
+### MCP service
+
+- Endpoint: `POST /mcp`, authenticated with `Authorization: Bearer <gateway-token>`.
+- Transport: MCP Streamable HTTP over JSON-RPC 2.0; the initialize response returns `Mcp-Session-Id`.
+- Tools: `list_models`, `chat`, `generate_image`, `edit_image`, `generate_video`, `list_results`, `get_result`, `list_loras`.
+- `generate_image` and `edit_image` accept `loras`; images are returned as MCP image content and videos as MCP resources.
+- MCP calls count toward gateway route statistics and usage.
+- stdio bridge:
+  ```bash
+  IGPU_DRAW_MCP_TOKEN=igpu_... node server/mcp/stdio.mjs
+  ```
+  It forwards to `http://127.0.0.1:8765/mcp` by default; set `IGPU_DRAW_MCP_URL` to override.
+- Client configuration example:
+  ```json
+  {
+    "mcpServers": {
+      "igpu-draw": {
+        "type": "http",
+        "url": "http://127.0.0.1:8765/mcp",
+        "headers": { "Authorization": "Bearer igpu_..." }
+      }
+    }
+  }
+  ```
+
 ### Security
 
 - The server binds to `127.0.0.1` and requires a password login. Sessions are stored server-side and all API requests are scoped to the authenticated account; exposing the service beyond the loopback interface still requires your own network controls.
 - Civitai API keys stay in the current browser session and are not written to model directories or the database.
+- MCP uses the gateway Bearer token and adds no anonymous entry point.
 - Online provider endpoints and API keys, web search toggles, endpoints, and keys, and gateway tokens live in the SQLite database. Gateway tokens and route statistics can be viewed at any time. Generated results and LoRA files remain on the filesystem. The database is not encrypted and relies on local file permissions; `data/` is excluded from version control.
 - The AI drawing assistant stores only the selected assistant model, image model, prompt style, drawing execution mode, and networking toggle in browser local storage; provider endpoints and API keys are managed by the online model and web search configurations. Web tools reject localhost and private network targets, and treat fetched pages as untrusted data.
 - The private space uses a browser-local PIN check. Result files remain on disk; it is not disk encryption.

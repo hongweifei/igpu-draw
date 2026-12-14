@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node server/index.mjs",
+    "mcp": "node server/mcp/stdio.mjs",
     "build:dist": "node tools/build-dist.mjs",
     "build:portable": "node tools/build-dist.mjs --with-node",
     "build:slim": "node tools/build-dist.mjs --slim"
