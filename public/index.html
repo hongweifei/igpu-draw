@@ -236,6 +236,7 @@
             <div class="section-foot">
               <p class="hint" id="referenceHint">第一张作为主图，其余作为补充参考。</p>
               <span class="section-actions">
+                <button class="ghost tiny" id="referenceLibraryOpen" type="button">从内容库选择</button>
                 <button class="ghost tiny" id="referenceMatch" type="button" hidden>匹配尺寸</button>
                 <button class="ghost tiny" id="clearReferences" type="button" hidden>清空</button>
                 <button class="ghost tiny" id="maskEdit" type="button" hidden>编辑蒙版</button>
@@ -468,6 +469,14 @@
             </div>
             <div class="ai-draw-composer-actions">
               <input id="aiDrawMedia" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" multiple hidden>
+              <button class="ai-draw-attach" id="aiDrawLibrary" type="button" title="从内容库选择" aria-label="从内容库选择" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                  <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                  <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                  <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                </svg>
+              </button>
               <button class="ai-draw-attach" id="aiDrawAttach" type="button" title="添加附件" aria-label="添加附件">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M8.5 12.5l5.9-5.9a3.1 3.1 0 0 1 4.4 4.4l-7.3 7.3a4.4 4.4 0 0 1-6.2-6.2l7.2-7.2"></path>
@@ -977,6 +986,35 @@
       <span class="modal-foot-actions">
         <button class="ghost small" id="privateCancel" type="button">取消</button>
         <button class="primary small" id="privateSubmit" type="submit" form="privateForm">解锁</button>
+      </span>
+    </footer>
+  </div>
+</div>
+
+<div class="overlay" id="referenceLibraryOverlay" hidden>
+  <div class="modal reference-library-modal" role="dialog" aria-modal="true" aria-labelledby="referenceLibraryTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="referenceLibraryTitle">从内容库选择</h3>
+        <p class="hint" id="referenceLibraryHint">选择图片作为参考图；支持多选，数量受当前模型限制。</p>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-button" id="referenceLibraryClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="modal-body reference-library-body">
+      <div class="reference-library-toolbar">
+        <input class="search" id="referenceLibrarySearch" type="search" placeholder="搜索提示词、模型或通道" aria-label="搜索内容库">
+        <span class="hint" id="referenceLibraryStatus" role="status"></span>
+      </div>
+      <div class="reference-library-grid" id="referenceLibraryGrid"></div>
+      <button class="ghost small reference-library-more" id="referenceLibraryMore" type="button" hidden>加载更多</button>
+    </div>
+    <footer class="modal-foot">
+      <span class="hint" id="referenceLibraryCount">未选择</span>
+      <span class="modal-foot-actions">
+        <button class="ghost small" id="referenceLibraryCancel" type="button">取消</button>
+        <button class="primary small" id="referenceLibraryConfirm" type="button" disabled>加入参考图</button>
       </span>
     </footer>
   </div>

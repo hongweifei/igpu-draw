@@ -8,6 +8,7 @@ import { selectModelPreset } from "../generation/catalog.js";
 import { CHAT_KEY, MODES, readStored, removeStored, state, writeStored } from "../core/store.js";
 import { create } from "../core/ui.js";
 import { addReferences } from "../generation/references.js";
+import { openContentLibraryPicker } from "../generation/reference-library.js";
 import {
   assistantConfigured,
   assistantImagePresets,
@@ -353,6 +354,36 @@ function addCandidates(files) {
   renderContext();
 }
 
+function openAssistantLibrary() {
+  const settings = assistantSettings();
+  if (!mediaAccepted(settings, "image")) {
+    showError("当前在线模型不接受图片附件。");
+    return;
+  }
+  const limit = Math.max(0, 10 - candidates.length);
+  if (limit === 0) {
+    showError("附件数量已满，最多 10 个。");
+    return;
+  }
+  openContentLibraryPicker({
+    title: "从内容库添加附件",
+    hint: "选择图片作为助手附件；最多 10 个附件，数量受当前助手模型限制。",
+    limit,
+    confirmLabel: "加入附件",
+    returnFocus: el.aiDrawLibrary,
+    onPick: async (files) => {
+      const before = candidates.length;
+      addCandidates(files);
+      const added = candidates.length - before;
+      if (added === 0) {
+        return false;
+      }
+      setStatus(`已从内容库加入 ${added} 张附件`, "可以继续发送消息");
+      return true;
+    },
+  });
+}
+
 function filterCandidates(settings) {
   if (selectedModel(settings) === null) {
     return;
@@ -371,6 +402,7 @@ function renderContext() {
   const settings = assistantSettings();
   const preset = selectedImagePreset(settings);
   const selected = selectedModel(settings);
+  el.aiDrawLibrary.hidden = !mediaAccepted(settings, "image") || candidates.length >= 10;
   const chips = [
     preset === null ? "未选择图像模型" : preset.label,
     MODES[state.mode].label,
@@ -1036,6 +1068,7 @@ export function startAiDraw() {
     },
   });
   renderImageModelOptions();
+  el.aiDrawLibrary.addEventListener("click", openAssistantLibrary);
   el.aiDrawAttach.addEventListener("click", () => {
     el.aiDrawMedia.click();
   });

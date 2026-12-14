@@ -20,6 +20,7 @@ import { startWebConfig } from "./assistant/web-config.js";
 import { startGatewaySettings } from "./gateway/settings.js";
 import { startAiDraw } from "./assistant/ai-draw.js";
 import { renderReferences } from "./generation/references.js";
+import "./generation/reference-library.js";
 import { startPreview } from "./generation/preview.js";
 import { restoreSettings } from "./core/settings.js";
 import { recoverActiveJob } from "./generation/generator.js";
