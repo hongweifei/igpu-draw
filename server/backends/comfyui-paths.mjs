@@ -24,6 +24,10 @@ import { canonicalFsPath, expandHome, normalizeFsText } from "../core/platform.m
 
 export const LORA_LINK_NAME = "igpu-draw";
 
+export function loraLinkName(index) {
+  return index === 0 ? LORA_LINK_NAME : `${LORA_LINK_NAME}-${index}`;
+}
+
 function canonical(value) {
   return canonicalFsPath(value);
 }
@@ -105,11 +109,11 @@ export function configMapsLoraDir(home, loraDir) {
 }
 
 // 在 ComfyUI 的 loras 目录下建立指向 iGPU Draw 的目录联接；返回是否新建。
-export function ensureLoraLink(home, loraDir) {
+export function ensureLoraLink(home, loraDir, linkName = LORA_LINK_NAME) {
   mkdirSync(loraDir, { recursive: true });
   const linkDir = path.join(home, "models", "loras");
   mkdirSync(linkDir, { recursive: true });
-  const link = path.join(linkDir, LORA_LINK_NAME);
+  const link = path.join(linkDir, linkName);
 
   let stats = null;
   try {
@@ -139,14 +143,14 @@ export function ensureLoraLink(home, loraDir) {
       const resolved = path.resolve(path.dirname(link), linkTarget);
       if (canonical(resolved) === canonical(loraDir)) {
         if (process.platform === "win32") {
-          throw new Error(`ComfyUI 的 loras/${LORA_LINK_NAME} 已失效，请手动删除该联接后重试`);
+          throw new Error(`ComfyUI 的 loras/${linkName} 已失效，请手动删除该联接后重试`);
         }
         unlinkSync(link);
         stats = null;
       }
     }
     if (stats !== null) {
-      throw new Error(`ComfyUI 的 loras/${LORA_LINK_NAME} 已存在，且不指向 iGPU Draw 的 LoRA 目录`);
+      throw new Error(`ComfyUI 的 loras/${linkName} 已存在，且不指向 iGPU Draw 的 LoRA 目录`);
     }
   }
 

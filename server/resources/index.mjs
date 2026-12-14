@@ -12,7 +12,7 @@ import {
   readModelMetadata,
 } from "../core/safetensors.mjs";
 import { db, transaction } from "../core/database.mjs";
-import { LORA_DIR } from "../core/paths.mjs";
+import { LORA_DIRS } from "../core/paths.mjs";
 import { modelRoots, MODEL_EXTENSIONS } from "../models/roots.mjs";
 import { fsCaseInsensitive } from "../core/platform.mjs";
 import { readLoraMetadata as readStoredLoraMetadata } from "../loras/metadata.mjs";
@@ -250,25 +250,6 @@ async function visitedDirs(directory) {
   return visited;
 }
 
-async function scanRoot(kind, rootId, directory, prefix, extra, sourceDirectory) {
-  const seen = new Set();
-  const changes = [];
-  const existing = existingFiles(kind, rootId);
-  await collectFiles({
-    kind,
-    rootId,
-    directory,
-    prefix,
-    extra,
-    sourceDirectory,
-    seen,
-    existing,
-    changes,
-    visited: await visitedDirs(directory),
-  });
-  persistScan({ kind, rootId, seen, changes, existing, scannedAt: Date.now() });
-}
-
 export function scanModelResources({ force = false } = {}) {
   const last = scanTimestamp("model", "all");
   if (!force && Date.now() - last < MODEL_SCAN_INTERVAL_MS) {
@@ -336,7 +317,24 @@ export function scanLoraResources({ force = false } = {}) {
     return Promise.resolve();
   }
   return exclusive("lora", async () => {
-    await scanRoot("lora", "loras", LORA_DIR, "", false, LORA_DIR);
+    const existing = existingFiles("lora", "loras");
+    const seen = new Set();
+    const changes = [];
+    for (const [index, directory] of LORA_DIRS.entries()) {
+      await collectFiles({
+        kind: "lora",
+        rootId: "loras",
+        directory,
+        prefix: index === 0 ? "" : `@${index}`,
+        extra: index > 0,
+        sourceDirectory: directory,
+        seen,
+        existing,
+        changes,
+        visited: await visitedDirs(directory),
+      });
+    }
+    persistScan({ kind: "lora", rootId: "loras", seen, changes, existing, scannedAt: Date.now() });
     markScanned("lora", "all", Date.now());
   });
 }

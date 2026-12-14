@@ -53,4 +53,27 @@ function resolveModelDirs() {
 
 export const MODEL_DIRS = resolveModelDirs();
 export const MODEL_DIR = MODEL_DIRS[0];
-export const LORA_DIR = path.join(MODEL_DIR, "loras");
+
+// LORA_DIRS 默认来自每个模型根目录下的 loras；也可以用同名变量单独配置。
+// 第一项是主目录，导入与下载写入这里，其余目录只参与扫描与读取。
+function resolveLoraDirs() {
+  const configured = process.env.LORA_DIRS?.trim();
+  const values = configured === undefined || configured === ""
+    ? MODEL_DIRS.map((directory) => path.join(directory, "loras"))
+    : configured.split(path.delimiter);
+  const directories = [];
+  for (const value of values) {
+    const trimmed = value.trim();
+    if (trimmed === "") {
+      continue;
+    }
+    const directory = path.resolve(expandHome(trimmed));
+    if (!directories.includes(directory)) {
+      directories.push(directory);
+    }
+  }
+  return directories.length === 0 ? [path.join(MODEL_DIR, "loras")] : directories;
+}
+
+export const LORA_DIRS = resolveLoraDirs();
+export const LORA_DIR = LORA_DIRS[0];

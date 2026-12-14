@@ -8,7 +8,8 @@ import { statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { allPresets } from "../models/catalog.mjs";
-import { LORA_DIR } from "../core/paths.mjs";
+import { LORA_DIR, LORA_DIRS } from "../core/paths.mjs";
+import { loraId, loraTargetPath, splitLoraId } from "./paths.mjs";
 import { platformLabel, PLATFORM } from "../core/platform.mjs";
 import { unregisterLora } from "../backends/vigenflow-loras.mjs";
 import { models as vigenflowModels } from "../backends/vigenflow.mjs";
@@ -19,22 +20,36 @@ export function safeLoraPath(value) {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error("缺少 LoRA 路径");
   }
-  const normalized = value.trim().replace(/\\/g, "/");
-  if (normalized.includes("\u0000")) {
+  const text = value.trim().replace(/\\/g, "/");
+  if (text.includes("\u0000")) {
     throw new Error("LoRA 路径包含非法字符");
   }
-  if (path.isAbsolute(normalized) || normalized.startsWith("../") || normalized.includes("/../")) {
+  const parts = splitLoraId(text);
+  if (parts.index < 0 || parts.index >= LORA_DIRS.length || parts.relative === "") {
+    throw new Error("LoRA 目录标识无效");
+  }
+  if (
+    path.isAbsolute(parts.relative)
+    || parts.relative.startsWith("../")
+    || parts.relative.includes("/../")
+  ) {
     throw new Error("LoRA 路径必须位于 LoRA 目录内");
   }
-  if (!normalized.toLowerCase().endsWith(".safetensors")) {
+  if (!parts.relative.toLowerCase().endsWith(".safetensors")) {
     throw new Error("只管理 safetensors 格式的 LoRA");
   }
-  const target = path.resolve(LORA_DIR, normalized);
-  const relative = path.relative(LORA_DIR, target);
+  const directory = LORA_DIRS[parts.index];
+  const target = path.resolve(directory, parts.relative);
+  const relative = path.relative(directory, target);
   if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
     throw new Error("LoRA 路径必须位于 LoRA 目录内");
   }
-  return { relative: normalized, target };
+  return {
+    relative: loraId(parts.index, parts.relative),
+    target,
+    directory,
+    index: parts.index,
+  };
 }
 
 function vigenflowModelIds() {
@@ -80,7 +95,7 @@ export async function loraManagerView({ offset = 0, limit = 100, q = "", refresh
   await scanLoraResources({ force: refresh === true });
   const page = loraFilePage({ offset, limit, q });
   const items = page.items.map((item) => {
-    const target = path.join(LORA_DIR, item.path);
+    const target = loraTargetPath(item.path);
     const metadata = readLoraMetadata(target);
     return {
       ...item,
@@ -100,6 +115,7 @@ export async function loraManagerView({ offset = 0, limit = 100, q = "", refresh
     platform: PLATFORM,
     platformLabel: platformLabel(),
     directory: LORA_DIR,
+    directories: LORA_DIRS,
     count: stats.count,
     totalBytes: stats.totalBytes,
     items,

@@ -5,7 +5,8 @@
 // 模板必须在 meta 里声明模型与 CLIP 的来源节点，否则工作时直接报错，
 // 不静默忽略用户选择的 LoRA。
 
-import { LORA_LINK_NAME } from "./comfyui-paths.mjs";
+import { loraLinkName } from "./comfyui-paths.mjs";
+import { splitLoraId } from "../loras/paths.mjs";
 
 function normalizeName(value) {
   return value.replace(/\\/g, "/").toLowerCase();
@@ -20,7 +21,8 @@ export function resolveLoraFiles(loras, names) {
   const byName = new Map(names.map((name) => [normalizeName(name), name]));
   return loras.map((lora) => {
     const file = typeof lora.file === "string" && lora.file !== "" ? lora.file : lora.id;
-    const candidates = [file, lora.id, `${LORA_LINK_NAME}/${file}`];
+    const { index, relative } = splitLoraId(lora.id);
+    const candidates = [file, lora.id, `${loraLinkName(index)}/${relative}`];
     const match = candidates
       .map((candidate) => byName.get(normalizeName(candidate)))
       .find((name) => name !== undefined);

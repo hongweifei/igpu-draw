@@ -1,20 +1,19 @@
 // 本地 LoRA 目录的清单与通道视图。
 //
-// TheNoise、ComfyUI 与 stable-diffusion.cpp 共用模型目录下的 loras 子目录。
+// LoRA 目录可以有多个；第一项用于导入与下载，其余目录按序号参与扫描。
 // 本地清单来自统一资源索引；VigenFlow 的 LoRA 由服务端公布，清单与当前
 // 装载的模型有关。通道清单按页返回，避免一次传输大量文件。
 //
 // ComfyUI 没有通过 extra_model_paths.yaml 指向 iGPU Draw 时，会自动在它的
-// models/loras 下建立一个指向 iGPU Draw LoRA 目录的目录联接；已有映射则不再建立，
-// 避免同一个文件以两个名称出现。
+// models/loras 下为每个 LoRA 目录建立带序号的联接；已有映射则不再建立。
 
 import path from "node:path";
-import { LORA_DIR } from "../core/paths.mjs";
+import { LORA_DIRS } from "../core/paths.mjs";
+import { splitLoraId } from "./paths.mjs";
 import { availableLoras as comfyuiLoras } from "../backends/comfyui.mjs";
-import { configMapsLoraDir, ensureLoraLink, LORA_LINK_NAME } from "../backends/comfyui-paths.mjs";
+import { configMapsLoraDir, ensureLoraLink, loraLinkName } from "../backends/comfyui-paths.mjs";
 import { ensure as ensureVigenflow, models as vigenflowModels } from "../backends/vigenflow.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
-import { sleep } from "../core/util.mjs";
 import { normalizeFsText } from "../core/platform.mjs";
 import { allLoraFiles, loraFilePage, loraFilesByPaths, scanLoraResources } from "../resources/index.mjs";
 
@@ -79,37 +78,43 @@ function normalizeName(value) {
   return normalizeFsText(value);
 }
 
-// ComfyUI 返回的名称里，已经可以看到 iGPU Draw 文件的两种形式：
-// 配置映射后的根路径，或目录联接下的 igpu-draw/ 前缀。
-function localPresence(local, names) {
-  const set = new Set(names.map(normalizeName));
-  const prefix = `${LORA_LINK_NAME}/`;
-  let root = false;
-  let linked = false;
-  for (const item of local) {
-    const file = normalizeName(item.path);
-    if (set.has(file)) {
-      root = true;
-    }
-    if (set.has(prefix + file)) {
-      linked = true;
-    }
-  }
-  return { root, linked };
-}
-
 // 把 ComfyUI 的名称还原成 iGPU Draw 标识，并合并本地 safetensors 触发词。
 function remoteLoraItems(names, local) {
   const byPath = new Map(local.map((item) => [normalizeName(item.path), item]));
-  const prefix = `${LORA_LINK_NAME}/`;
+  const byRelative = new Map();
+  const byRelativeAny = new Map();
+  for (const item of local) {
+    const parts = splitLoraId(item.path);
+    const key = normalizeName(parts.relative);
+    if (!byRelativeAny.has(key)) {
+      byRelativeAny.set(key, item);
+    }
+    if (parts.index === 0 && !byRelative.has(key)) {
+      byRelative.set(key, item);
+    }
+  }
   const items = new Map();
 
   for (const name of names) {
     const normalized = normalizeName(name);
-    const linked = normalized.startsWith(prefix);
-    const canonical = linked ? name.slice(LORA_LINK_NAME.length + 1) : name;
-    const metadata = byPath.get(normalizeName(canonical));
-    const id = metadata?.path ?? (linked ? canonical : `comfyui:${normalized}`);
+    let linked = null;
+    for (const [index] of LORA_DIRS.entries()) {
+      const prefix = `${loraLinkName(index)}/`;
+      if (normalized.startsWith(normalizeName(prefix))) {
+        linked = { index, relative: name.slice(prefix.length) };
+        break;
+      }
+    }
+    const canonical = linked === null ? name : linked.relative;
+    const localId = linked === null
+      ? null
+      : (linked.index === 0 ? canonical : `@${linked.index}/${canonical}`);
+    const metadata = linked === null
+      ? (byRelative.get(normalized) ?? byRelativeAny.get(normalized))
+      : byPath.get(normalizeName(localId));
+    const id = linked === null
+      ? (metadata?.path ?? `comfyui:${normalized}`)
+      : (metadata?.path ?? localId);
     if (items.has(id)) {
       continue;
     }
@@ -128,33 +133,21 @@ function remoteLoraItems(names, local) {
 }
 
 // ComfyUI 清单：优先使用服务实际报告的文件；没有映射时自动建立目录联接。
+// 每个 LoRA 目录使用独立联接名，因此不同目录里的同名文件不会互相覆盖。
 async function comfyuiItems(local) {
   const engine = findEngine("comfyui");
   const location = engine === null ? null : locateEngine(engine);
   const home = location?.directory ?? null;
-  const mapped = home !== null && configMapsLoraDir(home, LORA_DIR);
   let names = await comfyuiLoras();
 
-  if (home !== null && !mapped && local.length > 0) {
-    if (names === null) {
-      ensureLoraLink(home, LORA_DIR);
-    } else {
-      const presence = localPresence(local, names);
-      if (!presence.root && !presence.linked) {
-        ensureLoraLink(home, LORA_DIR);
-        for (let attempt = 0; attempt < 3; attempt += 1) {
-          await sleep(150);
-          const next = await comfyuiLoras();
-          if (next === null) {
-            break;
-          }
-          names = next;
-          if (localPresence(local, names).linked) {
-            break;
-          }
-        }
+  if (home !== null && local.length > 0) {
+    for (const [index, directory] of LORA_DIRS.entries()) {
+      if (configMapsLoraDir(home, directory)) {
+        continue;
       }
+      ensureLoraLink(home, directory, loraLinkName(index));
     }
+    names = await comfyuiLoras();
   }
 
   if (names === null) {

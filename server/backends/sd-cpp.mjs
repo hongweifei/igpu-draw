@@ -4,8 +4,10 @@
 // 采样器与调度器清单从 A1111 兼容接口读取。
 
 import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
 import path from "node:path";
-import { MODEL_DIR, MODEL_DIRS } from "../core/paths.mjs";
+import { LORA_DIRS, MODEL_DIR, MODEL_DIRS } from "../core/paths.mjs";
+import { splitLoraId } from "../loras/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { executableName } from "../engines/platform.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
@@ -23,6 +25,15 @@ const START_TIMEOUT_MS = 30000;
 const POLL_INTERVAL_MS = 800;
 const MAX_VRAM = process.env.SD_MAX_VRAM ?? "10";
 const CACHE_MODE = process.env.SD_CACHE_MODE ?? "easycache";
+// 显式配置的 LoRA 目录若位于其他模型根下，也要把父目录交给 sd-server 扫描。
+const SD_MODEL_DIRS = [...MODEL_DIRS];
+for (const loraDir of LORA_DIRS) {
+  const parent = path.dirname(loraDir);
+  const name = path.basename(loraDir).toLowerCase();
+  if ((name === "loras" || name === "lora") && !SD_MODEL_DIRS.includes(parent)) {
+    SD_MODEL_DIRS.push(parent);
+  }
+}
 
 let serverProcess = null;
 let starting = null;
@@ -104,7 +115,7 @@ function startServer(directory) {
     "--flash-attn",
     "auto",
   ];
-  for (const directory of MODEL_DIRS) {
+  for (const directory of SD_MODEL_DIRS) {
     args.push("--model-dir", directory);
   }
   if (CACHE_MODE !== "") {
@@ -163,6 +174,46 @@ export async function summary() {
     request("/sdapi/v1/schedulers", undefined, 20000),
   ]);
   return { ...state, presetId: loadedPresetId, samplers: namesOf(samplers), schedulers: namesOf(schedulers) };
+}
+
+// stable-diffusion.cpp 用 FNV-1a 的十六进制值标识第一个之外的模型根。
+// LoRA 清单来自这些根，额外目录需要先换算成服务端返回的带前缀路径。
+function rootHash(directory) {
+  const key = realpathSync.native(directory).replace(/\\/g, "/");
+  const normalized = process.platform === "win32" ? key.toLowerCase() : key;
+  let hash = 14695981039346656037n;
+  for (const byte of Buffer.from(normalized, "utf8")) {
+    hash ^= BigInt(byte);
+    hash = (hash * 1099511628211n) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16).padStart(16, "0");
+}
+
+async function resolveLoraPaths(loras) {
+  if (loras.length === 0) {
+    return [];
+  }
+  if (LORA_DIRS.length <= 1) {
+    return loras.map((item) => ({ path: item.id, multiplier: item.weight }));
+  }
+  const catalog = await request("/sdapi/v1/loras", undefined, 20000);
+  const paths = (Array.isArray(catalog) ? catalog : [])
+    .map((item) => item.path)
+    .filter((item) => typeof item === "string" && item !== "");
+  return loras.map((item) => {
+    const { index, relative } = splitLoraId(item.id);
+    const expected = index === 0
+      ? relative
+      : `@${rootHash(LORA_DIRS[index])}/${relative}`;
+    const exact = paths.find((candidate) => candidate === expected);
+    const fallback = index === 0
+      ? undefined
+      : paths.find((candidate) => candidate.endsWith(`/${relative}`));
+    if (exact === undefined && fallback === undefined) {
+      throw new Error(`stable-diffusion.cpp 没有列出 LoRA：${relative}`);
+    }
+    return { path: exact ?? fallback, multiplier: item.weight };
+  });
 }
 
 async function resolveModelIds(models) {
@@ -262,8 +313,9 @@ function referenceLayout(preset, options) {
   return layout;
 }
 
-function buildBody(preset, options) {
+async function buildBody(preset, options) {
   const layout = referenceLayout(preset, options);
+  const loras = await resolveLoraPaths(options.loras ?? []);
   return {
     prompt: options.prompt,
     negative_prompt: options.negativePrompt ?? "",
@@ -278,7 +330,7 @@ function buildBody(preset, options) {
       scheduler: named(options.scheduler),
       guidance: { txt_cfg: options.cfgScale },
     },
-    lora: (options.loras ?? []).map((item) => ({ path: item.id, multiplier: item.weight })),
+    lora: loras,
     output_format: "png",
     output_compression: 100,
     cache_mode: "easycache",
@@ -310,7 +362,7 @@ export async function generate(preset, options, context) {
   }
 
   context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "等待采样" });
-  const jobId = await submitImage(buildBody(preset, options));
+  const jobId = await submitImage(await buildBody(preset, options));
   context.external(jobId, () => request(`/sdcpp/v1/jobs/${jobId}/cancel`, {}, 30000));
 
   while (true) {

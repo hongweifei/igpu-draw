@@ -8,8 +8,9 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { LORA_DIR } from "../core/paths.mjs";
 import { modelFilePath } from "../models/roots.mjs";
+import { ensureNoiseLoraDir } from "../loras/aggregate.mjs";
+import { loraSpecifier } from "../loras/paths.mjs";
 import { hardwareProfile } from "../core/hardware.mjs";
 import { ENGINE_MANIFEST, engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { detectTarget } from "../engines/thenoise-release.mjs";
@@ -289,6 +290,7 @@ export async function load(preset, context = null, report = true) {
       `TheNoise 安装包目标 ${status.installed ?? "未知"} 与当前显卡 ${status.detected ?? "未知"} 不匹配，请在引擎面板重新安装对应版本`,
     );
   }
+  const loraDir = ensureNoiseLoraDir();
   const args = [
     "serve",
     "--host",
@@ -302,7 +304,7 @@ export async function load(preset, context = null, report = true) {
     "--text-encoder",
     modelFilePath(spec.textEncoder),
     "--lora-dir",
-    LORA_DIR,
+    loraDir,
     "--device",
     "cuda",
   ];
@@ -395,9 +397,10 @@ export async function generate(preset, options, context) {
     body.attention = preset.config.attention;
   }
   if (options.loras !== undefined && options.loras.length > 0) {
-    body.lora_specs = options.loras.map((item) =>
-      item.weight === 1 ? item.id : `${item.id}:${item.weight}`,
-    );
+    body.lora_specs = options.loras.map((item) => {
+      const spec = loraSpecifier(item.id);
+      return item.weight === 1 ? spec : `${spec}:${item.weight}`;
+    });
   }
 
   context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "等待采样" });

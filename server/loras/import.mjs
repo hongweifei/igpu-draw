@@ -9,16 +9,15 @@ import { copyFile, link, mkdir, rename, rm, rmdir, stat } from "node:fs/promises
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ensureDiskSpace, recordCompleted } from "../downloads/index.mjs";
-import { LORA_DIR } from "../core/paths.mjs";
 import { expandHome } from "../core/platform.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
 import { scanLoraResources } from "../resources/index.mjs";
 import { writeLoraMetadata } from "./metadata.mjs";
 import { safeLoraPath } from "./manage.mjs";
 
-async function removeEmptyParents(directory) {
+async function removeEmptyParents(directory, base) {
   let current = directory;
-  while (current.startsWith(LORA_DIR) && current !== LORA_DIR) {
+  while (current.startsWith(base) && current !== base) {
     try {
       await rmdir(current);
     } catch {
@@ -52,7 +51,7 @@ async function finishImport(relative, target, bytes, source) {
 }
 
 export async function importLoraFromPath(body = {}) {
-  const { target, relative } = safeLoraPath(body.path);
+  const { target, relative, directory } = safeLoraPath(body.path);
   const rawSource = typeof body.source === "string" ? body.source.trim() : "";
   const source = expandHome(rawSource);
   if (source === "" || !path.isAbsolute(source)) {
@@ -86,14 +85,14 @@ export async function importLoraFromPath(body = {}) {
     validateSafetensors(target);
   } catch (error) {
     await rm(target, { force: true }).catch(() => {});
-    await removeEmptyParents(path.dirname(target));
+    await removeEmptyParents(path.dirname(target), directory);
     throw error;
   }
   return finishImport(relative, target, info.size, "本机导入");
 }
 
 export async function importLoraUpload(request, query) {
-  const { target, relative } = safeLoraPath(query.get("path"));
+  const { target, relative, directory } = safeLoraPath(query.get("path"));
   if (existsSync(target)) {
     throw new Error(`LoRA 文件已存在：${relative}`);
   }
@@ -119,7 +118,7 @@ export async function importLoraUpload(request, query) {
     await rename(temporary, target);
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => {});
-    await removeEmptyParents(path.dirname(target));
+    await removeEmptyParents(path.dirname(target), directory);
     throw error;
   }
   return finishImport(relative, target, bytes, "浏览器导入");

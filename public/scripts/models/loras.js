@@ -130,6 +130,9 @@ function buildLoraRow(item) {
   }
   copy.append(head);
   copy.append(create("code", "resource-path", item.path));
+  if (item.extra === true && item.sourceDirectory) {
+    copy.append(create("span", "resource-meta", `额外目录 · ${item.sourceDirectory}`));
+  }
 
   const meta = [formatBytes(item.bytes), item.baseModel, item.architecture, item.title]
     .filter((value) => typeof value === "string" && value !== "")
@@ -419,6 +422,10 @@ export function renderLoras() {
       `VigenFlow ${vigenflowAll.length} 个 · ${missing} 个需下载 · ${enabled} 个已启用`,
     ),
   );
+  const directories = modelState.loraView.directories ?? [];
+  if (directories.length > 1) {
+    el.modelBody.append(create("p", "hint", `LoRA 目录：${directories.join("；")}`));
+  }
 
   el.modelBody.append(buildLoraImport(() => {
     document.dispatchEvent(new CustomEvent("loras-changed"));
