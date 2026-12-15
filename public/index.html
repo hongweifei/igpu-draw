@@ -55,6 +55,18 @@
   <div class="profile-popover" id="profilePopover" hidden></div>
 </div>
 
+<div class="node-switcher" id="nodeSwitcher">
+  <button class="node-switcher-trigger" id="nodeSwitcherToggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="nodeSwitcherPanel" title="切换计算节点">
+    <span class="node-switcher-dot local" id="nodeSwitcherDot" aria-hidden="true"></span>
+    <span class="node-switcher-copy">
+      <strong id="nodeSwitcherName">本机节点</strong>
+      <span id="nodeSwitcherState">本机</span>
+    </span>
+    <span class="node-switcher-caret" aria-hidden="true">▾</span>
+  </button>
+  <div class="node-switcher-popover" id="nodeSwitcherPanel" role="listbox" aria-label="选择计算节点" hidden></div>
+</div>
+
 <nav class="primary-nav" id="primaryNav" aria-label="工作区">
   <button class="primary-nav-item active" data-view="create" type="button" aria-current="page" title="创作 · Alt + Shift + 1">创作</button>
   <button class="primary-nav-item" data-view="library" type="button" title="内容库 · Alt + Shift + 2">内容库<span class="nav-count" id="libraryNavCount" hidden>0</span></button>

@@ -32,6 +32,7 @@ export async function localNodeInfo() {
     node: nodeIdentity(),
     hardware: view.hardware,
     presets,
+    backend: view.backend,
   };
 }
 

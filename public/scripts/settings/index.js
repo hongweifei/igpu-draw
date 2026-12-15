@@ -77,6 +77,15 @@ export function isSettingsSection(section) {
 }
 
 export function startSettings() {
+  document.addEventListener("node-changed", () => {
+    if (el.settingsOverlay.hidden) {
+      return;
+    }
+    const refresh = refreshers.get(current);
+    if (refresh !== undefined) {
+      refresh();
+    }
+  });
   el.settingsNav.addEventListener("click", (event) => {
     const button = event.target.closest("[data-settings-section]");
     if (button !== null) {

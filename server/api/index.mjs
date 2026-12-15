@@ -2,6 +2,7 @@
 //
 // 处理函数返回载荷时统一序列化为 JSON；已经直接写响应的接口返回 undefined。
 // 访问范围由路由声明：未声明 public 的接口要求登录，admin 接口还要求管理员角色。
+// 当前账号选择了远程节点时，白名单内的本机工作台接口会透明代理到该节点。
 
 import { replyJson } from "../core/http.mjs";
 import { isAdmin, requestIdentity } from "../core/auth.mjs";
@@ -25,6 +26,7 @@ import { routes as workflowRoutes } from "./workflows.mjs";
 import { routes as nodeRoutes } from "./node.mjs";
 import { routes as nodeLinkRoutes } from "./node-link.mjs";
 import { routes as nodeManagementRoutes } from "./nodes.mjs";
+import { proxyActiveNodeRequest } from "../nodes/proxy.mjs";
 
 const routes = [
   ...authRoutes,
@@ -48,7 +50,7 @@ const routes = [
   ...nodeManagementRoutes,
 ];
 
-export async function handleApi(request, response, url) {
+export async function handleApi(request, response, url, options = {}) {
   for (const route of routes) {
     if (route.method !== request.method) {
       continue;
@@ -57,13 +59,23 @@ export async function handleApi(request, response, url) {
     if (match === null) {
       continue;
     }
-    const identity = route.public ? null : requestIdentity(request);
+    const identity = route.public
+      ? null
+      : (options.identity !== undefined ? options.identity : requestIdentity(request));
     if (!route.public && identity === null) {
       replyJson(response, 401, { error: "请先登录" });
       return true;
     }
     if (route.adminOnly && !isAdmin(identity?.user)) {
       replyJson(response, 403, { error: "需要管理员权限" });
+      return true;
+    }
+    if (
+      options.skipNodeProxy !== true
+      && identity !== null
+      && identity.scope !== undefined
+      && await proxyActiveNodeRequest(request, response, url, identity.scope)
+    ) {
       return true;
     }
     const payload = identity === null

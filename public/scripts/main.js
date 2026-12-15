@@ -6,6 +6,7 @@ import { el, readPersistedStatus, restoreStatus, setStatus } from "./core/dom.js
 import { bindEvents } from "./core/events.js";
 import { startDirectories } from "./directories/index.js";
 import { startNodes } from "./nodes/index.js";
+import { startNodeContext } from "./nodes/context.js";
 import { startDownloads } from "./downloads/index.js";
 import { startInspector } from "./core/inspector.js";
 import { startLayout } from "./core/layout.js";
@@ -39,8 +40,14 @@ import { startWorkflowPage } from "./workflows/page.js";
 import { state } from "./core/store.js";
 import { startViewport } from "./core/viewport.js";
 
+let catalogRefresh = null;
+
 function refreshCatalog() {
-  void loadCatalog().then((changed) => {
+  if (catalogRefresh !== null) {
+    return catalogRefresh;
+  }
+  const run = (async () => {
+    const changed = await loadCatalog();
     if (changed) {
       applyPresetDefaults();
     } else {
@@ -48,12 +55,26 @@ function refreshCatalog() {
     }
     renderSizeChips();
     syncControls();
-    void syncChannel();
+    await syncChannel();
+  })();
+  const current = run.finally(() => {
+    if (catalogRefresh === current) {
+      catalogRefresh = null;
+    }
   });
+  catalogRefresh = current;
+  return current;
 }
 
 document.addEventListener("online-models-changed", refreshCatalog);
 document.addEventListener("model-catalog-changed", refreshCatalog);
+document.addEventListener("node-changed", () => {
+  void refreshCatalog().then(async () => {
+    await refreshStatus();
+    renderSizeChips();
+    syncControls();
+  });
+});
 
 async function boot() {
   startViewport();
@@ -66,6 +87,7 @@ async function boot() {
   setSessionUser(account.user);
   startAccount(account.user);
   restoreSettings();
+  await startNodeContext();
   state.brush = Number(el.brushSize.value);
   el.maskBrushValue.textContent = String(state.brush);
 

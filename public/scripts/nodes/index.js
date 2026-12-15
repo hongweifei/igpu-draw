@@ -6,12 +6,14 @@ import { getJson, postJson } from "../core/api.js";
 import { formatBytes } from "../core/format.js";
 import { create, makeButton } from "../core/ui.js";
 import { registerSettingsSection } from "../settings/index.js";
+import { switchActiveNode } from "./context.js";
 
 const body = document.getElementById("nodesBody");
 const status = document.getElementById("nodesStatus");
 const refreshButton = document.getElementById("nodesRefresh");
 
 let nodes = [];
+let activeNodeId = "local";
 let editingId = null;
 let busy = false;
 let loaded = false;
@@ -315,9 +317,15 @@ function buildNodeCard(node) {
   const transport = nodeTransport(node);
   const local = transport === "local";
   const link = transport === "link";
+  const current = node.id === activeNodeId;
+  const online = local || node.status?.online === true;
+  const enabled = node.enabled !== false;
   const card = create("article", "nodes-card");
   if (local) {
     card.classList.add("local");
+  }
+  if (current) {
+    card.classList.add("current");
   }
   if (node.enabled === false) {
     card.classList.add("disabled");
@@ -329,14 +337,31 @@ function buildNodeCard(node) {
   const badges = create("div", "nodes-card-badges");
   badges.append(transportBadge(transport));
   badges.append(statusBadge(node));
+  if (current) {
+    badges.append(create("span", "nodes-badge current", "当前节点"));
+  }
   if (node.enabled === false) {
     badges.append(create("span", "nodes-badge muted", "未启用"));
   }
   title.append(badges);
   head.append(title);
 
+  const actions = create("div", "nodes-card-actions");
+  const use = makeButton(current ? "当前节点" : "使用此节点", current ? "ghost tiny" : "primary tiny", () => {
+    void switchToNode(node);
+  });
+  use.disabled = busy || current || !enabled || (!online && !local);
+  if (current) {
+    use.title = "当前计算节点";
+  } else if (!enabled) {
+    use.title = "节点已停用";
+  } else if (!online && !local) {
+    use.title = "节点离线，暂时无法切换";
+  } else {
+    use.title = `切换到节点「${node.name ?? "未命名节点"}」`;
+  }
+  actions.append(use);
   if (!local) {
-    const actions = create("div", "nodes-card-actions");
     const edit = makeButton("编辑", "ghost tiny", () => {
       startEdit(node);
     });
@@ -358,8 +383,8 @@ function buildNodeCard(node) {
     });
     remove.disabled = busy;
     actions.append(remove);
-    head.append(actions);
   }
+  head.append(actions);
   card.append(head);
 
   const url = create("div", "nodes-card-url");
@@ -507,7 +532,7 @@ function renderList() {
     return;
   }
   if (nodes.length === 0) {
-    listSection.append(create("p", "nodes-empty", "尚未配置计算节点。在线节点上可直接运行的本地模型会出现在模型选择器中。"));
+    listSection.append(create("p", "nodes-empty", "当前没有可用的计算节点。"));
     return;
   }
   const list = create("div", "nodes-list");
@@ -540,8 +565,14 @@ function summaryText() {
 }
 
 function applyNodes(payload) {
+  if (typeof payload?.activeNodeId === "string" && payload.activeNodeId !== "") {
+    activeNodeId = payload.activeNodeId;
+  }
   if (Array.isArray(payload?.nodes)) {
     nodes = payload.nodes;
+  }
+  if (!nodes.some((node) => node.id === activeNodeId)) {
+    activeNodeId = "local";
   }
   if (editingId !== null && !nodes.some((node) => node.id === editingId)) {
     resetForm();
@@ -559,6 +590,9 @@ async function load() {
   try {
     const payload = await getJson("/api/nodes");
     nodes = Array.isArray(payload.nodes) ? payload.nodes : [];
+    if (typeof payload.activeNodeId === "string" && payload.activeNodeId !== "") {
+      activeNodeId = payload.activeNodeId;
+    }
     loaded = true;
     render();
     setStatus(summaryText());
@@ -771,6 +805,27 @@ async function rotateLinkToken(node) {
     document.dispatchEvent(new CustomEvent("model-catalog-changed"));
   } catch (error) {
     setStatus(`重新生成连接令牌失败：${error.message}`);
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+async function switchToNode(node) {
+  if (busy || node.id === activeNodeId) {
+    return;
+  }
+  busy = true;
+  updateBusy();
+  setStatus(`正在切换到节点「${node.name}」…`);
+  try {
+    const result = await switchActiveNode(node.id);
+    if (result.ok) {
+      activeNodeId = node.id;
+    }
+    setStatus(result.message);
+  } catch (error) {
+    setStatus(`切换失败：${error.message}`);
   } finally {
     busy = false;
     render();

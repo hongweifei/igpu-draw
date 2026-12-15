@@ -48,6 +48,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS results (
     id TEXT PRIMARY KEY,
     scope_id TEXT NOT NULL,
+    node_id TEXT NOT NULL DEFAULT 'local',
     created_at TEXT NOT NULL,
     finished_at TEXT NOT NULL,
     duration_ms INTEGER NOT NULL,
@@ -196,7 +197,7 @@ const SCHEMA = `
   ) STRICT;
 `;
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 let connection = null;
 let transactionDepth = 0;
 
@@ -282,6 +283,13 @@ function open() {
   if (!resultColumns.some((column) => column.name === "timings")) {
     database.exec("ALTER TABLE results ADD COLUMN timings TEXT NOT NULL DEFAULT '{}'");
   }
+  if (!resultColumns.some((column) => column.name === "node_id")) {
+    database.exec("ALTER TABLE results ADD COLUMN node_id TEXT NOT NULL DEFAULT 'local'");
+  }
+  database.exec(`
+    CREATE INDEX IF NOT EXISTS results_scope_node_created
+    ON results(scope_id, node_id, created_at DESC)
+  `);
   ensureGatewayKeyColumns(database);
   ensureGatewayStatsColumns(database);
   ensureAccountColumns(database);

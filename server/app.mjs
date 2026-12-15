@@ -8,12 +8,16 @@ import { stopAll } from "./backends/index.mjs";
 import { restoreVigenflowLoras } from "./backends/vigenflow-loras.mjs";
 import { installSystemCAs } from "./core/certificates.mjs";
 import { scopeFromRequest } from "./core/auth.mjs";
-import { isTrustedMutation, replyJson, serveStatic } from "./core/http.mjs";
+import { bearerToken, isTrustedMutation, replyJson, serveStatic } from "./core/http.mjs";
 import { handleGateway } from "./gateway/http.mjs";
+import { scopeFromGatewayKey } from "./gateway/keys.mjs";
 import { handleMcp } from "./mcp/http.mjs";
 import { collectMetrics, readCpu } from "./core/metrics.mjs";
 import { loadDirectorySettings } from "./core/directories.mjs";
+import { activeNodeId } from "./nodes/active.mjs";
+import { fetchNodeMetrics } from "./nodes/client.mjs";
 import { startNodeLinkClient } from "./nodes/link-client.mjs";
+import { requireEnabledNode } from "./nodes/registry.mjs";
 import { HOST, LORA_DIRS, MODEL_DIRS, PORT, PUBLIC_DIR } from "./core/paths.mjs";
 
 loadDirectorySettings();
@@ -28,11 +32,20 @@ const server = http.createServer(async (request, response) => {
     }
 
     if (url.pathname === "/metrics") {
-      if (scopeFromRequest(request) === null) {
+      let scope = scopeFromRequest(request);
+      if (scope === null) {
+        const token = bearerToken(request);
+        scope = token === "" ? null : scopeFromGatewayKey(token);
+      }
+      if (scope === null) {
         replyJson(response, 401, { error: "请先登录" });
         return;
       }
-      replyJson(response, 200, await collectMetrics());
+      const active = activeNodeId(scope);
+      const metrics = active === "local"
+        ? await collectMetrics()
+        : await fetchNodeMetrics(requireEnabledNode(active));
+      replyJson(response, 200, metrics);
       return;
     }
 

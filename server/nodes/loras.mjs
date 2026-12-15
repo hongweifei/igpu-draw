@@ -2,6 +2,7 @@
 
 import { HttpError } from "../core/http.mjs";
 import { findPreset } from "../models/catalog.mjs";
+import { ensureActiveNodePreset } from "./active.mjs";
 import { nodeProvider } from "./providers.mjs";
 
 const EMPTY_PAGE = { items: [], selected: [], total: 0, nextOffset: null };
@@ -16,6 +17,7 @@ export async function presetChannelLoras(presetId, options = {}) {
   } catch (error) {
     throw new HttpError(400, error.message);
   }
+  ensureActiveNodePreset(preset);
   if (preset.channel === "online") {
     return { ...EMPTY_PAGE };
   }

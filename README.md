@@ -50,7 +50,8 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **MCP 服务**：在 `/mcp` 提供 MCP Streamable HTTP 服务，使用网关令牌认证；提供模型查询、文本对话、图片生成、图片编辑、视频生成、结果查询与本地 LoRA 查询工具。也可以通过 `node server/mcp/stdio.mjs` 把标准输入输出桥接到本机 MCP 端点。
 - **在线模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力，并设置图片生成的参考图上限；OpenAI 兼容的图片编辑按 `image[]` 发送多张参考图，Gemini 按多个内联图片发送。供应商可选择 OpenAI 兼容、Anthropic Messages 或 Google Gemini 协议，文本模型可以设置思考强度、思考参数（OpenAI `reasoning_effort` 或 OpenRouter `reasoning`）与上下文窗口；响应中的 `reasoning_content`、`reasoning`、`thinking` 等内容会单独显示。配置按账号保存。在线图片与视频模型会进入模型选择器，与其他模型共用创作、作业、结果与内容库结构。
 - **网关**：对外提供 OpenAI 兼容接口（`/v1/models`、`/v1/chat/completions`、`/v1/images/generations`、`/v1/images/edits` 与 `/v1/videos/generations`）。路由自动来自当前账号的在线模型配置与各计算节点上可直接运行的模型预设，不需要手动维护；`/v1/models` 列出全部自动路由，`model` 使用自动标识，省略时图片优先本机节点模型、其次远程节点模型，文本优先在线模型。节点模型上的图片生成支持 `loras` 数组（文件、强度、触发词；额外 LoRA 目录的文件标识带 `@<序号>/` 前缀），在线模型不接受 LoRA。网关始终启用；令牌按账号创建、查看、重新生成、撤销并显示最近使用时间，完整 Bearer 令牌保存在本机数据库中，可以随时查看和复制。设置页同时按路由显示请求量、成功率、平均耗时、令牌用量、媒体用量与最近使用时间，并提供每条路由的启用开关；关闭的路由不出现在 `/v1/models`，也不参与请求解析与自动回退。管理员可以设置全局开放范围，账号可以再单独关闭自己的路由；只有全局与个人开关都开启时路由才生效。
-- **计算节点**：本机与远程设备都作为计算节点。设置中心的「计算节点」固定列出本机节点，始终可用且不可编辑或删除；管理员可以为其他运行 iGPU Draw 的设备添加远程节点。远程节点支持直连与反向连接：直连由协调端访问节点的服务地址；反向连接由私有网络内的节点主动连接协调端，无需开放入站端口，也不需要设置 `HOST=0.0.0.0`。节点上可直接运行的模型会按底层推理引擎通道进入模型选择器，远程模型按需执行；生成、LoRA 与网关分发都按节点身份路由，进度、实时预览与取消照常可用，结果保存在协调端账号下。本地节点在协调端进程内执行，直连节点通过节点 HTTP 接口执行，反向连接节点通过协调端链接端点通信；节点管理仅限管理员，成员使用共享的节点模型。
+- **计算节点**：本机与远程设备都作为计算节点。设置中心的「计算节点」固定列出本机节点，始终可用且不可编辑或删除；管理员可以为其他运行 iGPU Draw 的设备添加远程节点。远程节点支持直连与反向连接：直连由协调端访问节点的服务地址；反向连接由私有网络内的节点主动连接协调端，无需开放入站端口，也不需要设置 `HOST=0.0.0.0`。当前节点上可直接运行的模型会按底层推理引擎通道进入模型选择器，远程模型按需执行；生成、LoRA 与网关分发都按节点身份路由，进度、实时预览与取消照常可用，结果保存在协调端账号下。本地节点在协调端进程内执行，直连节点通过节点 HTTP 接口执行，反向连接节点通过协调端链接端点通信；节点管理仅限管理员，成员使用共享的节点模型。
+- **当前计算节点**：顶栏切换器按账号选择本机或已启用的远程节点，成员与管理员均可切换；模型选择器、生成与 LoRA、内容库、模型文件与导入、引擎、目录、下载管理、工作流与 LoRA 管理都跟随当前节点，结果仍保存在协调端账号下并按节点记录。节点管理、在线模型配置、AI 助手与网关保持协调端级别。
 - **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。Hugging Face 模型会对 `HF_ENDPOINT`、`HF_MIRROR` 与官方地址并发测速，按实际下载速度选择镜像并自动回退；OpenVINO 权重下载使用同一套测速，转换使用配置的 Hugging Face 镜像端点。
 - **AI 帮画**：以多模态对话理解创作意图并流式回复；助手模型与图像模型都在助手设置中手动选择，图像模型不会被助手自动更换，助手提示词也不携带图像模型信息。提示词格式支持自动、自然语言与标签式；默认使用自动，自动模式不注入格式提示，由助手自行判断。图像模型默认使用当前模型。输入区把图像模型、格式、附件与发送按钮整合在同一条无底色对话框内；图像模型按通道分组选择。助手按所选模型的输入能力发送文本、图片或视频，图片附件可以直接从内容库选择。模型返回思考内容时，对话中会显示可折叠的思考过程，最终回复与工具调用保持独立。助手可以调用 `web_search` 搜索公开网页、调用 `fetch_url` 读取网页正文，并在对话中列出引用来源；联网能力可在助手设置中关闭。默认使用 Firecrawl 与 Keenable 的免密钥额度，失败时自动回退到本机网页读取；助手设置中的「配置搜索服务」可以启用或停用 Firecrawl、Keenable、Tavily、Exa、SearXNG，填写接口地址与 API Key。也可通过 `FIRECRAWL_API_KEY`、`KEENABLE_API_KEY`、`TAVILY_API_KEY`、`EXA_API_KEY` 使用个人配额。对话按账号保存在浏览器本地，刷新后恢复；上下文按模型窗口预算，优先保留最近消息，超出时省略较早内容并在界面显示用量。需要创作时，助手通过原生工具把英文提示词、负向词、图像参数与参考图填入画布，并决定立即绘图还是只准备提示词。附件被接口拒绝时自动改用纯文本。
 - **创作画布**：创作页直接显示最近结果，支持缩放、拖动、图片切换与详情侧栏；生成进度与实时预览叠加在画布内，集成图生图、局部重绘、复用参数、收藏与下载。当前模型不支持的能力会禁用并说明原因。
@@ -166,9 +167,17 @@ ssh -L 8765:127.0.0.1:8765 -L 8188:127.0.0.1:8188 <用户>@<服务器>
 3. 重启远程 iGPU Draw。远程设备会主动连接协调端，协调端无需访问远程设备的任何端口；但协调端默认只监听 `127.0.0.1`，反向连接时必须监听远程设备可访问的地址（例如 `HOST=0.0.0.0` 并通过防火墙限制来源），或放在可访问的反向代理、Tailscale/ZeroTier 地址之后。远程设备把地址写成 `127.0.0.1` 只适用于协调端与远程设备通过本机隧道共享同一地址的情况。如果协调端也位于 NAT 或私有网络、远程设备无法访问，反向连接本身不够，需要把协调端放在公网、VPS、Tailscale/ZeroTier 可达地址，或使用其他中继。
 4. 连接令牌只显示一次。如果令牌泄露或需要重新配对，在节点卡片上选择「重新生成连接令牌」；旧令牌会立即失效，远程设备需要更新环境变量并重启。
 
-刷新后，在线节点上可直接运行的模型会出现在模型选择器中，保留底层推理引擎通道，并在名称中区分所属节点。
+刷新后，当前节点上可直接运行的模型会出现在模型选择器中，保留底层推理引擎通道，并在名称中区分所属节点。
 
 远程节点配置与最近一次读取的节点目录缓存保存在协调端的机器级 SQLite 数据库中，GET 接口不会返回直连令牌或反向连接令牌；本机节点由协调端直接合成。直连节点令牌等同于该节点的网关密钥，反向连接令牌用于节点客户端认证；请通过 HTTPS、SSH 隧道或受信任的局域网保护协调端与远程设备之间的连接。
+
+### 当前计算节点
+
+顶栏的计算节点切换器列出本机节点和已启用的远程节点，当前选择按账号保存；成员与管理员都可以切换。切换后，模型选择器、生成与 LoRA、内容库结果、模型文件与导入、引擎、目录、下载管理、工作流以及 LoRA 管理都改为读取或操作当前节点对应的数据；当前节点为远程节点时，浏览器上传模型文件与导入 LoRA 会转发到该节点处理；有作业正在运行时切换会被阻止并提示先结束作业。
+
+结果始终保存在协调端账号下，并记录生成时所属的节点；内容库按当前节点筛选。节点离线时，界面会显示缓存的节点目录与数据，但该节点的模型不可用，直到节点恢复在线。
+
+节点管理、在线模型配置、AI 助手与网关保持协调端级别：网关路由始终覆盖全部节点，在线模型和 AI 助手仍是账号在协调端上的配置，不随当前节点切换，也不经当前节点代理。
 
 ### 无 GUI 安装 ComfyUI
 
@@ -393,7 +402,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识（Linux 优先读取 KFD 拓�
 
 运行时目录 `engines/`、`data/` 和 `tunableop_results*.csv` 不进入版本库。
 
-账号、会话、下载申请、在线模型、网关令牌、联网搜索、自定义模型、用户工作流、生成结果元数据、下载历史、LoRA 元数据、计算节点配置与最近一次读取的节点目录缓存以及模型与 LoRA 文件索引统一保存在 `data/igpu-draw.sqlite`，使用 Node 内置的 SQLite。密码以 scrypt 加盐哈希保存；登录会话只保存 SHA-256 摘要，Cookie 只携带随机令牌。账号保存管理员或成员角色与停用状态，至少保留一个已启用的管理员。首次启动时设置首个账号密码并自动授予管理员角色。下载的 Civitai 模型按类别与基础模型放在 `models/<类别>/civitai/<基础模型>/`，LoRA 放在 `models/loras/civitai/<基础模型>/`；生成结果中的图片与视频保存在 `data/results/users/<账号>/<年>/<月>/<日>/<结果ID>/`，外部配方与 Ryzen AI 权重也在 `data/` 下。设置 `IGPU_DRAW_DATA` 可以改变数据目录；`data/` 不进入版本库。自助注册默认开启，设置 `IGPU_DRAW_ALLOW_REGISTRATION=false` 可以关闭；本机节点由协调端直接合成，不写入节点配置；远程节点的直连令牌与反向连接令牌都不会由 GET 接口返回。服务默认只监听本机回环地址。
+账号、账号当前计算节点、会话、下载申请、在线模型、网关令牌、联网搜索、自定义模型、用户工作流、生成结果元数据、下载历史、LoRA 元数据、计算节点配置与最近一次读取的节点目录缓存以及模型与 LoRA 文件索引统一保存在 `data/igpu-draw.sqlite`，使用 Node 内置的 SQLite。密码以 scrypt 加盐哈希保存；登录会话只保存 SHA-256 摘要，Cookie 只携带随机令牌。账号保存管理员或成员角色与停用状态，至少保留一个已启用的管理员。首次启动时设置首个账号密码并自动授予管理员角色。下载的 Civitai 模型按类别与基础模型放在 `models/<类别>/civitai/<基础模型>/`，LoRA 放在 `models/loras/civitai/<基础模型>/`；生成结果中的图片与视频保存在 `data/results/users/<账号>/<年>/<月>/<日>/<结果ID>/`，外部配方与 Ryzen AI 权重也在 `data/` 下。设置 `IGPU_DRAW_DATA` 可以改变数据目录；`data/` 不进入版本库。自助注册默认开启，设置 `IGPU_DRAW_ALLOW_REGISTRATION=false` 可以关闭；本机节点由协调端直接合成，不写入节点配置；远程节点的直连令牌与反向连接令牌都不会由 GET 接口返回。服务默认只监听本机回环地址。
 
 ### 主要接口
 
@@ -436,6 +445,8 @@ TheNoise 安装会读取当前显卡的 PCI 标识（Linux 优先读取 KFD 拓�
 | POST | `/api/gateway/key/delete` | 撤销网关令牌 |
 | POST | `/api/gateway/key/rotate` | 重新生成网关令牌 |
 | GET | `/api/nodes` | 计算节点列表与状态（管理员） |
+| GET | `/api/nodes/available` | 当前账号可切换的计算节点与当前选择 |
+| POST | `/api/nodes/active` | 设置当前账号的计算节点 |
 | POST | `/api/nodes/save` | 添加或保存计算节点（管理员） |
 | POST | `/api/nodes/delete` | 删除计算节点（管理员） |
 | POST | `/api/nodes/refresh` | 刷新一个或全部计算节点（管理员） |
@@ -471,7 +482,9 @@ TheNoise 安装会读取当前显卡的 PCI 标识（Linux 优先读取 KFD 拓�
 | POST | `/api/node-link/poll` | 反向连接节点拉取协调端请求（Bearer 连接令牌） |
 | POST | `/api/node-link/reply` | 反向连接节点回传响应（Bearer 连接令牌） |
 
-`/api/nodes*` 是管理员管理端点，使用登录会话；`/api/node/*` 是节点接口，供协调端访问直连节点，请求头需要 `Authorization: Bearer <节点网关令牌>`；`/api/node-link/*` 供反向连接节点客户端主动访问协调端，请求头需要 `Authorization: Bearer <反向连接令牌>`。
+`/api/nodes*` 是管理员管理端点，使用登录会话（`/api/nodes/available` 与 `/api/nodes/active` 供所有已登录账号使用）；`/api/node/*` 是节点接口，供协调端访问直连节点，请求头需要 `Authorization: Bearer <节点网关令牌>`；`/api/node-link/*` 供反向连接节点客户端主动访问协调端，请求头需要 `Authorization: Bearer <反向连接令牌>`。
+
+当前节点为远程节点时，`/api/status`、`/api/models*`、`/api/engines*`、`/api/directories*`、`/api/downloads*`、`/api/workflows*` 与 `/api/loras/manage`、`/api/loras/import*`、`/api/loras/delete`、`/api/loras/site/*`、`/api/loras/vigenflow/*` 管理操作会转发到当前节点；`/api/catalog` 只返回当前节点的模型预设，`/api/loras?preset=`、生成作业与结果仍由协调端处理并限定在当前节点作用域，`/api/results` 与清空结果按当前节点筛选，`/metrics` 返回当前节点指标。在线模型相关接口仍在协调端处理，不转发到当前节点。
 
 在线模型生成采用 OpenAI 兼容约定：OpenAI 供应商的文本使用 `/chat/completions`，图片使用 `/images/generations` 与 `/images/edits`，视频优先使用 `/videos/generations`，缺失时回退到 `/videos` 作业接口与 `/videos/:id/content`。Anthropic 使用 Messages 接口，Gemini 使用 `generateContent` 与流式 `streamGenerateContent`。视频生成可能耗时较长。
 
@@ -569,7 +582,8 @@ curl http://127.0.0.1:8765/v1/images/generations \
 - **Online models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities, plus a reference-image limit for image generation; OpenAI-compatible image edits send multiple references as `image[]`, while Gemini sends multiple inline images. Providers choose OpenAI-compatible, Anthropic Messages, or Google Gemini protocols; text models can choose a reasoning effort, parameter style (OpenAI `reasoning_effort` or OpenRouter `reasoning`), and context window; `reasoning_content`, `reasoning`, and `thinking` fields are shown separately. The configuration is stored per account. Online image and video models join the model picker and share the creation, job, result, and library structure with node-backed models.
 - **MCP service**: exposes an MCP Streamable HTTP endpoint at `/mcp`, authenticated with gateway tokens. Tools cover model discovery, text chat, image generation, image editing, video generation, result lookup, and local LoRA lookup. `node server/mcp/stdio.mjs` bridges stdio JSON-RPC to the local MCP endpoint.
 - **Gateway**: an OpenAI-compatible surface (`/v1/models`, `/v1/chat/completions`, `/v1/images/generations`, `/v1/images/edits`, and `/v1/videos/generations`). Routes are generated automatically from the account online models and runnable presets on every compute node, so there is no manual route setup. `/v1/models` lists every automatic route; `model` takes its automatic identifier, and an omitted `model` prefers a local node image model, then a remote node image model, and an online text model. Node-backed image generation accepts a `loras` array (file, weight, trigger; file identifiers from extra LoRA roots use an `@<index>/` prefix); online models reject LoRA. The gateway is always enabled. Tokens are created, viewed, regenerated, and revoked per account, show their last use, and the full Bearer token is stored in the local database so it can be viewed and copied at any time. Each route has a global administrator switch and a per-account switch; a route is active only when both are enabled. A disabled route is omitted from `/v1/models` and does not participate in request resolution or automatic fallback.
-- **Compute nodes**: the local machine and remote devices are both compute nodes. Settings → Compute Nodes always lists the built-in local node, which is always available and cannot be edited or deleted; admins can add remote nodes running iGPU Draw. Remote nodes support direct and reverse transports: a direct node is reached at its service URL, while a reverse node connects outbound from a NAT, private network, or firewall and needs no inbound port or `HOST=0.0.0.0`. Runnable models on a node enter the model picker under their underlying engine channel, and remote models run on demand; generation, LoRA, and gateway dispatch all route by node identity, with progress, live preview, and cancellation, while results are saved to the coordinator account. The local node runs in the coordinator process, direct nodes run through the node HTTP API, and reverse nodes communicate through the coordinator's link endpoints. Node management is admin-only; members use the shared node models.
+- **Compute nodes**: the local machine and remote devices are both compute nodes. Settings → Compute Nodes always lists the built-in local node, which is always available and cannot be edited or deleted; admins can add remote nodes running iGPU Draw. Remote nodes support direct and reverse transports: a direct node is reached at its service URL, while a reverse node connects outbound from a NAT, private network, or firewall and needs no inbound port or `HOST=0.0.0.0`. Runnable models on the active node enter the model picker under their underlying engine channel, and remote models run on demand; generation, LoRA, and gateway dispatch all route by node identity, with progress, live preview, and cancellation, while results are saved to the coordinator account. The local node runs in the coordinator process, direct nodes run through the node HTTP API, and reverse nodes communicate through the coordinator's link endpoints. Node management is admin-only; members use the shared node models.
+- **Active compute node**: the topbar switcher selects the active local or enabled remote node per account, for both members and admins. The model picker, generation and LoRA, result library, model files and imports, engines, directories, download manager, workflows, and LoRA management follow the active node, while results stay in the coordinator account and are tagged by node. Node management, online model configuration, AI assistant, and gateway remain coordinator-level.
 - **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions. Hugging Face models benchmark `HF_ENDPOINT`, `HF_MIRROR`, and the official endpoint concurrently, choose the fastest mirror, and fall back automatically without losing partial progress. OpenVINO weight downloads use the same benchmark, while conversion uses the configured Hugging Face mirror endpoint.
 - **AI drawing assistant**: multimodal chat answers in a stream. The assistant model and image model are both chosen manually in assistant settings, and the assistant never switches the image model on its own. The assistant prompt carries no image model information. Prompt format supports automatic, natural language, and tag style; automatic is the default and injects no format instruction, letting the assistant decide. The image model defaults to the current model. The input area combines the image model, format, attachments, and send action in one transparent composer, with image models grouped by channel. Messages follow the selected model's text, image, and video input capabilities, and image attachments can be chosen directly from the content library. When a model returns reasoning, the conversation shows a collapsible thinking block while the final reply and tool calls stay separate. The assistant can call `web_search` for public web results and `fetch_url` to read page text, listing sources in the conversation; networking can be disabled in assistant settings. It uses Firecrawl and Keenable keyless allowances by default, falls back to local page reading, and exposes Firecrawl, Keenable, Tavily, Exa, and SearXNG in the search service settings with custom endpoints and API keys. Personal quotas can also come from `FIRECRAWL_API_KEY`, `KEENABLE_API_KEY`, `TAVILY_API_KEY`, or `EXA_API_KEY`. Conversations are stored locally per account and restored after reload; context is budgeted against the model window, keeps the newest messages, and shows usage in the interface. When creation is needed, it fills English prompts, negative prompts, image parameters, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Attachments fall back to text-only when the endpoint rejects them.
 - **Content library**: persistent image and video results stored per account by year/month/day, with prompt, model, and channel search; sorting by time, duration, or size; media and channel filters; total counts and pagination; and bulk favorite, private-space, and delete actions. The detail viewer, NSFW flags, and creation canvas share the same media stage. Result details separate total, queue, download, model-load, generation, and save time; older results show the total only.
@@ -654,9 +668,17 @@ To add a reverse node:
 3. Restart remote iGPU Draw. The remote machine connects outbound to the coordinator, so the coordinator needs no inbound access to the remote machine. The coordinator listens on `127.0.0.1` by default, so for a reverse link it must listen on an address the remote machine can reach (for example `HOST=0.0.0.0` with firewall source restrictions), or sit behind a reachable reverse proxy, Tailscale/ZeroTier address, or other relay. Using `127.0.0.1` on the remote side only works when the coordinator and remote machine share that address through a local tunnel. If the coordinator is also behind NAT or a private network and the remote machine cannot reach it, reverse link alone is not enough: expose the coordinator on a public/VPS address, make it reachable through Tailscale/ZeroTier, or use another relay.
 4. The link token is shown only once. If it leaks or the pairing must change, choose Regenerate Link Token on the node card; the old token stops working immediately and the remote machine must update the environment variable and restart.
 
-After a refresh, runnable models on online nodes join the model picker under their underlying engine channel, with labels that distinguish the node.
+After a refresh, runnable models on the active node join the model picker under their underlying engine channel, with labels that distinguish the node.
 
 Remote node configuration and the last known node catalogs live in the coordinator's machine-level SQLite database, and GET APIs never return direct or reverse node tokens; the local node is synthesized by the coordinator. A direct node token is a gateway key for that node, while a reverse link token authenticates the node client. Protect coordinator-to-node links with HTTPS, an SSH tunnel, or a trusted LAN.
+
+### Active compute node
+
+The topbar node switcher lists the local node and enabled remote nodes; the selection is stored per account, and members can switch as well as admins. Switching changes the model picker, generation and LoRA, result library, model files and imports, engines, directories, download manager, workflows, and LoRA management to the active node's data. When the active node is remote, browser model uploads and LoRA imports are forwarded to that node. Switching is blocked with a notice while a job is running.
+
+Results always stay in the coordinator account and are tagged with the node that produced them; the library is filtered by the active node. When a node is offline, cached node data and catalogs remain visible, but its models are unavailable until the node reconnects.
+
+Node management, online model configuration, AI assistant, and gateway remain coordinator-level: gateway routes always cover every node, and online models and the assistant remain account configuration on the coordinator rather than being proxied through the active node.
 
 ### Install ComfyUI without a desktop
 
@@ -885,7 +907,7 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 
 `engines/`, `data/`, and `tunableop_results*.csv` are local runtime data and are excluded from version control.
 
-Accounts, sessions, online models, remote node configuration and last known node catalogs, gateway tokens and route statistics, web search, custom models, user workflows, result metadata, download history, LoRA metadata, and the model/LoRA file index share `data/igpu-draw.sqlite`, backed by Node's built-in SQLite. Passwords are stored as salted scrypt hashes; login sessions keep only SHA-256 digests, with random tokens in cookies. First launch sets the first account password. Civitai models are grouped by category and base model under `models/<category>/civitai/<base-model>/`, while LoRAs live under `models/loras/civitai/<base-model>/`. Generated images and videos live under `data/results/users/<account>/<year>/<month>/<day>/<result-id>/`, and external recipes and Ryzen AI weights also live under `data/`. Set `IGPU_DRAW_DATA` to change the data directory; `data/` is excluded from version control. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the local node is synthesized by the coordinator, and neither direct node tokens nor reverse link tokens are returned by GET APIs. The server continues to listen only on the loopback address.
+Accounts, per-account active compute nodes, sessions, online models, remote node configuration and last known node catalogs, gateway tokens and route statistics, web search, custom models, user workflows, result metadata, download history, LoRA metadata, and the model/LoRA file index share `data/igpu-draw.sqlite`, backed by Node's built-in SQLite. Passwords are stored as salted scrypt hashes; login sessions keep only SHA-256 digests, with random tokens in cookies. First launch sets the first account password. Civitai models are grouped by category and base model under `models/<category>/civitai/<base-model>/`, while LoRAs live under `models/loras/civitai/<base-model>/`. Generated images and videos live under `data/results/users/<account>/<year>/<month>/<day>/<result-id>/`, and external recipes and Ryzen AI weights also live under `data/`. Set `IGPU_DRAW_DATA` to change the data directory; `data/` is excluded from version control. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the local node is synthesized by the coordinator, and neither direct node tokens nor reverse link tokens are returned by GET APIs. The server continues to listen only on the loopback address.
 
 ### Core API
 
@@ -913,6 +935,8 @@ Accounts, sessions, online models, remote node configuration and last known node
 | POST | `/api/gateway/key/delete` | Revoke a gateway token |
 | POST | `/api/gateway/key/rotate` | Regenerate a gateway token |
 | GET | `/api/nodes` | Compute node list and state (admin) |
+| GET | `/api/nodes/available` | Compute nodes available to the current account and the active selection |
+| POST | `/api/nodes/active` | Set the active compute node for the current account |
 | POST | `/api/nodes/save` | Add or save a compute node (admin) |
 | POST | `/api/nodes/delete` | Delete a compute node (admin) |
 | POST | `/api/nodes/refresh` | Refresh one or all compute nodes (admin) |
@@ -945,7 +969,9 @@ Accounts, sessions, online models, remote node configuration and last known node
 | POST | `/api/node-link/poll` | Reverse node client polls coordinator requests (bearer link token) |
 | POST | `/api/node-link/reply` | Reverse node client posts responses (bearer link token) |
 
-`/api/nodes*` contains the session-authenticated admin management endpoints; `/api/node/*` is the node API used by the coordinator for direct nodes and requires `Authorization: Bearer <node-gateway-token>`; `/api/node-link/*` is called outbound by reverse node clients and requires `Authorization: Bearer <link-token>`.
+`/api/nodes*` contains the session-authenticated admin management endpoints (`/api/nodes/available` and `/api/nodes/active` are available to all signed-in accounts); `/api/node/*` is the node API used by the coordinator for direct nodes and requires `Authorization: Bearer <node-gateway-token>`; `/api/node-link/*` is called outbound by reverse node clients and requires `Authorization: Bearer <link-token>`.
+
+When the active node is remote, `/api/status`, `/api/models*`, `/api/engines*`, `/api/directories*`, `/api/downloads*`, `/api/workflows*`, and the `/api/loras/manage`, `/api/loras/import*`, `/api/loras/delete`, `/api/loras/site/*`, and `/api/loras/vigenflow/*` management operations are proxied to that node. `/api/catalog` returns only the active node's presets; `/api/loras?preset=`, generation jobs, and results remain coordinator routes scoped to the active node; `/api/results` and result clearing are filtered by the active node; `/metrics` returns active-node metrics. Online-model endpoints remain coordinator routes and are not proxied to the node.
 
 Online generation follows OpenAI-compatible conventions: OpenAI providers use `/chat/completions` for text, `/images/generations` and `/images/edits` for images, and `/videos/generations` with a fallback to the `/videos` job API and `/videos/:id/content` for video. Anthropic uses its Messages API, and Gemini uses `generateContent` plus streaming `streamGenerateContent`. Video generation can take a while.
 

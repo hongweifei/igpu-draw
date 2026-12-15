@@ -1,7 +1,8 @@
 // 计算节点客户端：直连节点走 HTTP，链路节点走协调者内的请求代理。
 //
 // 节点接口使用网关密钥（直连）或链路令牌（节点轮询）鉴权，错误响应保持
-// { error } 结构；失败统一转换成本地可读错误并携带状态码。
+// { error } 结构；节点信息、作业、LoRA、通用 API 代理与监控都按节点传输
+// 透明选择实际通道，失败统一转换成本地可读错误并携带状态码。
 
 import { enqueueLinkRequest } from "./link-broker.mjs";
 
@@ -217,4 +218,89 @@ export async function fetchNodeLoras(node, preset, options = {}, { signal } = {}
     timeoutMs: 20000,
     signal,
   });
+}
+
+function normalizeProxyResponse(node, result) {
+  if (
+    result === null
+    || typeof result !== "object"
+    || Array.isArray(result)
+    || typeof result.status !== "number"
+    || typeof result.bodyBase64 !== "string"
+  ) {
+    throw new NodeClientError(`计算节点 ${nodeName(node)} 代理响应格式不正确`, 502);
+  }
+  const headers = result.headers !== null
+    && typeof result.headers === "object"
+    && !Array.isArray(result.headers)
+    ? result.headers
+    : {};
+  return { status: result.status, headers, bodyBase64: result.bodyBase64 };
+}
+
+// 节点通用 RPC：由节点在本机执行白名单 API 并返回原始响应。
+export async function requestNodeProxy(node, payload, { signal } = {}) {
+  const result = await requestNode(node, "/api/node/proxy", {
+    method: "POST",
+    body: payload,
+    timeoutMs: 120000,
+    signal,
+  });
+  return normalizeProxyResponse(node, result);
+}
+
+// 分块上传代理会话：start -> chunk* -> finish / abort。
+export async function startNodeUploadProxy(node, payload, { signal } = {}) {
+  const result = await requestNode(node, "/api/node/proxy", {
+    method: "POST",
+    body: { upload: "start", ...payload },
+    timeoutMs: 30000,
+    signal,
+  });
+  if (typeof result?.uploadId !== "string" || result.uploadId === "") {
+    throw new NodeClientError(`计算节点 ${nodeName(node)} 没有返回上传会话标识`, 502);
+  }
+  return result.uploadId;
+}
+
+export async function sendNodeUploadProxyChunk(node, uploadId, buffer, { signal } = {}) {
+  const result = await requestNode(node, "/api/node/proxy", {
+    method: "POST",
+    body: {
+      upload: "chunk",
+      id: uploadId,
+      dataBase64: Buffer.isBuffer(buffer) ? buffer.toString("base64") : Buffer.from(buffer).toString("base64"),
+    },
+    timeoutMs: 60000,
+    signal,
+  });
+  if (result?.ok !== true) {
+    throw new NodeClientError(`计算节点 ${nodeName(node)} 上传分块失败`, 502);
+  }
+  return result;
+}
+
+export async function finishNodeUploadProxy(node, uploadId, { signal } = {}) {
+  const result = await requestNode(node, "/api/node/proxy", {
+    method: "POST",
+    body: { upload: "finish", id: uploadId },
+    timeoutMs: 120000,
+    signal,
+  });
+  return normalizeProxyResponse(node, result);
+}
+
+export async function abortNodeUploadProxy(node, uploadId, { signal } = {}) {
+  const result = await requestNode(node, "/api/node/proxy", {
+    method: "POST",
+    body: { upload: "abort", id: uploadId },
+    timeoutMs: 15000,
+    signal,
+  });
+  return result;
+}
+
+// 读取节点资源监控数据。
+export async function fetchNodeMetrics(node, { signal, timeoutMs = 15000 } = {}) {
+  return requestNode(node, "/api/node/metrics", { timeoutMs, signal });
 }

@@ -91,8 +91,8 @@ export function readBodyBuffer(request, maxBytes = 64 * 1024 * 1024) {
   });
 }
 
-export function readJsonBody(request) {
-  return readBodyBuffer(request).then((buffer) => {
+export function readJsonBody(request, maxBytes = 64 * 1024 * 1024) {
+  return readBodyBuffer(request, maxBytes).then((buffer) => {
     const text = buffer.toString("utf8");
     try {
       return text === "" ? {} : JSON.parse(text);

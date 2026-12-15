@@ -63,10 +63,10 @@
   /* 平板也使用两行顶栏，避免账号、导航与操作区互相挤压。 */
   .topbar {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto auto minmax(0, 1fr);
     grid-template-areas:
-      "brand actions"
-      "profile nav";
+      "brand actions actions"
+      "profile node nav";
     align-items: center;
     gap: 8px 14px;
     min-height: 0;
@@ -78,6 +78,11 @@
 
   .topbar .profile-switcher {
     grid-area: profile;
+    justify-self: start;
+  }
+
+  .topbar .node-switcher {
+    grid-area: node;
     justify-self: start;
   }
 
@@ -332,10 +337,10 @@
   /* 两行顶栏：品牌与操作在上，账号与主导航在下。 */
   .topbar {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto auto minmax(0, 1fr);
     grid-template-areas:
-      "brand actions"
-      "profile nav";
+      "brand actions actions"
+      "profile node nav";
     align-items: center;
     gap: 6px;
     min-height: 0;
@@ -350,6 +355,11 @@
 
   .topbar .profile-switcher {
     grid-area: profile;
+    justify-self: start;
+  }
+
+  .topbar .node-switcher {
+    grid-area: node;
     justify-self: start;
   }
 

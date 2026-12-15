@@ -143,6 +143,7 @@ export function startNodeLinkClient() {
         const request = payload?.request ?? null;
         if (request !== null && typeof request === "object") {
           await execute(request);
+          continue;
         }
         await sleep(delay, controller.signal);
       } catch {

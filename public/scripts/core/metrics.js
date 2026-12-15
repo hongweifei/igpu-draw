@@ -66,6 +66,10 @@ async function refresh() {
   }
 }
 
+document.addEventListener("node-changed", () => {
+  void refresh();
+});
+
 export function startMetrics() {
   refresh();
   if (timer === null) {

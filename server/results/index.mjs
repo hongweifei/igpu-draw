@@ -214,6 +214,7 @@ export function resultView(result) {
   ];
   return {
     id: result.id,
+    nodeId: result.nodeId ?? "local",
     createdAt: result.createdAt,
     finishedAt: result.finishedAt,
     durationMs: result.durationMs,
@@ -271,6 +272,7 @@ function rowToResult(row, media) {
   }
   return {
     id: row.id,
+    nodeId: row.node_id ?? "local",
     createdAt: row.created_at,
     finishedAt: row.finished_at,
     durationMs: row.duration_ms,
@@ -308,11 +310,11 @@ function rowToResult(row, media) {
 function insertResult(result, scope) {
   const insert = db().prepare(`
     INSERT INTO results (
-      id, scope_id, created_at, finished_at, duration_ms, timings, channel, channel_label,
+      id, scope_id, node_id, created_at, finished_at, duration_ms, timings, channel, channel_label,
       preset_id, preset_label, recipe, mode, mode_label, prompt, negative_prompt,
       width, height, steps, cfg_scale, seed, seed_mode, sampler, scheduler, batch_size,
       strength, reference_count, has_mask, loras, favorite, nsfw, private
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertMedia = db().prepare(`
     INSERT INTO result_media (result_id, kind, position, file, mime, width, height, bytes, sha256)
@@ -320,7 +322,7 @@ function insertResult(result, scope) {
   `);
   transaction(() => {
     insert.run(
-      result.id, scopeKey(scope), result.createdAt, result.finishedAt, result.durationMs,
+      result.id, scopeKey(scope), result.nodeId ?? "local", result.createdAt, result.finishedAt, result.durationMs,
       JSON.stringify(result.timings ?? {}), result.channel, result.channelLabel, result.presetId, result.presetLabel, result.recipe,
       result.mode, result.modeLabel, result.prompt, result.negativePrompt,
       result.width, result.height, result.steps, result.cfgScale, result.seed, result.seedMode,
@@ -387,6 +389,7 @@ export async function saveGeneration({ channel, preset, options, images, videos 
     const durationMs = Math.max(0, completedAt - started);
     const result = {
       id,
+      nodeId: preset.nodeId ?? "local",
       createdAt,
       finishedAt,
       durationMs,
@@ -438,27 +441,35 @@ function readMedia(resultId) {
   `).all(resultId);
 }
 
-function readResult(id, scope = currentScope()) {
-  const row = db().prepare(
-    "SELECT * FROM results WHERE id = ? AND scope_id = ?",
-  ).get(id, scopeKey(scope));
+function readResult(id, scope = currentScope(), nodeId = null) {
+  const filterNode = typeof nodeId === "string" && nodeId !== "";
+  const row = filterNode
+    ? db().prepare(
+      "SELECT * FROM results WHERE id = ? AND scope_id = ? AND node_id = ?",
+    ).get(id, scopeKey(scope), nodeId)
+    : db().prepare(
+      "SELECT * FROM results WHERE id = ? AND scope_id = ?",
+    ).get(id, scopeKey(scope));
   return row === undefined ? null : rowToResult(row, readMedia(id));
 }
 
-function allResults(scope = currentScope()) {
+function allResults(scope = currentScope(), nodeId = null) {
   const owner = scopeKey(scope);
+  const filterNode = typeof nodeId === "string" && nodeId !== "";
+  const where = filterNode ? "scope_id = ? AND node_id = ?" : "scope_id = ?";
+  const params = filterNode ? [owner, nodeId] : [owner];
   const rows = db().prepare(
-    "SELECT * FROM results WHERE scope_id = ? ORDER BY created_at DESC",
-  ).all(owner);
+    `SELECT * FROM results WHERE ${where} ORDER BY created_at DESC`,
+  ).all(...params);
   if (rows.length === 0) {
     return [];
   }
   const media = db().prepare(`
     SELECT result_id, kind, position, file, mime, width, height, bytes, sha256
     FROM result_media
-    WHERE result_id IN (SELECT id FROM results WHERE scope_id = ?)
+    WHERE result_id IN (SELECT id FROM results WHERE ${where})
     ORDER BY result_id, kind, position
-  `).all(owner);
+  `).all(...params);
   const byResult = new Map();
   for (const item of media) {
     const list = byResult.get(item.result_id);
@@ -481,6 +492,7 @@ export async function listResults({
   media = "all",
   channel = "all",
   sort = "newest",
+  nodeId = null,
 } = {}) {
   const maximum = Math.min(200, Math.max(1, Number(limit) || 60));
   const start = Math.max(0, Number(offset) || 0);
@@ -488,6 +500,10 @@ export async function listResults({
   const owner = scopeKey(currentScope());
   const base = ["scope_id = ?"];
   const baseParams = [owner];
+  if (typeof nodeId === "string" && nodeId !== "") {
+    base.push("node_id = ?");
+    baseParams.push(nodeId);
+  }
   base.push("private = ?");
   baseParams.push(scope === "private" ? 1 : 0);
   if (favorite === true) {
@@ -506,7 +522,7 @@ export async function listResults({
   const mediaRows = db().prepare(`
     SELECT m.kind AS kind, COUNT(*) AS count
     FROM result_media m JOIN results r ON r.id = m.result_id
-    WHERE ${baseWhere.replace(/\b(scope_id|private|favorite|nsfw)\b/g, "r.$1")}
+    WHERE ${baseWhere.replace(/\b(scope_id|node_id|private|favorite|nsfw)\b/g, "r.$1")}
     GROUP BY m.kind
   `).all(...baseParams);
   const mediaCounts = Object.fromEntries(mediaRows.map((row) => [row.kind, row.count]));
@@ -531,7 +547,7 @@ export async function listResults({
   const total = db().prepare(`SELECT COUNT(*) AS count FROM results WHERE ${filteredWhere}`).get(...params).count;
   const mediaTotal = db().prepare(`
     SELECT COUNT(*) AS count FROM result_media m JOIN results r ON r.id = m.result_id
-    WHERE ${filteredWhere.replace(/\b(scope_id|private|favorite|nsfw)\b/g, "r.$1")}
+    WHERE ${filteredWhere.replace(/\b(scope_id|node_id|private|favorite|nsfw)\b/g, "r.$1")}
   `).get(...params).count;
   const order = sort === "oldest"
     ? "created_at ASC"
@@ -582,13 +598,13 @@ export async function listResults({
   };
 }
 
-export async function getResult(id) {
-  const result = readResult(id);
+export async function getResult(id, nodeId = null) {
+  const result = readResult(id, currentScope(), nodeId);
   return result === null ? null : resultView(result);
 }
 
-function resultMedia(id, index, key) {
-  const result = readResult(id);
+function resultMedia(id, index, key, nodeId = null) {
+  const result = readResult(id, currentScope(), nodeId);
   const position = Number(index);
   const list = result === null ? [] : result[key];
   if (!Number.isInteger(position) || position < 0 || position >= list.length) {
@@ -602,12 +618,12 @@ function resultMedia(id, index, key) {
   return { file, mime: item.mime, bytes: item.bytes };
 }
 
-export async function getResultImage(id, index) {
-  return resultMedia(id, index, "images");
+export async function getResultImage(id, index, nodeId = null) {
+  return resultMedia(id, index, "images", nodeId);
 }
 
-export async function getResultVideo(id, index) {
-  return resultMedia(id, index, "videos");
+export async function getResultVideo(id, index, nodeId = null) {
+  return resultMedia(id, index, "videos", nodeId);
 }
 
 export function writeResultImage(response, image) {
@@ -619,8 +635,8 @@ export function writeResultImage(response, image) {
   createReadStream(image.file).on("error", () => response.destroy()).pipe(response);
 }
 
-export async function setResultFlags(id, values) {
-  const result = readResult(id);
+export async function setResultFlags(id, values, nodeId = null) {
+  const result = readResult(id, currentScope(), nodeId);
   if (result === null) {
     return null;
   }
@@ -637,8 +653,8 @@ export async function setResultFlags(id, values) {
   return resultView(result);
 }
 
-export async function reclassifyResult(id) {
-  const result = readResult(id);
+export async function reclassifyResult(id, nodeId = null) {
+  const result = readResult(id, currentScope(), nodeId);
   if (result === null) {
     return null;
   }
@@ -649,8 +665,8 @@ export async function reclassifyResult(id) {
   return resultView(result);
 }
 
-export async function setFavorite(id, favorite) {
-  const result = readResult(id);
+export async function setFavorite(id, favorite, nodeId = null) {
+  const result = readResult(id, currentScope(), nodeId);
   if (result === null) {
     return null;
   }
@@ -660,8 +676,8 @@ export async function setFavorite(id, favorite) {
   return resultView(result);
 }
 
-export async function deleteResult(id, scope = currentScope()) {
-  const result = readResult(id, scope);
+export async function deleteResult(id, scope = currentScope(), nodeId = null) {
+  const result = readResult(id, scope, nodeId);
   if (result === null) {
     return false;
   }
@@ -687,9 +703,9 @@ export async function deleteScopeResults(scope) {
   return rows.length;
 }
 
-export async function clearResults(scope = "all") {
+export async function clearResults(scope = "all", nodeId = null) {
   const active = currentScope();
-  const all = allResults(active);
+  const all = allResults(active, nodeId);
   const targets = all.filter((result) => {
     if (scope === "private") {
       return result.private === true;

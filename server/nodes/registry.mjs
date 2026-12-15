@@ -387,6 +387,11 @@ export async function refreshStaleNodes({ force = false } = {}) {
   await refreshNodeList(targets);
 }
 
+// 预设合成与当前节点目录使用：返回指定节点最近一次缓存条目。
+export function nodeCacheEntry(nodeId) {
+  return readCache()[nodeId] ?? null;
+}
+
 // 预设合成使用：返回配置节点与各自缓存条目的配对。
 export function nodeCatalogEntries() {
   const config = readConfig();

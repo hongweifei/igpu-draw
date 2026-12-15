@@ -226,18 +226,24 @@ function renderList() {
   if (count === 0) {
     const blocked = state.catalog.presets.filter((preset) => preset.usable === false);
     const engineMissing = blocked.find((preset) => preset.weightsReady === true && preset.engineReady === false);
-    let emptyText = state.catalog.presets.length === 0
-      ? "模型目录尚未读取。"
-      : presets.length === 0
-        ? engineMissing === undefined
-          ? "没有可用的模型。请先在模型管理中准备权重。"
-          : `模型权重已就绪，但 ${engineMissing.channelLabel} 引擎未安装或与当前硬件不匹配。`
-        : "没有匹配的模型。";
-    if (!isAdmin() && presets.length === 0 && state.catalog.presets.length > 0) {
+    const activeNode = state.catalog.activeNode ?? null;
+    const nodeOffline = activeNode !== null && activeNode.online === false;
+    let emptyText = nodeOffline
+      ? `${activeNode.name ?? "当前计算节点"}离线，模型暂不可用。`
+      : state.catalog.presets.length === 0
+        ? activeNode === null
+          ? "模型目录尚未读取。"
+          : `${activeNode.name ?? "当前计算节点"}没有可用的模型。`
+        : presets.length === 0
+          ? engineMissing === undefined
+            ? "没有可用的模型。请先在模型管理中准备权重。"
+            : `模型权重已就绪，但 ${engineMissing.channelLabel} 引擎未安装或与当前硬件不匹配。`
+          : "没有匹配的模型。";
+    if (!nodeOffline && !isAdmin() && presets.length === 0 && state.catalog.presets.length > 0) {
       emptyText = "没有可用的模型，请联系管理员准备模型与引擎。";
     }
     const empty = create("p", "model-picker-empty", emptyText);
-    if (isAdmin() && engineMissing !== undefined) {
+    if (!nodeOffline && isAdmin() && engineMissing !== undefined) {
       const install = create("button", "primary small", "安装引擎");
       install.type = "button";
       install.addEventListener("click", () => {

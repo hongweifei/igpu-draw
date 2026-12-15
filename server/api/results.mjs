@@ -1,4 +1,6 @@
 import { replyJson } from "../core/http.mjs";
+import { currentScope } from "../core/scopes.mjs";
+import { activeNodeId } from "../nodes/active.mjs";
 import {
   clearResults,
   deleteResult,
@@ -31,9 +33,12 @@ function listQuery(url) {
 }
 
 export const routes = [
-  get(/^\/api\/results$/, (match, request, url) => listResults(listQuery(url))),
+  get(/^\/api\/results$/, (match, request, url) => listResults({
+    ...listQuery(url),
+    nodeId: activeNodeId(),
+  })),
   get(/^\/api\/results\/([^/]+)\/video\/(\d+)$/, async (match, request, url, response) => {
-    const video = await getResultVideo(match[1], match[2]);
+    const video = await getResultVideo(match[1], match[2], activeNodeId());
     if (video === null) {
       replyJson(response, 404, { error: "生成结果视频不存在" });
       return undefined;
@@ -42,7 +47,7 @@ export const routes = [
     return undefined;
   }),
   get(/^\/api\/results\/([^/]+)\/image\/(\d+)$/, async (match, request, url, response) => {
-    const image = await getResultImage(match[1], match[2]);
+    const image = await getResultImage(match[1], match[2], activeNodeId());
     if (image === null) {
       replyJson(response, 404, { error: "生成结果图片不存在" });
       return undefined;
@@ -51,7 +56,7 @@ export const routes = [
     return undefined;
   }),
   get(/^\/api\/results\/([^/]+)$/, async (match, request, url, response) => {
-    const result = await getResult(match[1]);
+    const result = await getResult(match[1], activeNodeId());
     if (result === null) {
       replyJson(response, 404, { error: "生成结果不存在" });
       return undefined;
@@ -61,11 +66,14 @@ export const routes = [
   postJson(/^\/api\/results\/([^/]+)\/flags$/, (body, { match }) => setResultFlags(match[1], {
     nsfw: typeof body.nsfw === "boolean" ? body.nsfw : undefined,
     private: typeof body.private === "boolean" ? body.private : undefined,
-  })),
-  post(/^\/api\/results\/([^/]+)\/reclassify$/, (match) => reclassifyResult(match[1])),
-  postJson(/^\/api\/results\/([^/]+)\/favorite$/, (body, { match }) => setFavorite(match[1], body.favorite === true)),
-  post(/^\/api\/results\/([^/]+)\/delete$/, (match) => deleteResult(match[1])),
+  }, activeNodeId())),
+  post(/^\/api\/results\/([^/]+)\/reclassify$/, (match) => reclassifyResult(match[1], activeNodeId())),
+  postJson(/^\/api\/results\/([^/]+)\/favorite$/, (body, { match }) => setFavorite(match[1], body.favorite === true, activeNodeId())),
+  post(/^\/api\/results\/([^/]+)\/delete$/, (match) => deleteResult(match[1], currentScope(), activeNodeId())),
   postJson(/^\/api\/results\/clear$/, async (body) => ({
-    removed: await clearResults(body.scope === "private" ? "private" : "public"),
+    removed: await clearResults(
+      body.scope === "private" ? "private" : "public",
+      activeNodeId(),
+    ),
   })),
 ];

@@ -795,6 +795,12 @@ function bulkDelete() {
 }
 
 export function startGallery() {
+  document.addEventListener("node-changed", () => {
+    setSelectionMode(false);
+    closeViewer();
+    closeCardMenu();
+    void loadResults(true);
+  });
   document.addEventListener("result-updated", (event) => {
     const result = event.detail;
     if (result === null || typeof result !== "object") {
