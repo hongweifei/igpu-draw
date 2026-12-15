@@ -33,7 +33,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **TheNoise 官方配方**：配方不随代码分发；模型管理里的「更新 TheNoise 配方」通过统一下载管理器从官方仓库同步最新清单到数据目录，并复用已安装的文本编码器、VAE 与同名主模型。首次使用 TheNoise 模型前同步一次。
 - **工作区导航**：创作、内容库与工作流集中在顶栏，模型选择放在创作页内；模型与 LoRA、引擎、助手、联网搜索和下载统一收在顶栏的单一设置弹窗，分类切换不改变窗口尺寸。
 - **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo、MOSS Image SFT 与 SeedVR2 3B 放大。其中 VigenFlow 与 Ryzen AI 条目是 AMD NPU 专用；其他平台通过 ComfyUI 检查点、自定义模型、TheNoise（NVIDIA / AMD）或 stable-diffusion.cpp（Vulkan）接入。安装了 Ryzen AI 后，模型选择器还会列出 SD 1.5、SD Turbo、SDXL、Playground 2.5、SSD-1B、DreamShaper XL、Segmind Vega、SD3.5 与 FLUX 系列官方 NPU 权重。
-- **ComfyUI 模型库**：读取 ComfyUI Manager 自带的模型目录，按类型、基础模型与安装状态浏览，直接下载到 ComfyUI 的模型搜索路径，并显示安装状态、文件位置与下载任务；已安装文件可以直接删除。Anima Turbo 与 FLUX.2 Klein 4B 以组合模型卡片一次安装缺失的扩散模型、文本编码器与 VAE。LoRA 条目仍在 LoRA 管理中处理。
+- **ComfyUI 模型库**：读取 ComfyUI Manager 自带的模型目录，按类型、基础模型与安装状态浏览，直接下载到 ComfyUI 的模型搜索路径，并显示安装状态、文件位置与下载任务；已安装文件可以直接删除。LoRA 条目仍在 LoRA 管理中处理。
 - **U-Net 检查点**：ComfyUI `checkpoints` 目录中的 SDXL、Pony、Illustrious、NoobAI 等检查点会自动发现并接入，使用通用文生图、图生图与局部重绘工作流；检查点默认参数按 SD1.5、SDXL、SD3 与 FLUX 自动调整。`extra_model_paths.yaml` 中的共享模型同样进入文件列表与自定义模型候选。组件式 UNet / CLIP / VAE 与 GGUF 文件可以在「组合组件模型」中选择工作流后接入；Anima Turbo 与 FLUX.2 Klein 4B 的组件文件齐全时会自动生成 ComfyUI 运行方式，不预先展示无法运行的固定条目。
 - **ComfyUI 工作流库**：在「工作流」页面导入、查看、搜索、下载、复制、替换与删除 ComfyUI 的 API 格式工作流；常见 KSampler、提示词、尺寸、模型加载、参考图与蒙版节点会自动绑定，供自定义模型选择。
 - **VigenFlow 权重**：在引擎面板按模型准备权重；模型选择器、模型管理与生成按钮会显示权重是否就绪。
@@ -433,8 +433,8 @@ TheNoise 安装会读取当前显卡的 PCI 标识（Linux 优先读取 KFD 拓�
 | POST | `/api/runtime/save` | 保存运行设置并重启本机反向连接（管理员） |
 | POST | `/api/runtime/reset` | 恢复默认运行设置（管理员） |
 | GET | `/api/models` | 模型清单、目录与依赖状态 |
-| GET | `/api/models/comfyui` | ComfyUI Manager 模型目录、组合模型与下载状态 |
-| POST | `/api/models/comfyui/install` | 安装 ComfyUI 目录条目或组合模型（管理员） |
+| GET | `/api/models/comfyui` | ComfyUI Manager 模型目录与下载状态 |
+| POST | `/api/models/comfyui/install` | 安装 ComfyUI 模型目录条目（管理员） |
 | GET | `/api/models/files` | 按根目录分页搜索模型文件 |
 | GET | `/api/models/ryzenai` | Ryzen AI 官方权重缓存状态 |
 | POST | `/api/models/ryzenai/install` | 下载、续传或校验官方权重 |
@@ -574,7 +574,7 @@ curl http://127.0.0.1:8765/v1/images/generations \
 - **TheNoise recipes**: recipes are not shipped with the code. “Update TheNoise recipes” in model management syncs the latest catalog through the unified download manager into the data directory and reuses installed text encoders, VAEs, and matching main weights. Sync once before the first TheNoise model run.
 - **Workspace navigation**: creation, content library, and workflows share the top bar; model selection lives on the creation page, while models and LoRAs, engines, assistant settings, web search, and downloads share one fixed-size settings dialog opened from the top bar.
 - **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, MOSS Image SFT, and SeedVR2 3B upscaling. VigenFlow and Ryzen AI entries are AMD NPU only; other platforms use ComfyUI checkpoints, custom models, TheNoise (NVIDIA / AMD), or stable-diffusion.cpp (Vulkan). With Ryzen AI installed, the picker also lists official NPU weights for SD 1.5, SD Turbo, SDXL, Playground 2.5, SSD-1B, DreamShaper XL, Segmind Vega, SD3.5, and the FLUX family.
-- **U-Net checkpoints**: SDXL, Pony, Illustrious, NoobAI, and similar checkpoints in the ComfyUI `checkpoints` directory are discovered automatically and use the generic text-to-image, image-to-image, and inpainting workflows; defaults follow SD1.5, SDXL, SD3, and FLUX naming. Shared models from `extra_model_paths.yaml` also appear in the file list and custom model choices. Component UNet / CLIP / VAE sets and GGUF files can be combined with a workflow through "compose component model"; Anima Turbo and FLUX.2 Klein 4B gain a ComfyUI runtime automatically once all component files exist, without showing fixed entries that cannot run. The ComfyUI model library reads the catalog shipped with ComfyUI Manager, lets administrators download catalog entries and whole component sets into the ComfyUI model search paths, shows installed files and active tasks, and deletes installed files; LoRAs remain in LoRA management.
+- **U-Net checkpoints**: SDXL, Pony, Illustrious, NoobAI, and similar checkpoints in the ComfyUI `checkpoints` directory are discovered automatically and use the generic text-to-image, image-to-image, and inpainting workflows; defaults follow SD1.5, SDXL, SD3, and FLUX naming. Shared models from `extra_model_paths.yaml` also appear in the file list and custom model choices. Component UNet / CLIP / VAE sets and GGUF files can be combined with a workflow through "compose component model"; Anima Turbo and FLUX.2 Klein 4B gain a ComfyUI runtime automatically once all component files exist, without showing fixed entries that cannot run. The ComfyUI model library reads the catalog shipped with ComfyUI Manager, lets administrators download catalog entries into the ComfyUI model search paths, shows installed files and active tasks, and deletes installed files; LoRAs remain in LoRA management.
 - **ComfyUI workflow library**: import, inspect, search, download, copy, replace, and delete ComfyUI API-format workflows in the model manager; common KSampler, prompt, size, model loader, reference image, and mask nodes are bound automatically for custom models.
 - **VigenFlow weights**: prepare per-model weights in the engine panel; the picker, model manager, and generate button reflect weight readiness.
 - **Ryzen AI NPU**: detects AMD Ryzen AI Software, starts the official GenAI-SD process on demand, and generates on the NPU. The Models tab lists official weights, parameters, cache path, and disk usage, and supports download, cancel, resume, verify, open-folder, and delete; downloaded weights enter the model picker. Text-to-image, FLUX.2 Klein multi-reference editing, and Segmind Vega image-to-image are supported.
@@ -927,8 +927,8 @@ Accounts, per-account active compute nodes, sessions, online models, remote node
 | GET | `/api/catalog` | Presets and channel capabilities |
 | GET | `/api/status` | Backend state and loaded models |
 | GET | `/api/models` | Model inventory and dependency state |
-| GET | `/api/models/comfyui` | ComfyUI Manager catalog, component sets, and download state |
-| POST | `/api/models/comfyui/install` | Install a ComfyUI catalog entry or component set (admin) |
+| GET | `/api/models/comfyui` | ComfyUI Manager catalog and download state |
+| POST | `/api/models/comfyui/install` | Install a ComfyUI catalog entry (admin) |
 | GET | `/api/models/files` | Paginated, searchable model files by root |
 | GET | `/api/models/ryzenai` | Ryzen AI official weight cache status |
 | POST | `/api/models/ryzenai/install` | Download, resume, or verify official weights |

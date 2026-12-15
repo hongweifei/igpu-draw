@@ -11,9 +11,9 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { listTasks } from "../downloads/index.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
-import { installKnownModel, installUrlModel } from "./install.mjs";
+import { installUrlModel } from "./install.mjs";
 import { findModelInRoot, rootById } from "./roots.mjs";
-import { huggingFaceEndpoints, sourceById } from "./sources.mjs";
+import { huggingFaceEndpoints } from "./sources.mjs";
 
 const MODEL_EXTENSIONS = new Set([
   ".safetensors",
@@ -99,23 +99,6 @@ const TYPE_LABELS = new Map([
 ]);
 
 const SKIPPED_TYPES = new Set(["lora", "motion lora"]);
-
-const PACKAGE_DEFINITIONS = [
-  {
-    id: "comfyui-anima-turbo",
-    name: "Anima Turbo 1.2b",
-    base: "Anima",
-    description: "Anima Turbo 的 ComfyUI 组件：扩散模型、文本编码器与 VAE。",
-    sourceIds: ["anima-diffusion", "anima-text-encoder", "anima-vae"],
-  },
-  {
-    id: "comfyui-flux2-klein-4b",
-    name: "FLUX.2 Klein 4B",
-    base: "Flux.2 Klein 4B",
-    description: "FLUX.2 Klein 4B 的 ComfyUI 组件：扩散模型、文本编码器与 VAE。",
-    sourceIds: ["flux2-diffusion", "flux2-text-encoder", "flux2-vae"],
-  },
-];
 
 let managerCache = null;
 
@@ -428,46 +411,6 @@ function activeTask(tasks, relative) {
   return task !== undefined && ["queued", "running", "paused"].includes(task.status) ? task : null;
 }
 
-function packageView(definition, root, tasks) {
-  const components = definition.sourceIds
-    .map((id) => sourceById(id))
-    .filter((source) => source !== null)
-    .map((source) => {
-      const found = findModelInRoot(root, source.path);
-      const installed = found !== null;
-      return {
-        id: source.id,
-        label: source.label,
-        relative: source.path,
-        bytes: source.bytes,
-        installed,
-        installedPath: found?.file ?? "",
-        task: installed ? null : taskView(tasks.get(`model:comfyui:${source.path}`)),
-      };
-    });
-  const installedCount = components.filter((component) => component.installed).length;
-  return {
-    id: definition.id,
-    name: definition.name,
-    base: definition.base,
-    description: definition.description,
-    bytes: components.reduce((sum, component) => sum + component.bytes, 0),
-    total: components.length,
-    installedCount,
-    installed: components.length > 0 && installedCount === components.length,
-    components,
-  };
-}
-
-function packageDefinitions() {
-  return PACKAGE_DEFINITIONS
-    .map((definition) => ({
-      ...definition,
-      sources: definition.sourceIds.map((id) => sourceById(id)).filter((source) => source !== null),
-    }))
-    .filter((definition) => definition.sources.length === definition.sourceIds.length);
-}
-
 function downloadUrls(raw) {
   let parsed;
   try {
@@ -512,7 +455,6 @@ export function comfyuiModelView() {
         skippedOthers: 0,
       },
       entries: [],
-      packages: [],
       error: "没有找到 ComfyUI 模型目录，请先安装或配置 ComfyUI",
     };
   }
@@ -525,7 +467,6 @@ export function comfyuiModelView() {
       ...entry,
       task: entry.installed ? null : taskView(tasks.get(`model:comfyui:${entry.relative}`)),
     })),
-    packages: packageDefinitions().map((definition) => packageView(definition, root, tasks)),
   };
 }
 
@@ -535,19 +476,6 @@ export function comfyuiDownloadTarget(input = {}) {
     root = rootById("comfyui");
   } catch {
     return null;
-  }
-  const packageId = typeof input.packageId === "string" ? input.packageId : "";
-  if (packageId !== "") {
-    const definition = packageDefinitions().find((item) => item.id === packageId);
-    if (definition === undefined) {
-      return null;
-    }
-    return {
-      kind: "package",
-      id: definition.id,
-      title: `ComfyUI 组合模型 · ${definition.name}`,
-      detail: `${definition.base} · ${definition.sources.length} 个组件`,
-    };
   }
   const id = typeof input.id === "string" ? input.id : "";
   if (id === "") {
@@ -568,29 +496,6 @@ export function comfyuiDownloadTarget(input = {}) {
 export function installComfyuiModel(input = {}) {
   const root = rootById("comfyui");
   const tasks = taskMap();
-  const packageId = typeof input.packageId === "string" ? input.packageId : "";
-  if (packageId !== "") {
-    const definition = packageDefinitions().find((item) => item.id === packageId);
-    if (definition === undefined) {
-      throw new Error("未知的 ComfyUI 组合模型");
-    }
-    const queued = [];
-    for (const source of definition.sources) {
-      if (findModelInRoot(root, source.path) !== null) {
-        continue;
-      }
-      const active = activeTask(tasks, source.path);
-      if (active !== null) {
-        queued.push(active);
-        continue;
-      }
-      queued.push(installKnownModel(source.id, "comfyui"));
-    }
-    if (queued.length === 0) {
-      throw new Error("组合模型已全部安装");
-    }
-    return { packageId: definition.id, tasks: queued };
-  }
   const id = typeof input.id === "string" ? input.id : "";
   if (id === "") {
     throw new Error("缺少 ComfyUI 模型标识");
@@ -604,7 +509,7 @@ export function installComfyuiModel(input = {}) {
   }
   const active = activeTask(tasks, entry.relative);
   if (active !== null) {
-    return { packageId: null, tasks: [active] };
+    return { tasks: [active] };
   }
   const urls = downloadUrls(entry.url);
   const task = installUrlModel({
@@ -619,5 +524,5 @@ export function installComfyuiModel(input = {}) {
       comfyuiBase: entry.base,
     },
   });
-  return { packageId: null, tasks: [task] };
+  return { tasks: [task] };
 }

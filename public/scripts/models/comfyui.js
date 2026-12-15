@@ -1,4 +1,4 @@
-// ComfyUI 模型库：浏览 ComfyUI Manager 目录、安装组合模型并查看下载状态。
+// ComfyUI 模型库：浏览 ComfyUI Manager 目录并查看下载状态。
 //
 // 目录与文件状态来自服务端；下载进入统一下载管理器，成员可以提交下载申请。
 // 搜索、类型筛选与已安装筛选只更新本地列表，不触发整个模型页重新渲染。
@@ -10,7 +10,6 @@ import { isAdmin } from "../core/session.js";
 import { showToast } from "../core/toast.js";
 import { create, makeButton } from "../core/ui.js";
 import { openEnginePanel } from "../engines/index.js";
-import { buildModelCard } from "./card.js";
 import { badge, formatBytes, sectionHeader, sectionTitle, statusText } from "./shared.js";
 import { modelState } from "./state.js";
 
@@ -114,30 +113,6 @@ async function requestCatalog(button, entry) {
   }
 }
 
-async function requestPackage(button, definition) {
-  button.disabled = true;
-  try {
-    await submitDownloadRequest({
-      kind: "model",
-      action: "comfyui",
-      payload: { packageId: definition.id },
-    });
-    requested.add(`package:${definition.id}`);
-    button.textContent = "已提交申请";
-    statusText(`安装申请已提交：${definition.name}`);
-    setStatus("ComfyUI 组合模型安装申请已提交", definition.name);
-  } catch (error) {
-    if (error.message.includes("已经有人提交") || error.message.includes("已经提交过")) {
-      requested.add(`package:${definition.id}`);
-      button.textContent = "已提交申请";
-      statusText(error.message);
-      return;
-    }
-    button.disabled = false;
-    showRequestError(error);
-  }
-}
-
 async function installCatalog(button, entry) {
   button.disabled = true;
   button.textContent = "正在加入…";
@@ -157,28 +132,6 @@ async function installCatalog(button, entry) {
     statusText(`下载启动失败：${error.message}`);
     setStatus("ComfyUI 模型下载启动失败", error.message);
     showToast("ComfyUI 模型下载启动失败", { detail: error.message, kind: "error" });
-  }
-}
-
-async function installPackage(button, definition, missing) {
-  button.disabled = true;
-  button.textContent = "正在加入…";
-  try {
-    const result = await postJson("/api/models/comfyui/install", { packageId: definition.id });
-    const tasks = Array.isArray(result.tasks) ? result.tasks : [];
-    statusText(`安装任务已加入下载管理器：${definition.name} · ${missing} 个组件`);
-    setStatus("ComfyUI 组合模型正在下载", definition.name);
-    if (tasks.length === 0) {
-      refreshModels();
-      return;
-    }
-    refreshModels();
-  } catch (error) {
-    button.disabled = false;
-    button.textContent = missing > 0 ? `安装缺失组件（${missing}）` : "安装";
-    statusText(`安装启动失败：${error.message}`);
-    setStatus("ComfyUI 组合模型安装失败", error.message);
-    showToast("ComfyUI 组合模型安装失败", { detail: error.message, kind: "error" });
   }
 }
 
@@ -305,79 +258,6 @@ function buildCatalogRow(entry) {
   return row;
 }
 
-function buildPackageCard(definition) {
-  const missing = definition.components.filter((component) => !component.installed);
-  const active = definition.components
-    .map((component) => component.task)
-    .filter((task) => task !== null && task !== undefined && TASK_ACTIVE.has(task.status));
-  const failed = definition.components
-    .map((component) => component.task)
-    .find((task) => task !== null && task !== undefined && task.status === "failed");
-  const details = definition.components.map((component) => {
-    const row = create("div", "model-card-requirement");
-    const info = create("div", "model-card-requirement-info");
-    info.append(create("span", "model-card-requirement-role", component.label));
-    info.append(create("code", "resource-path", component.relative));
-    row.append(info);
-    if (component.installed) {
-      row.append(badge("已安装", "ready"));
-    } else if (component.task !== null && component.task !== undefined) {
-      row.append(badge(taskLabel(component.task), taskKind(component.task)));
-    } else {
-      row.append(badge("缺失", "missing"));
-    }
-    return row;
-  });
-  const actions = [];
-  if (missing.length === 0) {
-    // 已全部安装，保留卡片用于查看组件位置。
-  } else if (isAdmin()) {
-    const label = active.length > 0
-      ? "正在下载…"
-      : failed !== undefined
-        ? `重新安装缺失组件（${missing.length}）`
-        : `安装缺失组件（${missing.length}）`;
-    const button = makeButton(label, "primary tiny", (event) => {
-      void installPackage(event.currentTarget, definition, missing.length);
-    });
-    button.disabled = active.length > 0;
-    actions.push(button);
-  } else {
-    const key = `package:${definition.id}`;
-    const button = makeButton(
-      requested.has(key) ? "已提交申请" : "申请安装",
-      "ghost tiny",
-      (event) => {
-        void requestPackage(event.currentTarget, definition);
-      },
-    );
-    button.disabled = requested.has(key);
-    actions.push(button);
-  }
-  if (isAdmin() && active.length > 0) {
-    actions.push(makeButton("下载管理器", "ghost tiny", openDownloads));
-  }
-  return buildModelCard({
-    title: definition.name,
-    variant: "组合模型",
-    status: definition.installed
-      ? { text: "已安装", kind: "ready" }
-      : active.length > 0
-        ? { text: "下载中", kind: "pending" }
-        : { text: `缺少 ${missing.length} 个`, kind: "missing" },
-    badges: [
-      { text: "ComfyUI", kind: "channel" },
-      { text: `${definition.installedCount} / ${definition.total} 个组件`, kind: definition.installed ? "ready" : "missing" },
-    ],
-    note: definition.description,
-    facts: [formatBytes(definition.bytes), `${definition.total} 个组件`],
-    progress: active.length > 0 ? taskSummary(active[0]) : "",
-    error: failed?.error ?? "",
-    details,
-    actions,
-  });
-}
-
 function filterEntries(entries) {
   const query = modelState.comfyQuery.trim().toLocaleLowerCase();
   return entries.filter((entry) => {
@@ -436,7 +316,6 @@ export function buildComfyuiSection() {
     return fragment;
   }
   const entries = Array.isArray(view.entries) ? view.entries : [];
-  const packages = Array.isArray(view.packages) ? view.packages : [];
   const installedCount = entries.filter((entry) => entry.installed).length;
   const manager = view.manager ?? {};
   const actions = [];
@@ -454,7 +333,7 @@ export function buildComfyuiSection() {
     "ComfyUI 模型库",
     manager.available
       ? `来自 ComfyUI Manager，直接下载到 ComfyUI 模型目录；已安装 ${installedCount} 个，LoRA 在 LoRA 管理中处理。`
-      : "未找到 ComfyUI Manager 模型目录，仍可安装组合模型。",
+      : "未找到 ComfyUI Manager 模型目录，请启动一次 ComfyUI Manager 后刷新。",
     actions,
   ));
   if (!view.root?.available) {
@@ -470,18 +349,9 @@ export function buildComfyuiSection() {
     notice.append(create(
       "p",
       "",
-      "ComfyUI Manager 的模型目录文件没有找到；可以安装或启动一次 ComfyUI Manager 后再刷新，下面的组合模型仍可直接安装。",
+      "ComfyUI Manager 的模型目录文件没有找到；可以安装或启动一次 ComfyUI Manager 后再刷新。",
     ));
     fragment.append(notice);
-  }
-
-  if (packages.length > 0) {
-    fragment.append(sectionTitle("组合模型", "一次安装缺失的扩散模型、文本编码器与 VAE"));
-    const grid = create("div", "model-card-grid");
-    for (const definition of packages) {
-      grid.append(buildPackageCard(definition));
-    }
-    fragment.append(grid);
   }
 
   fragment.append(sectionTitle("模型目录", "按类型、基础模型与安装状态筛选"));

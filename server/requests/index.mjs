@@ -144,15 +144,14 @@ function normalizeOpenvino(raw) {
 function normalizeComfyui(raw) {
   const payload = payloadObject(raw);
   const id = cleanText(payload.id, 80);
-  const packageId = cleanText(payload.packageId, 80);
-  const target = comfyuiDownloadTarget({ id, packageId });
+  const target = comfyuiDownloadTarget({ id });
   if (target === null) {
     throw new RequestError("未知的 ComfyUI 模型");
   }
   return {
     title: target.title,
     detail: target.detail,
-    data: target.kind === "package" ? { packageId: target.id } : { id: target.id },
+    data: { id: target.id },
   };
 }
 
