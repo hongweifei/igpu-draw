@@ -1,8 +1,7 @@
 // 计算节点配置与在线信息缓存。
 //
-// 节点配置包含直连地址与网关令牌，或链路节点的令牌摘要；最近一次探测结果
-// 都保存在机器设置中，服务重启后继续有效。对外视图绝不返回原始令牌；
-// 刷新失败时保留上次缓存并标记离线。
+// 节点配置包含直连地址与网关令牌，或链路节点的令牌与摘要；最近一次探测结果
+// 都保存在机器设置中，服务重启后继续有效。管理员视图可以查看和复制令牌。
 
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { HttpError } from "../core/http.mjs";
@@ -49,6 +48,7 @@ function readConfig() {
         transport: node.transport === "link" ? "link" : "direct",
         baseUrl: typeof node.baseUrl === "string" ? node.baseUrl : "",
         token: typeof node.token === "string" ? node.token : "",
+        linkToken: typeof node.linkToken === "string" ? node.linkToken : "",
         linkTokenHash: typeof node.linkTokenHash === "string" ? node.linkTokenHash : "",
         enabled: node.enabled !== false,
       })),
@@ -150,13 +150,16 @@ export function saveNode(body) {
   let baseUrl = "";
   let token = existing?.token ?? "";
   let nextLinkHash = "";
+  let nextLinkToken = "";
   let linkToken = null;
   if (transport === "link") {
     if (existing === null || existing.transport !== "link" || existing.linkTokenHash === "") {
       linkToken = createLinkToken();
       nextLinkHash = linkTokenHash(linkToken);
+      nextLinkToken = linkToken;
     } else {
       nextLinkHash = existing.linkTokenHash;
+      nextLinkToken = existing.linkToken ?? "";
     }
   } else {
     baseUrl = cleanBaseUrl(body.baseUrl ?? existing?.baseUrl);
@@ -168,10 +171,10 @@ export function saveNode(body) {
     do {
       id = `node-${randomUUID().slice(0, 8)}`;
     } while (config.nodes.some((item) => item.id === id));
-    node = { id, name, transport, baseUrl, token, linkTokenHash: nextLinkHash, enabled };
+    node = { id, name, transport, baseUrl, token, linkToken: nextLinkToken, linkTokenHash: nextLinkHash, enabled };
     config.nodes.push(node);
   } else {
-    node = { ...existing, name, transport, baseUrl, token, linkTokenHash: nextLinkHash, enabled };
+    node = { ...existing, name, transport, baseUrl, token, linkToken: nextLinkToken, linkTokenHash: nextLinkHash, enabled };
     config.nodes[index] = node;
   }
   writeConfig(config);
@@ -180,6 +183,7 @@ export function saveNode(body) {
     || existing.transport !== transport
     || existing.baseUrl !== baseUrl
     || existing.token !== token
+    || existing.linkToken !== nextLinkToken
     || existing.linkTokenHash !== nextLinkHash
   ) {
     const cache = readCache();
@@ -207,7 +211,7 @@ export function rotateLinkToken(id) {
     throw new HttpError(400, "只有链路节点可以轮换链路令牌");
   }
   const linkToken = createLinkToken();
-  const node = { ...existing, linkTokenHash: linkTokenHash(linkToken) };
+  const node = { ...existing, linkToken, linkTokenHash: linkTokenHash(linkToken) };
   config.nodes[index] = node;
   writeConfig(config);
   markLinkOffline(nodeId, "链路令牌已轮换，等待节点重新连接");
@@ -439,8 +443,12 @@ export function remoteNodeViews({ includeToken = false } = {}) {
       hasToken: node.transport === "link"
         ? node.linkTokenHash !== ""
         : typeof node.token === "string" && node.token !== "",
-      ...(includeToken && node.transport === "direct"
-        ? { token: typeof node.token === "string" ? node.token : "" }
+      ...(includeToken
+        ? {
+          token: typeof (node.transport === "link" ? node.linkToken : node.token) === "string"
+            ? (node.transport === "link" ? node.linkToken : node.token)
+            : "",
+        }
         : {}),
       status: {
         online: entry?.online === true,

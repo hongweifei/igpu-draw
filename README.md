@@ -158,7 +158,7 @@ ssh -L 8765:127.0.0.1:8765 -L 8188:127.0.0.1:8188 <用户>@<服务器>
 添加反向连接节点：
 
 1. 在协调端的「设置 → 计算节点」中选择「反向连接」，填写名称并保存。
-2. 保存后界面会显示一次性连接令牌与配置；把这两项写入远程设备的 `.env`，或在启动远程 iGPU Draw 前设置为环境变量：
+2. 保存后界面会显示连接令牌与配置；把这两项写入远程设备的 `.env`，或在启动远程 iGPU Draw 前设置为环境变量：
 
    ```bash
    IGPU_DRAW_NODE_LINK_URL=http://<协调端主机>:8765
@@ -166,11 +166,11 @@ ssh -L 8765:127.0.0.1:8765 -L 8188:127.0.0.1:8188 <用户>@<服务器>
    ```
 
 3. 重启远程 iGPU Draw。远程设备会主动连接协调端，协调端无需访问远程设备的任何端口；但协调端默认只监听 `127.0.0.1`，反向连接时必须监听远程设备可访问的地址（例如 `HOST=0.0.0.0` 并通过防火墙限制来源），或放在可访问的反向代理、Tailscale/ZeroTier 地址之后。远程设备把地址写成 `127.0.0.1` 只适用于协调端与远程设备通过本机隧道共享同一地址的情况。如果协调端也位于 NAT 或私有网络、远程设备无法访问，反向连接本身不够，需要把协调端放在公网、VPS、Tailscale/ZeroTier 可达地址，或使用其他中继。
-4. 连接令牌只显示一次。如果令牌泄露或需要重新配对，在节点卡片上选择「重新生成连接令牌」；旧令牌会立即失效，远程设备需要更新环境变量并重启。
+4. 连接令牌可随时在节点卡片复制，编辑节点时也可查看；如果令牌泄露或需要重新配对，在节点卡片上选择「重新生成连接令牌」；旧令牌会立即失效，远程设备需要更新环境变量并重启。
 
 刷新后，当前节点上可直接运行或可转发的模型会出现在模型选择器中，保留底层推理引擎通道，并在名称中区分来源节点。
 
-远程节点配置与最近一次读取的节点目录缓存保存在协调端的机器级 SQLite 数据库中；管理员节点管理接口会返回已保存的直连节点令牌，用于在节点卡片复制或在编辑表单中查看与替换，反向连接令牌只在生成或轮换时显示一次；本机节点由协调端直接合成。直连节点令牌等同于该节点的网关密钥，反向连接令牌用于节点客户端认证；请通过 HTTPS、SSH 隧道或受信任的局域网保护协调端与远程设备之间的连接。
+远程节点配置与最近一次读取的节点目录缓存保存在协调端的机器级 SQLite 数据库中；管理员节点管理接口会返回已保存的直连节点令牌与反向连接令牌，可在节点卡片复制，在编辑表单中查看，直连节点令牌可替换，反向连接令牌可重新生成；本机节点由协调端直接合成。直连节点令牌等同于该节点的网关密钥，反向连接令牌用于节点客户端认证；请通过 HTTPS、SSH 隧道或受信任的局域网保护协调端与远程设备之间的连接。
 
 ### 当前计算节点
 
@@ -573,7 +573,7 @@ curl http://127.0.0.1:8765/v1/images/generations \
 - 默认只监听 `127.0.0.1`。设置 `HOST=0.0.0.0` 后可通过局域网访问；`/api` 需要登录会话，`/v1` 与 `/mcp` 需要网关 Bearer 令牌。局域网访问仍使用 HTTP，密码与令牌以明文传输，请只在可信网络使用，或放在提供 TLS 的反向代理之后。
 - Civitai API Key 只保存在当前浏览器会话，不写入模型目录或数据库。
 - MCP 使用网关 Bearer 令牌认证，不额外开放匿名入口。
-- 在线模型的供应商地址与 API Key、联网搜索服务的开关、接口地址与 API Key、网关令牌、计算节点配置与缓存信息、路由开关与路由统计保存在 SQLite 数据库中；账号网关令牌可以随时查看；直连节点令牌由管理员节点管理接口返回，可在节点卡片复制或在编辑表单中查看与替换；反向连接令牌只在生成或轮换时显示一次，重新生成后旧令牌立即失效。数据库文件未加密，依赖本机文件权限。生成结果与 LoRA 文件仍保存在文件系统；`data/` 不进入版本库。
+- 在线模型的供应商地址与 API Key、联网搜索服务的开关、接口地址与 API Key、网关令牌、计算节点配置与缓存信息、路由开关与路由统计保存在 SQLite 数据库中；账号网关令牌可以随时查看；直连节点令牌与反向连接令牌由管理员节点管理接口返回，可在节点卡片复制并在编辑表单中查看，直连节点令牌可替换，反向连接令牌可重新生成，重新生成后旧令牌立即失效。数据库文件未加密，依赖本机文件权限。生成结果与 LoRA 文件仍保存在文件系统；`data/` 不进入版本库。
 - AI 帮画只在浏览器本地保存所选助手模型、图像模型、提示词格式、绘图执行方式与联网开关；供应商地址与 API Key 分别由在线模型配置和联网服务配置管理。联网工具拒绝本机与内网地址，抓取内容作为不可信数据处理。
 - 私密空间使用浏览器本地 PIN 校验，结果文件仍然保存在磁盘上；它不是磁盘加密。
 - 生成的图片可能包含 NSFW 内容，请自行确认存储、展示与分发范围。
@@ -684,7 +684,7 @@ To add a direct node:
 To add a reverse node:
 
 1. On the coordinator's Settings → Compute Nodes, choose Reverse, enter a name, and save.
-2. The UI then shows a one-time link token and configuration. Put these in the remote machine's `.env`, or set them before starting remote iGPU Draw:
+2. The UI then shows the link token and configuration. Put these in the remote machine's `.env`, or set them before starting remote iGPU Draw:
 
    ```bash
    IGPU_DRAW_NODE_LINK_URL=http://<coordinator-host>:8765
@@ -692,11 +692,11 @@ To add a reverse node:
    ```
 
 3. Restart remote iGPU Draw. The remote machine connects outbound to the coordinator, so the coordinator needs no inbound access to the remote machine. The coordinator listens on `127.0.0.1` by default, so for a reverse link it must listen on an address the remote machine can reach (for example `HOST=0.0.0.0` with firewall source restrictions), or sit behind a reachable reverse proxy, Tailscale/ZeroTier address, or other relay. Using `127.0.0.1` on the remote side only works when the coordinator and remote machine share that address through a local tunnel. If the coordinator is also behind NAT or a private network and the remote machine cannot reach it, reverse link alone is not enough: expose the coordinator on a public/VPS address, make it reachable through Tailscale/ZeroTier, or use another relay.
-4. The link token is shown only once. If it leaks or the pairing must change, choose Regenerate Link Token on the node card; the old token stops working immediately and the remote machine must update the environment variable and restart.
+4. The link token can be copied from the node card at any time and viewed when editing the node. If it leaks or the pairing must change, choose Regenerate Link Token on the node card; the old token stops working immediately and the remote machine must update the environment variable and restart.
 
 After a refresh, runnable models available on or forwarded through the active node join the model picker under their underlying engine channel, with labels that distinguish the source node.
 
-Remote node configuration and the last known node catalogs live in the coordinator's machine-level SQLite database. The admin node management API returns saved direct-node tokens so they can be copied from the node card or viewed and replaced in the edit form; reverse link tokens are shown only when generated or regenerated. The local node is synthesized by the coordinator. A direct node token is a gateway key for that node, while a reverse link token authenticates the node client. Protect coordinator-to-node links with HTTPS, an SSH tunnel, or a trusted LAN.
+Remote node configuration and the last known node catalogs live in the coordinator's machine-level SQLite database. The admin node management API returns saved direct-node tokens and reverse link tokens so they can be copied from the node card and viewed in the edit form; direct-node tokens can be replaced, and reverse link tokens can be regenerated. The local node is synthesized by the coordinator. A direct node token is a gateway key for that node, while a reverse link token authenticates the node client. Protect coordinator-to-node links with HTTPS, an SSH tunnel, or a trusted LAN.
 
 ### Active compute node
 
@@ -953,7 +953,7 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 
 `engines/`, `data/`, and `tunableop_results*.csv` are local runtime data and are excluded from version control.
 
-Accounts, per-account active compute nodes, sessions, online models, remote node configuration and last known node catalogs, gateway tokens and route statistics, web search, custom models, user workflows, result metadata, download history, LoRA metadata, and the model/LoRA file index share `data/igpu-draw.sqlite`, backed by Node's built-in SQLite. Passwords are stored as salted scrypt hashes; login sessions keep only SHA-256 digests, with random tokens in cookies. First launch sets the first account password. Civitai models are grouped by category and base model under `models/<category>/civitai/<base-model>/`, while LoRAs live under `models/loras/civitai/<base-model>/`. Generated images and videos live under `data/results/users/<account>/<year>/<month>/<day>/<result-id>/`, and external recipes and Ryzen AI weights also live under `data/`. Set `IGPU_DRAW_DATA` to change the data directory; `data/` is excluded from version control. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the local node is synthesized by the coordinator, admin node views return saved direct-node tokens for copy/edit management, and reverse link tokens are shown only when generated or regenerated. The server continues to listen only on the loopback address.
+Accounts, per-account active compute nodes, sessions, online models, remote node configuration and last known node catalogs, gateway tokens and route statistics, web search, custom models, user workflows, result metadata, download history, LoRA metadata, and the model/LoRA file index share `data/igpu-draw.sqlite`, backed by Node's built-in SQLite. Passwords are stored as salted scrypt hashes; login sessions keep only SHA-256 digests, with random tokens in cookies. First launch sets the first account password. Civitai models are grouped by category and base model under `models/<category>/civitai/<base-model>/`, while LoRAs live under `models/loras/civitai/<base-model>/`. Generated images and videos live under `data/results/users/<account>/<year>/<month>/<day>/<result-id>/`, and external recipes and Ryzen AI weights also live under `data/`. Set `IGPU_DRAW_DATA` to change the data directory; `data/` is excluded from version control. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the local node is synthesized by the coordinator, admin node views return saved direct-node tokens and reverse link tokens for copy/view management, and reverse link tokens can be regenerated. The server continues to listen only on the loopback address.
 
 ### Core API
 
@@ -1080,7 +1080,7 @@ See `server/api/` for the `/api` route table and `server/gateway/` for the exter
 - The server binds to `127.0.0.1` by default. Set `HOST=0.0.0.0` to allow LAN access. Sessions are stored server-side and all API requests are scoped to the authenticated account; `/v1` and `/mcp` require gateway Bearer tokens. LAN access still uses HTTP, so passwords and tokens travel in plaintext; use a trusted network or place the service behind a TLS reverse proxy.
 - Civitai API keys stay in the current browser session and are not written to model directories or the database.
 - MCP uses the gateway Bearer token and adds no anonymous entry point.
-- Online provider endpoints and API keys, web search toggles, endpoints, and keys, gateway tokens, compute node configuration and cached node info, and route statistics live in the SQLite database. Account gateway tokens can be viewed at any time; saved direct-node tokens are returned by the admin node management API for copying on the node card and viewing or replacing in the edit form; a reverse link token is shown only when generated or regenerated and stops working as soon as it is regenerated. Generated results and LoRA files remain on the filesystem. The database is not encrypted and relies on local file permissions; `data/` is excluded from version control.
+- Online provider endpoints and API keys, web search toggles, endpoints, and keys, gateway tokens, compute node configuration and cached node info, and route statistics live in the SQLite database. Account gateway tokens can be viewed at any time; saved direct-node tokens and reverse link tokens are returned by the admin node management API for copying on the node card and viewing in the edit form; direct-node tokens can be replaced, and reverse link tokens can be regenerated and stop working as soon as they are regenerated. Generated results and LoRA files remain on the filesystem. The database is not encrypted and relies on local file permissions; `data/` is excluded from version control.
 - The AI drawing assistant stores only the selected assistant model, image model, prompt style, drawing execution mode, and networking toggle in browser local storage; provider endpoints and API keys are managed by the online model and web search configurations. Web tools reject localhost and private network targets, and treat fetched pages as untrusted data.
 - The private space uses a browser-local PIN check. Result files remain on disk; it is not disk encryption.
 - Generated images may contain NSFW content. Confirm where they are stored, displayed, and distributed.

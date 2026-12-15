@@ -130,12 +130,17 @@ function buildForm() {
     transportSelect.append(option);
   }
   transportSelect.value = "direct";
-  transportSelect.addEventListener("change", renderFormState);
+  transportSelect.addEventListener("change", () => {
+    if (editingId !== null) {
+      tokenInput.value = "";
+    }
+    renderFormState();
+  });
 
   linkHint = create(
     "p",
     "hint nodes-link-hint",
-    "保存后会生成一次性连接令牌。远程设备使用该令牌主动连接协调端，无需开放入站端口。",
+    "保存后会生成连接令牌。远程设备使用该令牌主动连接协调端，无需开放入站端口。",
   );
   linkHint.hidden = true;
 
@@ -224,7 +229,7 @@ function startEdit(node) {
   transportSelect.value = transport;
   nameInput.value = node.name ?? "";
   baseUrlInput.value = node.baseUrl ?? "";
-  tokenInput.value = transport === "direct" && typeof node.token === "string" ? node.token : "";
+  tokenInput.value = typeof node.token === "string" ? node.token : "";
   tokenInput.type = "password";
   tokenInput.placeholder = "留空保留当前令牌";
   tokenInput.required = false;
@@ -244,21 +249,27 @@ function renderFormState() {
   formTitle.textContent = editing ? "编辑节点" : "添加节点";
   if (link) {
     formHint.textContent = editing
-      ? "反向连接节点由远程设备主动连出；保存不会重新生成连接令牌。"
+      ? "反向连接节点由远程设备主动连出；连接令牌可在节点卡片复制，或使用「重新生成连接令牌」更换。"
       : "反向连接适合位于私有网络、无法被协调端直接访问的设备。";
     linkHint.textContent = editing && editTransport === "link"
-      ? "该节点由远程设备主动连接协调端；需要更换令牌时使用节点卡片上的「重新生成连接令牌」。"
-      : "保存后会生成一次性连接令牌；远程设备需要更新环境变量并重启。";
+      ? "该节点由远程设备主动连接协调端；需要更换令牌时使用节点卡片上的「重新生成连接令牌」，旧令牌会立即失效。"
+      : "保存后会生成连接令牌；远程设备需要更新环境变量并重启。";
   } else {
     formHint.textContent = editing
       ? "节点令牌可直接查看、复制或替换；保存或刷新后同步远程模型。"
       : "填写运行 iGPU Draw 的另一台设备地址与网关令牌。";
   }
   baseUrlField.hidden = link;
-  tokenField.hidden = link;
+  tokenField.hidden = link && !(editing && editTransport === "link");
+  tokenField.firstElementChild.textContent = link ? "连接令牌" : "节点令牌";
+  tokenInput.readOnly = link;
   linkHint.hidden = !link;
   testButton.hidden = link;
-  tokenInput.placeholder = editing ? "留空保留当前令牌" : "节点网关令牌";
+  if (link) {
+    tokenInput.placeholder = editing ? "旧令牌无法查看，请重新生成连接令牌" : "";
+  } else {
+    tokenInput.placeholder = editing ? "留空保留当前令牌" : "节点网关令牌";
+  }
   tokenInput.required = !link && !editing;
   cancelButton.hidden = !editing;
 }
@@ -373,23 +384,22 @@ function buildNodeCard(node) {
     edit.disabled = busy;
     refresh.disabled = busy;
     actions.append(edit, refresh);
+    const token = typeof node.token === "string" ? node.token : "";
+    const copyToken = makeButton("复制令牌", "ghost tiny", () => {
+      if (token === "") {
+        setStatus(link ? "旧反向连接令牌无法查看，请重新生成连接令牌" : "该节点尚未保存节点令牌");
+        return;
+      }
+      copyText(token, "节点令牌");
+    });
+    copyToken.title = token === "" ? (link ? "请重新生成连接令牌" : "尚未保存节点令牌") : "复制已保存的节点令牌";
+    actions.append(copyToken);
     if (link) {
       const rotate = makeButton("重新生成连接令牌", "ghost tiny", () => {
         void rotateLinkToken(node);
       });
       rotate.disabled = busy;
       actions.append(rotate);
-    } else {
-      const token = typeof node.token === "string" ? node.token : "";
-      const copyToken = makeButton("复制令牌", "ghost tiny", () => {
-        if (token === "") {
-          setStatus("该节点尚未保存节点令牌");
-          return;
-        }
-        copyText(token, "节点令牌");
-      });
-      copyToken.title = token === "" ? "尚未保存节点令牌" : "复制已保存的节点网关令牌";
-      actions.append(copyToken);
     }
     const remove = makeButton("删除", "ghost tiny danger-text", () => {
       void removeNode(node);
@@ -476,7 +486,7 @@ function renderLinkToken() {
   const head = create("div", "nodes-link-head");
   const title = create("div", "nodes-link-title");
   title.append(create("strong", "", "反向连接令牌"));
-  title.append(create("span", "nodes-badge link-once", "仅显示一次"));
+  title.append(create("span", "nodes-badge", "可随时复制"));
   head.append(title);
   linkTokenSection.append(head);
 
@@ -493,7 +503,7 @@ function renderLinkToken() {
   linkTokenSection.append(create(
     "p",
     "nodes-link-warning",
-    "令牌只显示这一次，关闭后无法再次查看。节点卡片上的「重新生成连接令牌」可以生成新令牌，旧令牌会立即失效。",
+    "连接令牌可随时在节点卡片复制；「重新生成连接令牌」会生成新令牌，旧令牌会立即失效。",
   ));
 
   const rows = create("div", "nodes-link-env");

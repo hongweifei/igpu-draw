@@ -383,11 +383,6 @@
   color: var(--accent);
 }
 
-.nodes-badge.link-once {
-  background: var(--warn-soft, var(--bg-inset));
-  color: var(--text);
-}
-
 .nodes-badge.online {
   background: color-mix(in srgb, #2f9e63 14%, transparent);
   color: #2f9e63;
