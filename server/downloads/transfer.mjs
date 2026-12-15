@@ -5,6 +5,7 @@ import { createReadStream, createWriteStream, existsSync, statSync } from "node:
 import { mkdir, rename, rm, statfs } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
+import { huggingFaceAccessHintForUrl, huggingFaceHeadersForUrl } from "../core/huggingface.mjs";
 import { pipeline } from "node:stream/promises";
 
 const MIN_FREE_BYTES = 256 * 1024 * 1024;
@@ -30,6 +31,7 @@ async function probeEndpoint(url, signal) {
   const timeout = AbortSignal.timeout(PROBE_TIMEOUT_MS);
   const response = await fetch(url, {
     headers: {
+      ...huggingFaceHeadersForUrl(url),
       Range: `bytes=0-${PROBE_BYTES - 1}`,
       "Accept-Encoding": "identity",
     },
@@ -241,7 +243,10 @@ export async function downloadFile(ctx, options) {
       onAbort = () => controller.abort();
       ctx.signal.addEventListener("abort", onAbort, { once: true });
       ensureNotAborted(ctx);
-      const request = await requestHeaders(headers, offset, resume);
+      const request = await requestHeaders({
+        ...headers,
+        ...huggingFaceHeadersForUrl(url),
+      }, offset, resume);
       const connectTimer = setTimeout(() => controller.abort(), CONNECT_TIMEOUT_MS);
       try {
         response = await fetch(url, {
@@ -282,7 +287,7 @@ export async function downloadFile(ctx, options) {
         } catch {
           // 非 JSON 错误直接使用响应文本。
         }
-        throw new Error(`下载失败（${response.status}）：${detail}`);
+        throw new Error(`下载失败（${response.status}）：${detail}${huggingFaceAccessHintForUrl(url, response.status)}`);
       }
       if (offset > 0 && response.status !== 206) {
         throw new Error(`下载失败：服务器没有按续传范围返回内容（状态 ${response.status}）`);

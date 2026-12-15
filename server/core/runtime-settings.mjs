@@ -26,6 +26,7 @@ function defaults() {
       civitaiHost: "",
       hfEndpoint: "",
       hfMirror: "https://hf-mirror.com",
+      hfToken: "",
     },
     comfyui: {
       backend: "auto",
@@ -153,6 +154,7 @@ function normalize(raw) {
       civitaiHost: hostOf(network.civitaiHost, ""),
       hfEndpoint: urlOf(network.hfEndpoint, "", "Hugging Face 端点"),
       hfMirror: urlOf(network.hfMirror, "https://hf-mirror.com", "Hugging Face 镜像"),
+      hfToken: textOf(network.hfToken, "", 500),
     },
     comfyui: {
       backend: enumOf(textOf(comfyui.backend, "auto", 40).toLowerCase(), COMFYUI_BACKENDS, "auto"),

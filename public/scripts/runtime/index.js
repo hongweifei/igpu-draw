@@ -159,6 +159,11 @@ function render() {
         type: "url",
         placeholder: "https://hf-mirror.com",
       }),
+      labeledInput("Hugging Face 令牌", "network.hfToken", {
+        type: "password",
+        placeholder: "hf_...",
+        hint: "下载受限模型需要先在模型页面接受许可，再填写有下载权限的令牌；令牌只发送到官方端点或上方配置的端点，不发送到公共镜像。远程节点下载时需在该节点的本机运行设置中填写。",
+      }),
     ]),
     group("ComfyUI", "启动参数保存后在下次启动 ComfyUI 时生效。", [
       selectInput("推理后端", "comfyui.backend", [
