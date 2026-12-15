@@ -153,7 +153,7 @@ ssh -L 8765:127.0.0.1:8765 -L 8188:127.0.0.1:8188 <用户>@<服务器>
 
 1. 在远程设备上运行 iGPU Draw，并让它监听协调端可访问的地址；需要时设置 `HOST=0.0.0.0` 并限制防火墙访问，或从协调端建立 SSH 隧道。
 2. 在远程设备的「设置 → 网关」中创建网关令牌。
-3. 在协调端的「设置 → 计算节点」中选择「直连」，填写名称、服务地址（例如 `http://127.0.0.1:8766`）与节点令牌，先「测试连接」，再「保存节点」并保持启用。保存后可在节点卡片上「复制令牌」，或在「编辑」表单中查看、复制与替换已保存的直连节点令牌；更换远程节点网关令牌后同步替换即可。
+3. 在协调端的「设置 → 计算节点」中选择「直连」，填写名称、服务地址（例如 `http://127.0.0.1:8766`）与节点令牌，先「测试连接」，再「保存节点」并保持启用。这里的节点令牌是远程设备的网关令牌，不是协调端自己的令牌；保存后可在节点卡片上「复制令牌」，或在「编辑」表单中查看、复制与替换已保存的直连节点令牌；更换远程节点网关令牌后同步替换即可。
 
 添加反向连接节点：
 
@@ -166,7 +166,7 @@ ssh -L 8765:127.0.0.1:8765 -L 8188:127.0.0.1:8188 <用户>@<服务器>
    ```
 
 3. 重启远程 iGPU Draw。远程设备会主动连接协调端，协调端无需访问远程设备的任何端口；但协调端默认只监听 `127.0.0.1`，反向连接时必须监听远程设备可访问的地址（例如 `HOST=0.0.0.0` 并通过防火墙限制来源），或放在可访问的反向代理、Tailscale/ZeroTier 地址之后。远程设备把地址写成 `127.0.0.1` 只适用于协调端与远程设备通过本机隧道共享同一地址的情况。如果协调端也位于 NAT 或私有网络、远程设备无法访问，反向连接本身不够，需要把协调端放在公网、VPS、Tailscale/ZeroTier 可达地址，或使用其他中继。
-4. 连接令牌可随时在节点卡片复制，编辑节点时也可查看；如果令牌泄露或需要重新配对，在节点卡片上选择「重新生成连接令牌」；旧令牌会立即失效，远程设备需要更新环境变量并重启。
+4. 连接令牌可随时在节点卡片「连接配置」查看和复制，编辑节点时也可查看；「连接配置」中的协调端地址可以修改为远程设备可访问的地址并复制完整环境变量。如果令牌泄露或需要重新配对，在节点卡片上选择「重新生成连接令牌」；旧令牌会立即失效，远程设备需要更新环境变量并重启。
 
 刷新后，当前节点上可直接运行或可转发的模型会出现在模型选择器中，保留底层推理引擎通道，并在名称中区分来源节点。
 
@@ -679,7 +679,7 @@ To add a direct node:
 
 1. Run iGPU Draw on the remote machine and make it reachable from the coordinator; set `HOST=0.0.0.0` with firewall controls when needed, or forward its port through an SSH tunnel from the coordinator.
 2. Create a gateway token on the remote node in Settings → Gateway.
-3. On the coordinator, open Settings → Compute Nodes, choose Direct, enter a name, base URL (for example `http://127.0.0.1:8766`), and the node token, then use Test Connection and Save Node with the node enabled. After saving, use Copy Token on the node card or open Edit to view, copy, or replace the saved direct-node token; replace it when the remote node's gateway token changes.
+3. On the coordinator, open Settings → Compute Nodes, choose Direct, enter a name, base URL (for example `http://127.0.0.1:8766`), and the node token, then use Test Connection and Save Node with the node enabled. The node token is a gateway token created on the remote instance, not on the coordinator; after saving, use Copy Token on the node card or open Edit to view, copy, or replace the saved direct-node token. Replace it when the remote node's gateway token changes.
 
 To add a reverse node:
 
@@ -692,7 +692,7 @@ To add a reverse node:
    ```
 
 3. Restart remote iGPU Draw. The remote machine connects outbound to the coordinator, so the coordinator needs no inbound access to the remote machine. The coordinator listens on `127.0.0.1` by default, so for a reverse link it must listen on an address the remote machine can reach (for example `HOST=0.0.0.0` with firewall source restrictions), or sit behind a reachable reverse proxy, Tailscale/ZeroTier address, or other relay. Using `127.0.0.1` on the remote side only works when the coordinator and remote machine share that address through a local tunnel. If the coordinator is also behind NAT or a private network and the remote machine cannot reach it, reverse link alone is not enough: expose the coordinator on a public/VPS address, make it reachable through Tailscale/ZeroTier, or use another relay.
-4. The link token can be copied from the node card at any time and viewed when editing the node. If it leaks or the pairing must change, choose Regenerate Link Token on the node card; the old token stops working immediately and the remote machine must update the environment variable and restart.
+4. The link token can be copied from the node card's Connection Config panel at any time and viewed when editing the node; that panel lets you change the coordinator address to one reachable from the remote machine and copy the full environment variables. If the token leaks or the pairing must change, choose Regenerate Link Token on the node card; the old token stops working immediately and the remote machine must update the environment variable and restart.
 
 After a refresh, runnable models available on or forwarded through the active node join the model picker under their underlying engine channel, with labels that distinguish the source node.
 

@@ -31,6 +31,7 @@ let tokenInput;
 let tokenField;
 let tokenToggle;
 let linkHint;
+let directHint;
 let enabledInput;
 let saveButton;
 let testButton;
@@ -139,8 +140,8 @@ function buildForm() {
 
   linkHint = create(
     "p",
-    "hint nodes-link-hint",
-    "保存后会生成连接令牌。远程设备使用该令牌主动连接协调端，无需开放入站端口。",
+    "hint nodes-form-hint nodes-link-hint",
+    "保存后会生成协调端地址与连接令牌；远程设备用这两项环境变量主动连接协调端，无需开放入站端口。",
   );
   linkHint.hidden = true;
 
@@ -165,6 +166,11 @@ function buildForm() {
   );
   baseUrlField = field("服务地址", baseUrlInput);
   tokenField = field("节点令牌", secretField(tokenInput));
+  directHint = create(
+    "p",
+    "hint nodes-form-hint",
+    "节点令牌使用远程设备的网关令牌：先在远程设备的「设置 → 网关」中创建并复制网关令牌，再粘贴到这里；不要填写当前协调端自己的令牌。",
+  );
 
   form.append(
     field("名称", nameInput),
@@ -172,6 +178,7 @@ function buildForm() {
     transportHint,
     baseUrlField,
     tokenField,
+    directHint,
     linkHint,
     enabledRow,
   );
@@ -249,26 +256,28 @@ function renderFormState() {
   formTitle.textContent = editing ? "编辑节点" : "添加节点";
   if (link) {
     formHint.textContent = editing
-      ? "反向连接节点由远程设备主动连出；连接令牌可在节点卡片复制，或使用「重新生成连接令牌」更换。"
-      : "反向连接适合位于私有网络、无法被协调端直接访问的设备。";
+      ? "反向连接节点由远程设备主动连出；连接令牌可在节点卡片「连接配置」查看和复制。"
+      : "反向连接只需要填写名称；保存后会生成协调端地址与连接令牌，供远程设备主动连接。";
     linkHint.textContent = editing && editTransport === "link"
-      ? "该节点由远程设备主动连接协调端；需要更换令牌时使用节点卡片上的「重新生成连接令牌」，旧令牌会立即失效。"
-      : "保存后会生成连接令牌；远程设备需要更新环境变量并重启。";
+      ? "该节点由远程设备主动连接协调端；在节点卡片「连接配置」查看地址与令牌，或使用「重新生成连接令牌」更换。"
+      : "反向连接不需要填写远程地址和令牌：保存后会生成协调端地址与连接令牌，把下方给出的环境变量写入远程设备的 .env 并重启远程服务。";
   } else {
     formHint.textContent = editing
       ? "节点令牌可直接查看、复制或替换；保存或刷新后同步远程模型。"
-      : "填写运行 iGPU Draw 的另一台设备地址与网关令牌。";
+      : "填写远程设备地址，并粘贴远程设备「设置 → 网关」中创建的网关令牌。";
   }
   baseUrlField.hidden = link;
   tokenField.hidden = link && !(editing && editTransport === "link");
   tokenField.firstElementChild.textContent = link ? "连接令牌" : "节点令牌";
   tokenInput.readOnly = link;
+  directHint.hidden = link;
   linkHint.hidden = !link;
   testButton.hidden = link;
+  saveButton.textContent = link && !editing ? "保存并生成连接配置" : "保存节点";
   if (link) {
-    tokenInput.placeholder = editing ? "旧令牌无法查看，请重新生成连接令牌" : "";
+    tokenInput.placeholder = "连接令牌";
   } else {
-    tokenInput.placeholder = editing ? "留空保留当前令牌" : "节点网关令牌";
+    tokenInput.placeholder = editing ? "留空保留当前令牌" : "远程设备「设置 → 网关」创建的令牌";
   }
   tokenInput.required = !link && !editing;
   cancelButton.hidden = !editing;
@@ -384,22 +393,27 @@ function buildNodeCard(node) {
     edit.disabled = busy;
     refresh.disabled = busy;
     actions.append(edit, refresh);
-    const token = typeof node.token === "string" ? node.token : "";
-    const copyToken = makeButton("复制令牌", "ghost tiny", () => {
-      if (token === "") {
-        setStatus(link ? "旧反向连接令牌无法查看，请重新生成连接令牌" : "该节点尚未保存节点令牌");
-        return;
-      }
-      copyText(token, "节点令牌");
-    });
-    copyToken.title = token === "" ? (link ? "请重新生成连接令牌" : "尚未保存节点令牌") : "复制已保存的节点令牌";
-    actions.append(copyToken);
     if (link) {
+      const config = makeButton("连接配置", "ghost tiny", () => {
+        showLinkConfig(node);
+      });
+      config.disabled = busy;
       const rotate = makeButton("重新生成连接令牌", "ghost tiny", () => {
         void rotateLinkToken(node);
       });
       rotate.disabled = busy;
-      actions.append(rotate);
+      actions.append(config, rotate);
+    } else {
+      const token = typeof node.token === "string" ? node.token : "";
+      const copyToken = makeButton("复制令牌", "ghost tiny", () => {
+        if (token === "") {
+          setStatus("该节点尚未保存节点令牌");
+          return;
+        }
+        copyText(token, "节点令牌");
+      });
+      copyToken.title = token === "" ? "尚未保存节点令牌" : "复制已保存的节点令牌";
+      actions.append(copyToken);
     }
     const remove = makeButton("删除", "ghost tiny danger-text", () => {
       void removeNode(node);
@@ -468,8 +482,24 @@ function copyText(text, label) {
     .catch((error) => setStatus(`复制失败：${error.message}`));
 }
 
-function linkEnvText(token) {
-  return `IGPU_DRAW_NODE_LINK_URL=${window.location.origin}\nIGPU_DRAW_NODE_LINK_TOKEN=${token}`;
+function linkEnvText(token, address = window.location.origin) {
+  return `IGPU_DRAW_NODE_LINK_URL=${address}\nIGPU_DRAW_NODE_LINK_TOKEN=${token}`;
+}
+
+function showLinkConfig(node) {
+  const token = typeof node.token === "string" ? node.token : "";
+  if (token === "") {
+    setStatus("连接令牌缺失，请重新生成连接令牌");
+    return;
+  }
+  pendingLink = {
+    token,
+    name: node.name,
+    id: node.id,
+    address: pendingLink?.id === node.id ? pendingLink.address : window.location.origin,
+  };
+  renderLinkToken();
+  linkTokenSection.scrollIntoView({ block: "nearest" });
 }
 
 function renderLinkToken() {
@@ -485,7 +515,7 @@ function renderLinkToken() {
 
   const head = create("div", "nodes-link-head");
   const title = create("div", "nodes-link-title");
-  title.append(create("strong", "", "反向连接令牌"));
+  title.append(create("strong", "", "反向连接配置"));
   title.append(create("span", "nodes-badge", "可随时复制"));
   head.append(title);
   linkTokenSection.append(head);
@@ -493,25 +523,40 @@ function renderLinkToken() {
   linkTokenSection.append(create(
     "p",
     "hint",
-    `节点「${pendingLink.name}」已生成连接令牌。把下面的环境变量写入远程 iGPU Draw 的 .env，或在启动前设置，然后重启远程服务。`,
+    `节点「${pendingLink.name}」的反向连接配置。把下面的环境变量写入远程 iGPU Draw 的 .env，或在启动前设置，然后重启远程服务。`,
   ));
   linkTokenSection.append(create(
     "p",
     "hint",
-    "远程设备必须能访问这个地址；如果当前页面通过 localhost 打开，请把地址改成远程可访问的主机名或 IP。",
+    "远程设备必须能访问这个地址；如果当前页面通过 localhost 打开，请把协调端地址改成远程设备可访问的主机名或 IP。",
   ));
   linkTokenSection.append(create(
     "p",
     "nodes-link-warning",
-    "连接令牌可随时在节点卡片复制；「重新生成连接令牌」会生成新令牌，旧令牌会立即失效。",
+    "连接令牌可随时在节点卡片「连接配置」查看；「重新生成连接令牌」会生成新令牌，旧令牌会立即失效。",
   ));
+
+  const setup = create("pre", "nodes-link-setup");
+  setup.textContent = linkEnvText(pendingLink.token, pendingLink.address);
+  const addressInput = create("input");
+  addressInput.type = "url";
+  addressInput.value = pendingLink.address;
+  addressInput.placeholder = "http://<协调端地址>:8765";
+  addressInput.addEventListener("input", () => {
+    pendingLink.address = addressInput.value.trim() || window.location.origin;
+    setup.textContent = linkEnvText(pendingLink.token, pendingLink.address);
+  });
 
   const rows = create("div", "nodes-link-env");
   const addressRow = create("div", "nodes-link-row");
   addressRow.append(
     create("span", "field-label", "协调端地址"),
-    create("code", "", window.location.origin),
-    makeButton("复制地址", "ghost tiny", () => copyText(window.location.origin, "协调端地址")),
+    addressInput,
+    makeButton("复制地址", "ghost tiny", () => {
+      const address = addressInput.value.trim() || window.location.origin;
+      pendingLink.address = address;
+      copyText(address, "协调端地址");
+    }),
   );
   const tokenRow = create("div", "nodes-link-row");
   tokenRow.append(
@@ -522,17 +567,19 @@ function renderLinkToken() {
   rows.append(addressRow, tokenRow);
   linkTokenSection.append(rows);
 
-  const setup = create("pre", "nodes-link-setup");
-  setup.textContent = linkEnvText(pendingLink.token);
   linkTokenSection.append(setup);
 
   const actions = create("div", "nodes-link-actions");
   actions.append(
-    makeButton("复制全部", "primary small", () => copyText(linkEnvText(pendingLink.token), "连接配置")),
-    makeButton("我已保存令牌", "ghost small", () => {
+    makeButton("复制全部", "primary small", () => {
+      const address = addressInput.value.trim() || window.location.origin;
+      pendingLink.address = address;
+      copyText(linkEnvText(pendingLink.token, address), "连接配置");
+    }),
+    makeButton("收起配置", "ghost small", () => {
       pendingLink = null;
       renderLinkToken();
-      setStatus("已收起连接令牌");
+      setStatus("已收起连接配置");
     }),
   );
   linkTokenSection.append(actions);
@@ -789,7 +836,12 @@ async function saveNode() {
     resetForm();
     applyNodes(result);
     if (generated) {
-      pendingLink = { token: result.linkToken, name: savedName, id: savedNode?.id ?? null };
+      pendingLink = {
+        token: result.linkToken,
+        name: savedName,
+        id: savedNode?.id ?? null,
+        address: pendingLink?.id === (savedNode?.id ?? null) ? pendingLink.address : window.location.origin,
+      };
     }
     render();
     setStatus(generated
@@ -821,7 +873,12 @@ async function rotateLinkToken(node) {
     applyNodes(result);
     const token = typeof result.linkToken === "string" ? result.linkToken : "";
     if (token !== "") {
-      pendingLink = { token, name: node.name, id: node.id };
+      pendingLink = {
+        token,
+        name: node.name,
+        id: node.id,
+        address: pendingLink?.id === node.id ? pendingLink.address : window.location.origin,
+      };
     }
     render();
     setStatus(token === ""

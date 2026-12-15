@@ -487,13 +487,18 @@
   border-radius: var(--radius-sm);
 }
 
-.nodes-link-row code {
+.nodes-link-row code,
+.nodes-link-row input {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-  color: var(--text-2);
+  color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
+}
+
+.nodes-link-row code {
+  color: var(--text-2);
 }
 
 .nodes-link-token {

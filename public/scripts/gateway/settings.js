@@ -87,23 +87,19 @@ function keyCard() {
       main.append(copy);
 
       const actions = create("div", "gateway-key-actions");
-      if (key.token !== "") {
-        const reveal = makeButton(revealed.has(key.id) ? "隐藏" : "查看", "ghost tiny", () => {
-          if (revealed.has(key.id)) {
-            revealed.delete(key.id);
-          } else {
-            revealed.add(key.id);
-          }
-          render();
-        });
-        const copyToken = makeButton("复制", "ghost tiny", async () => {
-          await navigator.clipboard.writeText(key.token);
-          el.gatewayStatus.textContent = "令牌已复制";
-        });
-        actions.append(reveal, copyToken);
-      } else {
-        actions.append(create("span", "hint", "旧令牌无法查看完整值"));
-      }
+      const reveal = makeButton(revealed.has(key.id) ? "隐藏" : "查看", "ghost tiny", () => {
+        if (revealed.has(key.id)) {
+          revealed.delete(key.id);
+        } else {
+          revealed.add(key.id);
+        }
+        render();
+      });
+      const copyToken = makeButton("复制", "ghost tiny", async () => {
+        await navigator.clipboard.writeText(key.token);
+        el.gatewayStatus.textContent = "令牌已复制";
+      });
+      actions.append(reveal, copyToken);
       const rotate = makeButton("重新生成", "ghost tiny", async () => {
         if (!window.confirm(`重新生成令牌「${key.name}」？旧令牌会立即失效。`)) {
           return;

@@ -122,7 +122,7 @@ export function nodeConfig(id) {
   return readConfig().nodes.find((node) => node.id === id) ?? null;
 }
 
-// 生成或更新节点配置；链路节点同时生成一次性返回的原始令牌。
+// 生成或更新节点配置；链路节点同时生成连接令牌和摘要。
 export function saveNode(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
     throw new HttpError(400, "请求参数格式不正确");
