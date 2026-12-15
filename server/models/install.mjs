@@ -290,7 +290,7 @@ export function installCustomModel(body) {
 // 同一文件可以有多个镜像；这里与仓库安装共用下载、暂停、重试与校验流程。
 export function installUrlModel(body) {
   const root = rootById(typeof body.root === "string" && body.root !== "" ? body.root : "workbench");
-  const { target, relative } = safeModelPath(root, body.path);
+  const { target, relative } = safeModelPath(root, body.path, { allowLora: body.allowLora === true });
   if (existsSync(target)) {
     throw new Error(`模型文件已存在：${relative}`);
   }

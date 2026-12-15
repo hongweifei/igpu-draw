@@ -209,7 +209,7 @@ export function modelFilePath(relative) {
   return found?.file ?? path.join(MODEL_DIR, relative);
 }
 
-export function safeModelPath(root, value) {
+export function safeModelPath(root, value, options = {}) {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error("缺少模型路径");
   }
@@ -220,7 +220,7 @@ export function safeModelPath(root, value) {
   if (path.isAbsolute(normalized) || normalized.startsWith("../") || normalized.includes("/../")) {
     throw new Error("模型路径必须位于模型目录内");
   }
-  if (normalized.startsWith("loras/")) {
+  if (normalized.startsWith("loras/") && options.allowLora !== true) {
     throw new Error("LoRA 文件请在 LoRA 管理中处理");
   }
   if (!MODEL_EXTENSIONS.has(path.extname(normalized).toLowerCase())) {

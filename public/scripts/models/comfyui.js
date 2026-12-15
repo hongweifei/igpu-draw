@@ -191,6 +191,13 @@ function buildCatalogRow(entry) {
   const title = create("div", "resource-lora-head");
   title.append(create("strong", "", entry.name));
   title.append(badge(entry.typeLabel, "channel"));
+  if ((entry.templates ?? []).length > 0) {
+    title.append(badge(
+      entry.origin === "template" ? "工作流模板" : "模板",
+      "used",
+      (entry.templates ?? []).join("、"),
+    ));
+  }
   if (entry.installed) {
     title.append(badge("已安装", "ready"));
   } else if (entry.task !== null && entry.task !== undefined) {
@@ -198,9 +205,12 @@ function buildCatalogRow(entry) {
   }
   copy.append(title);
   copy.append(create("code", "resource-path", entry.relative));
+  const size = entry.size === ""
+    ? (entry.bytes > 0 ? formatBytes(entry.bytes) : "")
+    : entry.size;
   const meta = [
     entry.base === "" ? "未标注基础模型" : entry.base,
-    entry.size === "" ? formatBytes(entry.bytes) : entry.size,
+    size,
     entry.installedLabel,
   ].filter((value) => value !== "");
   copy.append(create("span", "resource-meta", meta.join(" · ")));
@@ -264,7 +274,7 @@ function filterEntries(entries) {
     if (modelState.comfyInstalledOnly && !entry.installed) {
       return false;
     }
-    if (modelState.comfyType !== "" && entry.type !== modelState.comfyType) {
+    if (modelState.comfyType !== "" && entry.typeLabel !== modelState.comfyType) {
       return false;
     }
     if (query === "") {
@@ -290,13 +300,11 @@ function buildCatalogList(entries) {
 function typeOptions(entries) {
   const types = new Map();
   for (const entry of entries) {
-    const value = types.get(entry.type) ?? { label: entry.typeLabel, count: 0 };
-    value.count += 1;
-    types.set(entry.type, value);
+    types.set(entry.typeLabel, (types.get(entry.typeLabel) ?? 0) + 1);
   }
   return [...types.entries()]
-    .sort((left, right) => left[1].label.localeCompare(right[1].label, "zh-Hans-CN"))
-    .map(([type, value]) => ({ type, label: value.label, count: value.count }));
+    .sort((left, right) => left[0].localeCompare(right[0], "zh-Hans-CN"))
+    .map(([label, count]) => ({ type: label, label, count }));
 }
 
 export function buildComfyuiSection() {
@@ -318,6 +326,7 @@ export function buildComfyuiSection() {
   const entries = Array.isArray(view.entries) ? view.entries : [];
   const installedCount = entries.filter((entry) => entry.installed).length;
   const manager = view.manager ?? {};
+  const templateCount = Number(manager.templateCount) || 0;
   const actions = [];
   if (view.root?.available && isAdmin()) {
     actions.push(makeButton("打开模型目录", "ghost small", () => {
@@ -329,11 +338,15 @@ export function buildComfyuiSection() {
   if (isAdmin()) {
     actions.push(makeButton("下载管理器", "ghost small", openDownloads));
   }
+  const sources = [
+    manager.available ? "ComfyUI Manager" : "",
+    templateCount > 0 ? "ComfyUI 工作流模板" : "",
+  ].filter((value) => value !== "");
   fragment.append(sectionHeader(
     "ComfyUI 模型库",
-    manager.available
-      ? `来自 ComfyUI Manager，直接下载到 ComfyUI 模型目录；已安装 ${installedCount} 个，LoRA 在 LoRA 管理中处理。`
-      : "未找到 ComfyUI Manager 模型目录，请启动一次 ComfyUI Manager 后刷新。",
+    sources.length > 0
+      ? `来自 ${sources.join(" 与 ")}，直接下载到 ComfyUI 模型目录；已安装 ${installedCount} 个。`
+      : "未找到 ComfyUI Manager 模型目录或工作流模板，请启动一次 ComfyUI 后刷新。",
     actions,
   ));
   if (!view.root?.available) {
@@ -344,12 +357,12 @@ export function buildComfyuiSection() {
     }
     fragment.append(notice);
   }
-  if (!manager.available) {
+  if (!manager.available && templateCount === 0) {
     const notice = create("div", "resource-notice");
     notice.append(create(
       "p",
       "",
-      "ComfyUI Manager 的模型目录文件没有找到；可以安装或启动一次 ComfyUI Manager 后再刷新。",
+      "ComfyUI Manager 的模型目录与工作流模板都没有找到；可以启动一次 ComfyUI 后再刷新。",
     ));
     fragment.append(notice);
   }

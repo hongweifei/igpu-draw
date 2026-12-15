@@ -100,7 +100,25 @@ const TYPE_LABELS = new Map([
 
 const SKIPPED_TYPES = new Set(["lora", "motion lora"]);
 
+const TEMPLATE_TYPE_LABELS = new Map([
+  ["checkpoints", "检查点"],
+  ["diffusion_models", "扩散模型"],
+  ["text_encoders", "文本编码器"],
+  ["vae", "VAE"],
+  ["loras", "LoRA"],
+  ["controlnet", "ControlNet"],
+  ["clip_vision", "CLIP 视觉"],
+  ["upscale_models", "放大模型"],
+  ["audio_encoders", "音频编码器"],
+  ["background_removal", "背景移除"],
+  ["face_restore", "人脸修复"],
+  ["ultralytics", "检测模型"],
+  ["sam", "SAM"],
+  ["sam2", "SAM 2"],
+]);
+
 let managerCache = null;
+let templateCache = null;
 
 function textOf(value, maximum = 2000) {
   return typeof value === "string" ? value.trim().slice(0, maximum) : "";
@@ -219,6 +237,183 @@ function sitePackageDirectories(home) {
     path.join(home, "Lib", "site-packages"),
   );
   return [...new Set(directories)];
+}
+
+function templateDirectories(home) {
+  const directories = [];
+  for (const packageDirectory of sitePackageDirectories(home)) {
+    directories.push(
+      path.join(packageDirectory, "comfyui_workflow_templates_json", "templates"),
+      path.join(packageDirectory, "comfyui_workflow_templates", "templates"),
+    );
+  }
+  return [...new Set(directories)].filter((directory) => existsSync(directory));
+}
+
+function templateRelative(directory, name) {
+  const targetDirectory = directoryOf(directory);
+  const cleanName = textOf(name, 500).replace(/\\/g, "/").replace(/^\/+/, "");
+  if (targetDirectory === null || cleanName === "") {
+    return null;
+  }
+  if (cleanName.split("/").some((part) => part === "" || part === "." || part === "..")) {
+    return null;
+  }
+  if (!MODEL_EXTENSIONS.has(path.extname(cleanName).toLowerCase())) {
+    return null;
+  }
+  return path.posix.join(targetDirectory, cleanName);
+}
+
+function collectTemplateModels(value, result) {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectTemplateModels(item, result);
+    }
+    return;
+  }
+  if (value === null || typeof value !== "object") {
+    return;
+  }
+  if (Array.isArray(value.models)) {
+    for (const model of value.models) {
+      if (
+        model !== null
+        && typeof model === "object"
+        && typeof model.url === "string"
+        && typeof model.name === "string"
+        && typeof model.directory === "string"
+      ) {
+        result.push(model);
+      }
+    }
+  }
+  for (const [key, child] of Object.entries(value)) {
+    if (key !== "models") {
+      collectTemplateModels(child, result);
+    }
+  }
+}
+
+function collectTemplateIndex(value, index) {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectTemplateIndex(item, index);
+    }
+    return;
+  }
+  if (value === null || typeof value !== "object") {
+    return;
+  }
+  if (typeof value.name === "string" && typeof value.title === "string") {
+    index.set(value.name, value);
+  }
+  for (const child of Object.values(value)) {
+    collectTemplateIndex(child, index);
+  }
+}
+
+function templateIndex(directories) {
+  const index = new Map();
+  for (const directory of directories) {
+    for (const name of ["index.zh.json", "index.json"]) {
+      const file = path.join(directory, name);
+      if (!existsSync(file)) {
+        continue;
+      }
+      try {
+        const payload = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+        collectTemplateIndex(payload, index);
+        break;
+      } catch {
+        // 模板索引不可用时仍按文件名读取模板。
+      }
+    }
+  }
+  return index;
+}
+
+function readTemplateSource(home) {
+  const directories = templateDirectories(home);
+  const files = [];
+  for (const directory of directories) {
+    let entries;
+    try {
+      entries = readdirSync(directory, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.isFile() && entry.name.endsWith(".json") && !/^index/i.test(entry.name)) {
+        files.push({ directory, file: path.join(directory, entry.name), name: entry.name });
+      }
+    }
+  }
+  let signature = "";
+  for (const directory of directories) {
+    try {
+      signature += `${directory}:${statSync(directory).mtimeMs}|`;
+    } catch {
+      signature += `${directory}:0|`;
+    }
+  }
+  if (templateCache !== null && templateCache.signature === signature) {
+    return templateCache.source;
+  }
+  const index = templateIndex(directories);
+  const models = new Map();
+  let templateCount = 0;
+  for (const item of files) {
+    let payload;
+    try {
+      payload = JSON.parse(readFileSync(item.file, "utf8").replace(/^\uFEFF/, ""));
+    } catch {
+      continue;
+    }
+    const stem = item.name.slice(0, -".json".length);
+    const meta = index.get(stem) ?? {};
+    const title = textOf(meta.title, 200) || stem;
+    const tutorial = httpsUrl(meta.tutorialUrl);
+    const found = [];
+    collectTemplateModels(payload, found);
+    if (found.length > 0) {
+      templateCount += 1;
+    }
+    for (const model of found) {
+      const url = httpsUrl(model.url);
+      const relative = templateRelative(model.directory, model.name);
+      if (url === null || relative === null) {
+        continue;
+      }
+      const key = `${relative}\u0000${url}`;
+      const existing = models.get(key);
+      if (existing !== undefined) {
+        if (!existing.templates.includes(title)) {
+          existing.templates.push(title);
+        }
+        if (existing.reference === "") {
+          existing.reference = tutorial ?? "";
+        }
+        continue;
+      }
+      models.set(key, {
+        url,
+        relative,
+        name: path.posix.basename(relative),
+        directory: textOf(model.directory, 120),
+        templateTitle: title,
+        templates: [title],
+        reference: tutorial ?? "",
+      });
+    }
+  }
+  const source = {
+    models: [...models.values()],
+    templateCount,
+    updatedAt: Date.now(),
+  };
+  templateCache = { signature, source };
+  return source;
 }
 
 function managerFiles(home) {
@@ -351,8 +546,54 @@ function catalogFor(root) {
         installedPath: found?.file ?? "",
         installedLabel: found?.label ?? "",
         deletable: found !== null && insideRoot(root.directory, found.file),
+        origin: "manager",
+        originLabel: "ComfyUI Manager",
+        templates: [],
         task: null,
       });
+    }
+  }
+  const managerCount = entries.length;
+  const templateSource = home === null ? null : readTemplateSource(home);
+  const byKey = new Map(entries.map((entry) => [`${entry.relative}\u0000${entry.url}`, entry]));
+  if (templateSource !== null) {
+    for (const item of templateSource.models) {
+      const key = `${item.relative}\u0000${item.url}`;
+      const existing = byKey.get(key);
+      if (existing !== undefined) {
+        existing.templates = [...new Set([...existing.templates, ...item.templates])];
+        if (existing.origin === "template" && item.templateTitle.length > existing.base.length) {
+          existing.base = item.templateTitle;
+        }
+        continue;
+      }
+      const found = findModelInRoot(root, item.relative);
+      const directory = lowerType(item.directory);
+      const entry = {
+        id: createHash("sha256").update(key).digest("hex").slice(0, 16),
+        name: item.name,
+        type: directory,
+        typeLabel: TEMPLATE_TYPE_LABELS.get(directory) ?? (textOf(directory, 80) || "工作流依赖"),
+        base: item.templateTitle,
+        savePath: directory,
+        relative: item.relative,
+        filename: path.posix.basename(item.relative),
+        description: `ComfyUI 工作流模板：${item.templates.join("、")}`,
+        size: "",
+        bytes: 0,
+        url: item.url,
+        reference: item.reference,
+        installed: found !== null,
+        installedPath: found?.file ?? "",
+        installedLabel: found?.label ?? "",
+        deletable: !directory.startsWith("loras") && found !== null && insideRoot(root.directory, found.file),
+        origin: "template",
+        originLabel: "工作流模板",
+        templates: item.templates,
+        task: null,
+      };
+      byKey.set(key, entry);
+      entries.push(entry);
     }
   }
   entries.sort((left, right) => (
@@ -367,7 +608,10 @@ function catalogFor(root) {
       source: "ComfyUI Manager",
       updatedAt: source?.updatedAt ?? 0,
       total: source?.models.length ?? 0,
-      catalogCount: entries.length,
+      catalogCount: managerCount,
+      templateCount: templateSource?.models.length ?? 0,
+      templateFiles: templateSource?.templateCount ?? 0,
+      totalCount: entries.length,
       skippedLoras: skipped.lora,
       skippedOthers: skipped.snapshot + skipped.unsupported + skipped.path,
     },
@@ -451,6 +695,9 @@ export function comfyuiModelView() {
         updatedAt: 0,
         total: 0,
         catalogCount: 0,
+        templateCount: 0,
+        templateFiles: 0,
+        totalCount: 0,
         skippedLoras: 0,
         skippedOthers: 0,
       },
@@ -516,8 +763,9 @@ export function installComfyuiModel(input = {}) {
     root: "comfyui",
     path: entry.relative,
     urls,
+    allowLora: entry.relative.startsWith("loras/"),
     label: `ComfyUI 模型 · ${entry.name}`,
-    source: "ComfyUI Manager",
+    source: entry.originLabel,
     meta: {
       comfyuiId: entry.id,
       comfyuiType: entry.type,
