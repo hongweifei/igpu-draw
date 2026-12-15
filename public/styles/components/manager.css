@@ -530,6 +530,35 @@
   color: var(--danger);
 }
 
+.nunchaku-detail {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.nunchaku-progress {
+  width: 100%;
+  max-height: 96px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  color: var(--danger);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.nunchaku-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 100%;
+}
+
 .custom-channel {
   display: flex;
   flex-direction: column;

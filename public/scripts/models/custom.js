@@ -296,7 +296,7 @@ function buildCustomForm() {
     "hint",
     workflowItems.length === 0
       ? "还没有可用的 API 工作流。先在「工作流」页面导入 ComfyUI 导出的 API 格式 JSON。"
-      : "工作流模式不会改写加载器节点；Nunchaku 需在 ComfyUI 安装 ComfyUI-nunchaku 与匹配的 wheel，官方仅支持 NVIDIA CUDA。",
+      : "工作流模式不会改写加载器节点；Nunchaku 在 NVIDIA 上使用官方插件与匹配 wheel，在 AMD 上使用 ComfyUI-nunchaku-rocm 与 nunchaku-rocm。",
   );
   workflowOnlyFields.append(workflowOnlyNote);
   if (workflowItems.length === 0) {
