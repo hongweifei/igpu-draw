@@ -1,5 +1,6 @@
 // 助手工具：绘图与联网工具的协议、调用片段聚合与结果清洗。
 
+import { readAssistantFile } from "./files.mjs";
 import { fetchPage, searchWeb } from "./web.mjs";
 
 function drawToolSchema(name, description) {
@@ -43,6 +44,27 @@ function drawTools() {
   ];
 }
 
+function readTools() {
+  return [{
+    type: "function",
+    function: {
+      name: "read",
+      description: "读取本地项目文件或目录。支持目录列表、文本文件行范围、图片尺寸与二进制元数据；路径必须在项目根目录或配置的允许目录内。",
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "文件或目录路径；相对路径按项目根目录解析。" },
+          offset: { type: "integer", description: "文本起始行，从 1 开始，默认 1。" },
+          limit: { type: "integer", description: "文本读取行数，1 到 1000，默认 200。" },
+          include_ignored: { type: "boolean", description: "目录列表是否包含 node_modules、.git 等默认忽略项。" },
+        },
+        required: ["path"],
+        additionalProperties: false,
+      },
+    },
+  }];
+}
+
 function webTools() {
   return [
     {
@@ -80,8 +102,12 @@ function webTools() {
   ];
 }
 
-export function allTools(webEnabled) {
-  return [...drawTools(), ...(webEnabled ? webTools() : [])];
+export function allTools(webEnabled, readEnabled = true) {
+  return [
+    ...drawTools(),
+    ...(readEnabled ? readTools() : []),
+    ...(webEnabled ? webTools() : []),
+  ];
 }
 
 export function collectToolPart(parts, call) {
@@ -117,7 +143,7 @@ export function rawToolCalls(parts) {
     }));
 }
 
-function toolContentLimit(model) {
+export function toolContentLimit(model) {
   const contextWindow = Number(model.contextWindow) || 32768;
   return Math.max(1800, Math.min(8000, Math.floor(contextWindow * 0.22)));
 }
@@ -198,6 +224,56 @@ export async function executeWebTool(call, sendEvent, model) {
   const error = `不支持的联网工具：${call.name}`;
   sendEvent("web", { phase: "error", name: call.name, message: error });
   return { step: { type: "error", message: error }, payload: { error } };
+}
+
+export async function executeReadTool(call, sendEvent, model) {
+  let args;
+  try {
+    args = JSON.parse(call.arguments === "" ? "{}" : call.arguments);
+  } catch {
+    const error = "工具参数不是合法 JSON";
+    sendEvent("read", { phase: "error", name: call.name, message: error });
+    return { step: { type: "read", error }, payload: { error } };
+  }
+  const requested = typeof args.path === "string" ? args.path.trim().slice(0, 2000) : "";
+  const offset = Number.isInteger(Number(args.offset)) ? Number(args.offset) : 1;
+  const limit = Number.isInteger(Number(args.limit)) ? Math.max(1, Math.min(1000, Number(args.limit))) : 200;
+  const includeIgnored = args.include_ignored === true;
+  sendEvent("read", { phase: "running", path: requested });
+  try {
+    const result = await readAssistantFile({ path: requested, offset, limit, includeIgnored });
+    const step = {
+      type: "read",
+      path: result.path,
+      kind: result.kind,
+      bytes: result.size,
+      lines: result.lineCount ?? 0,
+      offset: result.offset ?? null,
+      endLine: result.endLine ?? null,
+      entries: Array.isArray(result.entries) ? result.entries.length : 0,
+      width: result.width ?? null,
+      height: result.height ?? null,
+      mime: result.mime ?? "",
+      truncated: result.truncated === true,
+    };
+    sendEvent("read", { phase: "done", ...step });
+    const content = clipped(result.content, Math.max(600, toolContentLimit(model) - 1500));
+    const { entries, ...payload } = result;
+    return {
+      step,
+      payload: {
+        ...payload,
+        content,
+      },
+    };
+  } catch (error) {
+    const message = String(error.message ?? "读取失败");
+    sendEvent("read", { phase: "error", path: requested, message });
+    return {
+      step: { type: "read", path: requested, error: message },
+      payload: { error: message },
+    };
+  }
 }
 
 export function cleanToolCalls(parts, imageCount) {

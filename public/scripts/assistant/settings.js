@@ -1,5 +1,6 @@
 // AI 助手设置：手动选择助手模型与图像模型，并设置提示词格式与绘图执行方式。
 
+import { getJson, postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
 import { ASSISTANT_KEY, availablePresets, currentPreset, readStored, removeStored, writeStored } from "../core/store.js";
 import { openModelManager } from "../models/manager.js";
@@ -13,6 +14,7 @@ import {
 } from "../models/online-options.js";
 
 let previousFocus = null;
+let readRootsLoaded = false;
 
 export function assistantImagePresets() {
   return availablePresets().filter((preset) => preset.channel !== "online" || preset.online?.output === "image");
@@ -27,7 +29,7 @@ function storedSettings() {
     ? storedPreset
     : presets.some((preset) => preset.id === current?.id) ? current.id : "";
   if (stored === null || typeof stored !== "object") {
-    return { onlineModelId: "", imagePresetId, style: "auto", toolMode: "auto", web: true };
+    return { onlineModelId: "", imagePresetId, style: "auto", toolMode: "auto", web: true, read: true };
   }
   // 旧设置没有图像模型字段，视为尚未选择格式，首次读取时回到自动格式。
   const legacy = typeof stored.imagePresetId !== "string";
@@ -37,6 +39,7 @@ function storedSettings() {
     style: !legacy && ["auto", "tags", "natural"].includes(stored.style) ? stored.style : "auto",
     toolMode: stored.toolMode === "confirm" ? "confirm" : "auto",
     web: stored.web !== false,
+    read: stored.read !== false,
   };
 }
 
@@ -49,6 +52,7 @@ function formSettings() {
       : "auto",
     toolMode: el.assistantToolMode.value === "confirm" ? "confirm" : "auto",
     web: el.assistantWebEnabled.checked === true,
+    read: el.assistantReadEnabled.checked === true,
   };
 }
 
@@ -191,9 +195,23 @@ function fillForm(settings) {
   el.assistantPromptStyle.value = settings.style;
   el.assistantToolMode.value = settings.toolMode;
   el.assistantWebEnabled.checked = settings.web !== false;
+  el.assistantReadEnabled.checked = settings.read !== false;
   renderModelOptions(settings);
   renderImageOptions(settings);
   clearError();
+}
+
+async function refreshReadRoots() {
+  readRootsLoaded = false;
+  try {
+    const payload = await getJson("/api/assistant/read-roots");
+    const roots = Array.isArray(payload.roots) ? payload.roots : [];
+    el.assistantReadRoots.value = roots.join("\n");
+    readRootsLoaded = true;
+  } catch (error) {
+    el.assistantReadRoots.value = "";
+    showError(`读取目录设置失败：${error.message}`, null);
+  }
 }
 
 async function refreshOptions(settings) {
@@ -217,6 +235,7 @@ export function openAssistantSettings(message = "", field = null) {
     showError(message, field);
   }
   void refreshOptions(settings);
+  void refreshReadRoots();
   if (!window.matchMedia("(pointer: coarse)").matches) {
     (field ?? el.assistantOnlineModel).focus();
   }
@@ -238,12 +257,24 @@ export function closeAssistantSettings() {
   hideAssistantSettings();
 }
 
-function saveAssistantSettings() {
+async function saveAssistantSettings() {
   const settings = formSettings();
   const issue = assistantSettingsIssue(settings);
   if (issue !== null) {
     showError(issue.message, issue.field);
     focusField(issue.field);
+    return;
+  }
+  if (!readRootsLoaded) {
+    showError("读取目录设置尚未加载完成，请稍后重试。", null);
+    return;
+  }
+  const roots = el.assistantReadRoots.value.split(/\r?\n/).map((item) => item.trim()).filter((item) => item !== "");
+  try {
+    const saved = await postJson("/api/assistant/read-roots", { roots });
+    el.assistantReadRoots.value = saved.roots.join("\n");
+  } catch (error) {
+    showError(`读取目录保存失败：${error.message}`, null);
     return;
   }
   writeStored(ASSISTANT_KEY, settings);
@@ -257,14 +288,21 @@ function saveAssistantSettings() {
   );
 }
 
-function clearAssistantSettings() {
+async function clearAssistantSettings() {
   removeStored(ASSISTANT_KEY);
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: null }));
   el.assistantToolMode.value = "auto";
   el.assistantWebEnabled.checked = true;
+  el.assistantReadEnabled.checked = true;
   el.assistantOnlineModel.value = "";
   el.assistantImageModel.value = "";
   el.assistantPromptStyle.value = "auto";
+  el.assistantReadRoots.value = "";
+  try {
+    await postJson("/api/assistant/read-roots", { roots: [] });
+  } catch {
+    // 清除本地助手设置仍然完成；目录配置可在下次打开时重新保存。
+  }
   hideAssistantSettings();
   setStatus("助手设置已清除", "");
 }
@@ -273,12 +311,12 @@ export function startAssistantSettings() {
   el.assistantCancel.addEventListener("click", closeAssistantSettings);
   el.assistantForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    saveAssistantSettings();
+    void saveAssistantSettings();
   });
   el.assistantManageModels.addEventListener("click", () => {
     openModelManager("online");
   });
-  el.assistantClear.addEventListener("click", clearAssistantSettings);
+  el.assistantClear.addEventListener("click", () => void clearAssistantSettings());
   el.assistantOnlineModel.addEventListener("change", () => {
     clearError();
     updateCapabilities();

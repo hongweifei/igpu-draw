@@ -121,9 +121,15 @@ function historyText(item) {
     ? item.history
     : item.result === undefined
       ? item.content ?? ""
-      : [item.result.reply ?? "", ...(Array.isArray(item.result.toolCalls)
-        ? item.result.toolCalls.map(toolHistoryText).filter((value) => value !== "")
-        : [])].filter((value) => value !== "").join("\n");
+      : [
+        item.result.reply ?? "",
+        ...(Array.isArray(item.result.toolCalls)
+          ? item.result.toolCalls.map(toolHistoryText).filter((value) => value !== "")
+          : []),
+        ...(Array.isArray(item.result.readSteps)
+          ? item.result.readSteps.map((step) => `[读取 ${step.path ?? ""}${step.error === undefined ? "" : "：失败"}]`)
+          : []),
+      ].filter((value) => value !== "").join("\n");
   return text.replace(/\[工具 ([A-Za-z0-9_-]+) · [^：]+：/g, "[工具 $1：");
 }
 
@@ -142,6 +148,7 @@ function persistChat() {
         history: history.slice(0, 16000),
         ...(item.result?.reasoning === undefined ? {} : { reasoning: item.result.reasoning.slice(0, 16000) }),
         ...(Array.isArray(item.result?.webSteps) ? { webSteps: item.result.webSteps } : {}),
+        ...(Array.isArray(item.result?.readSteps) ? { readSteps: item.result.readSteps } : {}),
       };
     })
     .filter((item) => item !== null);
@@ -174,6 +181,7 @@ function restoreChat() {
           toolCalls: [],
           ...(typeof item.reasoning === "string" && item.reasoning !== "" ? { reasoning: item.reasoning } : {}),
           ...(Array.isArray(item.webSteps) ? { webSteps: item.webSteps } : {}),
+          ...(Array.isArray(item.readSteps) ? { readSteps: item.readSteps } : {}),
         },
       };
     });
@@ -666,6 +674,48 @@ function webDetails(webSteps) {
   return details;
 }
 
+function fileDetails(readSteps) {
+  if (!Array.isArray(readSteps) || readSteps.length === 0) {
+    return null;
+  }
+  const details = create("details", "ai-message-web");
+  details.append(create("summary", "", "读取本地文件"));
+  for (const step of readSteps) {
+    const block = create("div", "ai-web-step");
+    block.append(create("strong", "", step.path ?? "未知路径"));
+    const facts = [];
+    if (step.kind === "directory") {
+      facts.push(`${step.entries ?? 0} 项`);
+    } else if (step.kind === "text") {
+      facts.push(`${step.lines ?? 0} 行`);
+      if (Number.isInteger(step.offset) && Number.isInteger(step.endLine)) {
+        facts.push(`第 ${step.offset} 到 ${step.endLine} 行`);
+      }
+    } else if (step.kind === "image") {
+      facts.push(step.mime || "图片");
+      if (Number.isInteger(step.width) && Number.isInteger(step.height)) {
+        facts.push(`${step.width}×${step.height}`);
+      }
+    } else if (step.kind === "binary") {
+      facts.push(step.mime || "二进制");
+    }
+    if (Number.isFinite(step.bytes) && step.bytes > 0) {
+      facts.push(`${step.bytes} 字节`);
+    }
+    if (step.truncated === true) {
+      facts.push("已截断");
+    }
+    if (facts.length > 0) {
+      block.append(create("span", "hint", facts.join(" · ")));
+    }
+    if (typeof step.error === "string" && step.error !== "") {
+      block.append(create("p", "ai-web-error", step.error));
+    }
+    details.append(block);
+  }
+  return details;
+}
+
 function resultBubble(result) {
   const message = create("div", "ai-message assistant");
   const thinking = reasoningDetails(result.reasoning);
@@ -675,6 +725,10 @@ function resultBubble(result) {
   const web = webDetails(result.webSteps);
   if (web !== null) {
     message.append(web);
+  }
+  const files = fileDetails(result.readSteps);
+  if (files !== null) {
+    message.append(files);
   }
   message.append(create("p", "ai-message-reply", result.reply || "已准备好结果。"));
   const calls = Array.isArray(result.toolCalls) ? result.toolCalls : [];
@@ -728,6 +782,7 @@ function updateStreaming() {
     }
   }
   streamNodes.status.textContent = streaming.webStatus
+    ?? streaming.readStatus
     ?? (streaming.mediaFallback
       ? "附件未发送，正在改用文字…"
       : hasReasoning && !hasReply
@@ -842,7 +897,7 @@ async function send() {
   renderContext();
   el.aiDrawInput.value = "";
   el.aiDrawInput.style.height = "";
-  streaming = { reply: "", reasoning: "", mediaFallback: false, webStatus: null };
+  streaming = { reply: "", reasoning: "", mediaFallback: false, webStatus: null, readStatus: null };
   busy = true;
   el.aiDrawSend.disabled = true;
   el.aiDrawSend.textContent = "…";
@@ -861,6 +916,7 @@ async function send() {
       onlineModelId: settings.onlineModelId,
       style: settings.style,
       web: settings.web,
+      read: settings.read,
       description: content,
       history: previousMessages,
       media,
@@ -893,6 +949,7 @@ async function send() {
           streaming.reply = data.value;
           if (data.value !== "") {
             streaming.webStatus = null;
+            streaming.readStatus = null;
           }
         }
         updateStreaming();
@@ -901,6 +958,19 @@ async function send() {
       if (event === "reasoning") {
         if (streaming !== null && typeof data.value === "string") {
           streaming.reasoning = data.value;
+          updateStreaming();
+        }
+        return;
+      }
+      if (event === "read") {
+        if (streaming !== null) {
+          if (data.phase === "running") {
+            streaming.readStatus = `正在读取：${data.path ?? ""}`;
+          } else if (data.phase === "done") {
+            streaming.readStatus = `已读取：${data.path ?? ""}`;
+          } else if (data.phase === "error") {
+            streaming.readStatus = `读取失败：${data.message ?? ""}`;
+          }
           updateStreaming();
         }
         return;

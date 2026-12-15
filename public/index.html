@@ -705,6 +705,19 @@
               </select>
             </label>
             <label class="field checkbox-field">
+              <span class="field-label">本地文件读取</span>
+              <span class="switch">
+                <input id="assistantReadEnabled" type="checkbox" checked>
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+            <p class="hint assistant-web-hint">允许助手读取项目文件、目录与图片元数据，用于按本地项目作图；项目根目录始终允许读取。</p>
+            <label class="field">
+              <span class="field-label">附加读取目录</span>
+              <textarea id="assistantReadRoots" rows="3" placeholder="每行一个目录，例如 D:\Projects\my-project"></textarea>
+              <span class="hint">项目根目录之外需要读取的目录写在这里，保存后立即生效；敏感凭据文件始终拒绝读取。</span>
+            </label>
+            <label class="field checkbox-field">
               <span class="field-label">联网能力</span>
               <span class="switch">
                 <input id="assistantWebEnabled" type="checkbox" checked>
