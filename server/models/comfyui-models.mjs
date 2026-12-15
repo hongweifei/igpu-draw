@@ -12,6 +12,7 @@ import path from "node:path";
 import { listTasks } from "../downloads/index.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { installUrlModel } from "./install.mjs";
+import { nunchakuCatalog } from "./nunchaku-catalog.mjs";
 import { findModelInRoot, rootById, safeModelPath } from "./roots.mjs";
 import { huggingFaceEndpoints } from "./sources.mjs";
 
@@ -733,6 +734,23 @@ function catalogFor(root) {
       entries.push(entry);
     }
   }
+  let nunchakuCount = 0;
+  const existingRelatives = new Set(entries.map((entry) => entry.relative));
+  for (const item of nunchakuCatalog()) {
+    if (existingRelatives.has(item.relative)) {
+      continue;
+    }
+    existingRelatives.add(item.relative);
+    const found = findModelInRoot(root, item.relative);
+    entries.push({
+      ...item,
+      installed: found !== null,
+      installedPath: found?.file ?? "",
+      installedLabel: found?.label ?? "",
+      deletable: found !== null && insideRoot(root.directory, found.file),
+    });
+    nunchakuCount += 1;
+  }
   entries.sort((left, right) => (
     Number(right.installed) - Number(left.installed)
     || left.typeLabel.localeCompare(right.typeLabel, "zh-Hans-CN")
@@ -748,6 +766,7 @@ function catalogFor(root) {
       catalogCount: managerCount,
       templateCount: templateSource?.models.length ?? 0,
       templateFiles: templateSource?.templateCount ?? 0,
+      nunchakuCount,
       totalCount: entries.length,
       skippedLoras: skipped.lora,
       skippedOthers: skipped.snapshot + skipped.unsupported + skipped.path,

@@ -191,6 +191,9 @@ function buildCatalogRow(entry) {
   const title = create("div", "resource-lora-head");
   title.append(create("strong", "", entry.name));
   title.append(badge(entry.typeLabel, "channel"));
+  if (entry.origin === "nunchaku") {
+    title.append(badge("Nunchaku", "channel"));
+  }
   if ((entry.templates ?? []).length > 0) {
     title.append(badge(
       entry.origin === "template" ? "工作流模板" : "模板",
@@ -327,6 +330,7 @@ export function buildComfyuiSection() {
   const installedCount = entries.filter((entry) => entry.installed).length;
   const manager = view.manager ?? {};
   const templateCount = Number(manager.templateCount) || 0;
+  const nunchakuCount = entries.filter((entry) => entry.origin === "nunchaku").length;
   const actions = [];
   if (view.root?.available && isAdmin()) {
     actions.push(makeButton("打开模型目录", "ghost small", () => {
@@ -341,6 +345,7 @@ export function buildComfyuiSection() {
   const sources = [
     manager.available ? "ComfyUI Manager" : "",
     templateCount > 0 ? "ComfyUI 工作流模板" : "",
+    nunchakuCount > 0 ? "Nunchaku 官方模型" : "",
   ].filter((value) => value !== "");
   fragment.append(sectionHeader(
     "ComfyUI 模型库",
@@ -357,7 +362,7 @@ export function buildComfyuiSection() {
     }
     fragment.append(notice);
   }
-  if (!manager.available && templateCount === 0) {
+  if (!manager.available && templateCount === 0 && nunchakuCount === 0) {
     const notice = create("div", "resource-notice");
     notice.append(create(
       "p",
