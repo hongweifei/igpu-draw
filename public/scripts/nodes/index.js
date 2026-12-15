@@ -321,17 +321,27 @@ function nodeInfoLine(node) {
   return parts.join(" · ");
 }
 
+function hardwareModel(hardware) {
+  const vendor = hardware.vendorLabel ?? hardware.vendor ?? "";
+  const name = hardware.name ?? "";
+  if (name === "") {
+    return vendor;
+  }
+  if (vendor === "" || name.toLowerCase().startsWith(vendor.toLowerCase())) {
+    return name;
+  }
+  return `${vendor} ${name}`;
+}
+
 function hardwareLine(node) {
   const hardware = node.hardware;
   if (hardware === null || hardware === undefined) {
     return "";
   }
-  const vendor = hardware.vendorLabel ?? hardware.vendor ?? "";
-  const name = hardware.name ?? "";
-  const model = [vendor, name].filter((value) => typeof value === "string" && value !== "").join(" ");
-  const memory = hardware.memoryBytes === null || hardware.memoryBytes === undefined
-    ? ""
-    : `${formatBytes(hardware.memoryBytes)} 内存`;
+  const model = hardwareModel(hardware);
+  const memory = typeof hardware.memoryBytes === "number" && hardware.memoryBytes > 0
+    ? `${formatBytes(hardware.memoryBytes)} 内存`
+    : "";
   return [model, memory].filter((value) => value !== "").join(" · ");
 }
 
@@ -758,7 +768,7 @@ async function testConnection() {
       node.hostname,
       node.platformLabel ?? node.platform,
       node.version === null || node.version === undefined ? "" : `v${node.version}`,
-      [hardware.vendorLabel ?? hardware.vendor ?? "", hardware.name ?? ""].filter((value) => typeof value === "string" && value !== "").join(" "),
+      hardwareModel(hardware),
       `${result.presetCount ?? 0} 个预设`,
     ].filter((value) => typeof value === "string" && value !== "");
     setStatus(`连接成功：${parts.join(" · ")}`);

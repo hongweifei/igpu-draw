@@ -383,7 +383,14 @@ export async function refreshEngines() {
   el.engineList.innerHTML = "";
   if (payload.hardware !== undefined) {
     const hardware = payload.hardware;
-    const details = [hardware.vendorLabel, hardware.name, hardware.supports?.npu ? "NPU" : ""]
+    const vendor = hardware.vendorLabel ?? hardware.vendor ?? "";
+    const name = hardware.name ?? "";
+    const model = name === ""
+      ? vendor
+      : vendor === "" || name.toLowerCase().startsWith(vendor.toLowerCase())
+        ? name
+        : `${vendor} ${name}`;
+    const details = [model, hardware.supports?.npu ? "NPU" : ""]
       .filter((value) => typeof value === "string" && value !== "")
       .join(" · ");
     el.engineList.append(create("p", "hint", `检测到：${details}`));

@@ -116,11 +116,37 @@ function device(vendor, name, memoryBytes, pnp = null) {
   };
 }
 
+const WINDOWS_VIDEO_SCRIPT = [
+  "$drivers = @();",
+  "Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | ForEach-Object {",
+  "  $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue;",
+  "  $size = $p.'HardwareInformation.qwMemorySize';",
+  "  if ($p.DriverDesc -and $p.MatchingDeviceId -and $size) {",
+  "    $drivers += [pscustomobject]@{ Id = [string]$p.MatchingDeviceId; Desc = [string]$p.DriverDesc; Memory = [int64]$size }",
+  "  }",
+  "};",
+  "$result = @();",
+  "foreach ($gpu in (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue)) {",
+  "  $memory = [int64]$gpu.AdapterRAM;",
+  "  $pnp = [string]$gpu.PNPDeviceID;",
+  "  $name = [string]$gpu.Name;",
+  "  foreach ($driver in $drivers) {",
+  "    if ($driver.Id -ne '' -and $pnp.StartsWith($driver.Id, [System.StringComparison]::OrdinalIgnoreCase)) { $memory = $driver.Memory; break }",
+  "  }",
+  "  if ($memory -le 4294967295) {",
+  "    foreach ($driver in $drivers) {",
+  "      if ($driver.Desc -eq $name -and $driver.Memory -gt $memory) { $memory = $driver.Memory; break }",
+  "    }",
+  "  }",
+  "  $result += [pscustomobject]@{ Name = $name; PNPDeviceID = $pnp; AdapterCompatibility = [string]$gpu.AdapterCompatibility; AdapterRAM = $memory }",
+  "}",
+  "$result | ConvertTo-Json -Compress",
+].join("\n");
+
 function windowsDevices() {
-  const script = "Get-CimInstance Win32_VideoController | Select-Object Name,PNPDeviceID,AdapterCompatibility,AdapterRAM | ConvertTo-Json -Compress";
-  const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+  const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_VIDEO_SCRIPT], {
     encoding: "utf8",
-    timeout: 6000,
+    timeout: 8000,
     windowsHide: true,
   });
   if (result.status !== 0 || typeof result.stdout !== "string" || result.stdout.trim() === "") {
@@ -144,27 +170,94 @@ function windowsDevices() {
     .filter((item) => item.vendor !== "unknown" || item.name !== "");
 }
 
-function linuxDevices() {
+function pciSlotKey(value) {
+  const match = /([0-9a-f]{2}:[0-9a-f]{2}\.[0-7])/i.exec(String(value ?? ""));
+  return match ? match[1].toLowerCase() : String(value ?? "").trim().toLowerCase();
+}
+
+function linuxNvidiaDevices() {
+  const result = spawnSync(
+    "nvidia-smi",
+    ["--query-gpu=name,memory.total,pci.bus_id", "--format=csv,noheader,nounits"],
+    { encoding: "utf8", timeout: 4000 },
+  );
+  if (result.status !== 0 || typeof result.stdout !== "string") {
+    return [];
+  }
   const devices = [];
+  for (const line of result.stdout.split(/\r?\n/)) {
+    if (line.trim() === "") {
+      continue;
+    }
+    const [name = "", memory = "", pci = ""] = line.split(",").map((value) => value.trim());
+    if (name === "") {
+      continue;
+    }
+    const memoryMib = Number(memory);
+    const memoryBytes = Number.isFinite(memoryMib) && memoryMib > 0 ? Math.round(memoryMib * 1024 * 1024) : 0;
+    devices.push(device("nvidia", name, memoryBytes, pci === "" ? null : pci));
+  }
+  return devices;
+}
+
+function cleanPciName(vendor, raw) {
+  let name = String(raw ?? "");
+  name = name.replace(/^NVIDIA Corporation\s*/i, "")
+    .replace(/^Advanced Micro Devices, Inc\.?\s*(?:\[AMD\/ATI\]\s*)?/i, "")
+    .replace(/^AMD\/ATI\s*/i, "")
+    .replace(/^Intel Corporation\s*/i, "");
+  const model = /\[([^\]]*(?:GeForce|Radeon|Arc|Instinct|FirePro|Vega|Navi)[^\]]*)\]/i.exec(name);
+  if (model !== null) {
+    name = model[1].trim();
+  }
+  name = name.replace(/\s*\[[0-9a-f]{4}:[0-9a-f]{4}\]\s*(?:\(rev[^)]*\))?\s*$/i, "").trim();
+  return name || vendorLabel(vendor);
+}
+
+function linuxPciDevices() {
+  const result = spawnSync("lspci", ["-nn"], { encoding: "utf8", timeout: 4000 });
+  if (result.status !== 0 || typeof result.stdout !== "string") {
+    return [];
+  }
+  const devices = [];
+  for (const line of result.stdout.split(/\r?\n/)) {
+    const match = /^([0-9a-f:.]+)\s+(?:VGA compatible controller|3D controller|Display controller)\b[^:]*:\s*(.*)$/i.exec(line.trim());
+    if (match === null) {
+      continue;
+    }
+    const slot = match[1];
+    const rest = match[2];
+    const ids = /\[([0-9a-f]{4}):([0-9a-f]{4})\]\s*(?:\(rev[^)]*\))?\s*$/i.exec(rest);
+    const vendor = ids === null
+      ? vendorFromText(rest)
+      : PCI_VENDORS.get(ids[1].toLowerCase()) ?? null;
+    if (vendor === null) {
+      continue;
+    }
+    const name = cleanPciName(vendor, rest);
+    devices.push(device(vendor, name, 0, slot));
+  }
+  return devices;
+}
+
+function linuxSysfsDevices(skipNvidia, pciBySlot) {
   const drm = "/sys/class/drm";
   let entries = [];
   try {
-    entries = readdirSync(drm, { withFileTypes: true });
+    entries = readdirSync(drm).filter((entry) => /^card\d+$/.test(entry));
   } catch {
     entries = [];
   }
+  const devices = [];
   for (const entry of entries) {
-    if (!entry.isDirectory() || !/^card\d+$/.test(entry.name)) {
-      continue;
-    }
-    const base = path.join(drm, entry.name, "device");
+    const base = path.join(drm, entry, "device");
     let vendor = null;
     try {
       vendor = PCI_VENDORS.get(readFileSync(path.join(base, "vendor"), "utf8").trim().replace(/^0x/i, "").toLowerCase()) ?? null;
     } catch {
       vendor = null;
     }
-    if (vendor === null) {
+    if (vendor === null || (skipNvidia && vendor === "nvidia")) {
       continue;
     }
     let memoryBytes = 0;
@@ -173,26 +266,32 @@ function linuxDevices() {
     } catch {
       memoryBytes = 0;
     }
-    devices.push(device(vendor, entry.name, memoryBytes));
-  }
-  if (devices.length > 0) {
-    return devices;
-  }
-  const lspci = spawnSync("lspci", ["-nn"], { encoding: "utf8", timeout: 4000 });
-  if (lspci.status !== 0 || typeof lspci.stdout !== "string") {
-    return [];
-  }
-  for (const line of lspci.stdout.split(/\r?\n/)) {
-    if (!/\b(VGA compatible controller|3D controller|Display controller)\b/i.test(line)) {
-      continue;
+    let slot = null;
+    try {
+      const match = /^PCI_SLOT_NAME=(.+)$/m.exec(readFileSync(path.join(base, "uevent"), "utf8"));
+      slot = match === null ? null : match[1].trim();
+    } catch {
+      slot = null;
     }
-    const ids = /\[([0-9a-f]{4}):[0-9a-f]{4}\]/i.exec(line);
-    const vendor = ids === null ? vendorFromText(line) : PCI_VENDORS.get(ids[1].toLowerCase()) ?? null;
-    if (vendor === null) {
-      continue;
+    const pciEntry = slot === null ? null : pciBySlot.get(pciSlotKey(slot)) ?? null;
+    const name = pciEntry?.name ?? `${vendorLabel(vendor)} GPU`;
+    devices.push(device(vendor, name, memoryBytes, slot ?? pciEntry?.pnp ?? null));
+  }
+  return devices;
+}
+
+function linuxDevices() {
+  const nvidia = linuxNvidiaDevices();
+  const pci = linuxPciDevices();
+  const pciBySlot = new Map(pci.filter((item) => item.pnp !== null).map((item) => [pciSlotKey(item.pnp), item]));
+  const devices = [...nvidia, ...linuxSysfsDevices(nvidia.length > 0, pciBySlot)];
+  for (const item of pci) {
+    const covered = devices.some((existing) =>
+      (item.pnp !== null && existing.pnp !== null && pciSlotKey(item.pnp) === pciSlotKey(existing.pnp))
+      || (item.vendor === existing.vendor && item.name === existing.name));
+    if (!covered) {
+      devices.push(item);
     }
-    const name = line.replace(/^[^:]+:\s*/, "").trim();
-    devices.push(device(vendor, name, 0));
   }
   return devices;
 }

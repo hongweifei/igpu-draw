@@ -1,17 +1,46 @@
 // 资源监控：内存、显存与处理器占用。
 //
-// 显存来自 Windows 性能计数器，取占用最大的适配器；读数按固定时长缓存，
-// 避免每次请求都启动 PowerShell。处理器占用由两次采样之差计算。
+// Windows 使用性能计数器与 Win32_VideoController；Linux 优先读取 nvidia-smi，
+// 没有 NVIDIA 工具时回退 sysfs 的 VRAM 计数。读数按固定时长缓存，避免每次
+// 请求都启动外部命令。处理器占用由两次采样之差计算。
 
 import { execFile } from "node:child_process";
+import { readFileSync, readdirSync } from "node:fs";
 import os from "node:os";
+import path from "node:path";
+import { hardwareProfile, vendorLabel } from "./hardware.mjs";
 
-const GPU_SCRIPT =
-  "$s = Get-Counter '\\GPU Adapter Memory(*)\\Dedicated Usage','\\GPU Adapter Memory(*)\\Shared Usage' -ErrorAction SilentlyContinue;" +
-  " $s.CounterSamples | ForEach-Object { \"$($_.Path)|$($_.CookedValue)\" };" +
-  " $gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.AdapterRAM -gt 0 } | Sort-Object AdapterRAM -Descending | Select-Object -First 1;" +
-  " if ($null -ne $gpu) { \"adapter|$($gpu.Name)|$($gpu.AdapterRAM)\" }";
+const GPU_SCRIPT = [
+  "$drivers = @();",
+  "Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | ForEach-Object {",
+  "  $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue;",
+  "  $size = $p.'HardwareInformation.qwMemorySize';",
+  "  if ($p.DriverDesc -and $p.MatchingDeviceId -and $size) {",
+  "    $drivers += [pscustomobject]@{ Id = [string]$p.MatchingDeviceId; Desc = [string]$p.DriverDesc; Memory = [int64]$size }",
+  "  }",
+  "};",
+  "$s = Get-Counter '\\GPU Adapter Memory(*)\\Dedicated Usage','\\GPU Adapter Memory(*)\\Shared Usage' -ErrorAction SilentlyContinue;",
+  "$s.CounterSamples | ForEach-Object { \"$($_.Path)|$($_.CookedValue)\" };",
+  "$gpus = @();",
+  "foreach ($gpu in (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue)) {",
+  "  $memory = [int64]$gpu.AdapterRAM;",
+  "  $pnp = [string]$gpu.PNPDeviceID;",
+  "  $name = [string]$gpu.Name;",
+  "  foreach ($driver in $drivers) {",
+  "    if ($driver.Id -ne '' -and $pnp.StartsWith($driver.Id, [System.StringComparison]::OrdinalIgnoreCase)) { $memory = $driver.Memory; break }",
+  "  }",
+  "  if ($memory -le 4294967295) {",
+  "    foreach ($driver in $drivers) {",
+  "      if ($driver.Desc -eq $name -and $driver.Memory -gt $memory) { $memory = $driver.Memory; break }",
+  "    }",
+  "  }",
+  "  $gpus += [pscustomobject]@{ Name = $name; Memory = $memory }",
+  "}",
+  "$selected = $gpus | Where-Object { $_.Memory -gt 0 } | Sort-Object Memory -Descending | Select-Object -First 1;",
+  "if ($null -ne $selected) { \"adapter|$($selected.Name)|$($selected.Memory)\" }",
+].join("\n");
 const GPU_CACHE_TTL_MS = 3000;
+const MIB = 1024 * 1024;
 
 let cpuPrevious = null;
 let gpuCache = { at: 0, value: null };
@@ -101,12 +130,126 @@ function parseCounters(stdout, memoryTotal) {
   };
 }
 
+function parseNvidiaMetrics(stdout) {
+  let selected = null;
+  for (const line of stdout.trim().split(/\r?\n/)) {
+    if (line.trim() === "") {
+      continue;
+    }
+    const [name = "", used = "", total = ""] = line.split(",").map((value) => value.trim());
+    const usedMib = Number(used);
+    const totalMib = Number(total);
+    if (name === "" || !Number.isFinite(usedMib) || !Number.isFinite(totalMib) || totalMib <= 0) {
+      continue;
+    }
+    if (selected === null || totalMib > selected.limitMib) {
+      selected = {
+        adapter: name,
+        dedicated: Math.max(0, Math.round(usedMib * MIB)),
+        limit: Math.round(totalMib * MIB),
+        limitMib: totalMib,
+      };
+    }
+  }
+  if (selected === null) {
+    return null;
+  }
+  return {
+    adapter: selected.adapter,
+    dedicated: selected.dedicated,
+    shared: 0,
+    total: selected.dedicated,
+    dedicatedLimit: selected.limit,
+    unified: false,
+  };
+}
+
+function linuxSysfsGpu() {
+  let entries = [];
+  try {
+    entries = readdirSync("/sys/class/drm").filter((entry) => /^card\d+$/.test(entry));
+  } catch {
+    return null;
+  }
+  let selected = null;
+  for (const entry of entries) {
+    const base = path.join("/sys/class/drm", entry, "device");
+    let used = NaN;
+    let total = NaN;
+    try {
+      used = Number(readFileSync(path.join(base, "mem_info_vram_used"), "utf8").trim());
+      total = Number(readFileSync(path.join(base, "mem_info_vram_total"), "utf8").trim());
+    } catch {
+      continue;
+    }
+    if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0) {
+      continue;
+    }
+    if (selected !== null && total <= selected.limit) {
+      continue;
+    }
+    let vendor = "unknown";
+    try {
+      const text = readFileSync(path.join(base, "vendor"), "utf8").trim().toLowerCase();
+      vendor = text === "0x10de" ? "nvidia" : text === "0x1002" ? "amd" : text === "0x8086" ? "intel" : "unknown";
+    } catch {
+      vendor = "unknown";
+    }
+    selected = {
+      vendor,
+      dedicated: Math.max(0, Math.round(used)),
+      limit: Math.round(total),
+    };
+  }
+  if (selected === null) {
+    return null;
+  }
+  const profile = hardwareProfile();
+  const adapter = profile.vendor === selected.vendor && profile.name !== ""
+    ? profile.name
+    : `${vendorLabel(selected.vendor)} GPU`;
+  return {
+    adapter,
+    dedicated: selected.dedicated,
+    shared: 0,
+    total: selected.dedicated,
+    dedicatedLimit: selected.limit,
+    unified: false,
+  };
+}
+
+function readLinuxGpu() {
+  return new Promise((resolve) => {
+    execFile(
+      "nvidia-smi",
+      ["--query-gpu=name,memory.used,memory.total", "--format=csv,noheader,nounits"],
+      { timeout: 4000 },
+      (error, stdout) => {
+        if (!error) {
+          const parsed = parseNvidiaMetrics(stdout);
+          if (parsed !== null) {
+            resolve(parsed);
+            return;
+          }
+        }
+        resolve(linuxSysfsGpu());
+      },
+    );
+  });
+}
+
 function readGpu(memory) {
-  if (process.platform !== "win32") {
+  if (process.platform !== "win32" && process.platform !== "linux") {
     return Promise.resolve(null);
   }
   if (Date.now() - gpuCache.at < GPU_CACHE_TTL_MS) {
     return Promise.resolve(gpuCache.value);
+  }
+  if (process.platform === "linux") {
+    return readLinuxGpu().then((value) => {
+      gpuCache = { at: Date.now(), value };
+      return value;
+    });
   }
   return new Promise((resolve) => {
     execFile(
