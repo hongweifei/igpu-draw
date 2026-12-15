@@ -1,6 +1,6 @@
 // 模型文件接入：检查点直接生成运行方式，其他文件打开预填表单。
 
-import { postJson } from "../core/api.js";
+import { getJson, postJson } from "../core/api.js";
 import { setStatus } from "../core/dom.js";
 import { showToast } from "../core/toast.js";
 import { openCustomEditor, reloadAfterCustomChange } from "./custom.js";
@@ -64,6 +64,31 @@ function draftForModelFile({ root, path, label, family }) {
   };
 }
 
+function completeDefaults(group) {
+  return Number.isFinite(group?.defaults?.steps) && Number.isFinite(group?.defaults?.cfgScale);
+}
+
+function preferredGroup(groups) {
+  const complete = groups.filter((group) => completeDefaults(group));
+  const textToImage = /文生图|文本生图|text to image/i;
+  return complete.find((group) => group.ready === true && textToImage.test(group.title))
+    ?? complete.find((group) => textToImage.test(group.title))
+    ?? complete.find((group) => group.ready === true)
+    ?? complete[0]
+    ?? groups.find((group) => group.ready === true && group.clip !== null && group.vae !== null)
+    ?? groups.find((group) => group.clip !== null && group.vae !== null)
+    ?? groups[0]
+    ?? null;
+}
+
+async function comfyCompanions(path) {
+  try {
+    return await getJson(`/api/models/comfyui/companions?path=${encodeURIComponent(path)}`);
+  } catch {
+    return null;
+  }
+}
+
 export async function attachModelFile({ root, path, label, family }) {
   if (root === "comfyui" && path.startsWith("checkpoints/")) {
     const result = await postJson("/api/models/attach", { root, path, label, family });
@@ -77,7 +102,29 @@ export async function attachModelFile({ root, path, label, family }) {
     });
     return { opened: false, result };
   }
-  await openCustomEditor(null, draftForModelFile({ root, path, label, family }));
-  setStatus("请确认模型运行方式", path);
+  const draft = draftForModelFile({ root, path, label, family });
+  if (root === "comfyui") {
+    const companions = await comfyCompanions(path);
+    if (companions !== null && Array.isArray(companions.groups) && companions.groups.length > 0) {
+      draft.companions = companions;
+      const group = preferredGroup(companions.groups);
+      if (group !== null) {
+        draft.templateTitle = group.title;
+        if (group.clip !== null) {
+          draft.config.clip = group.clip.loader;
+        }
+        if (group.vae !== null) {
+          draft.config.vae = group.vae.loader;
+        }
+        for (const key of ["steps", "cfgScale", "width", "height", "sizeMultiple"]) {
+          if (Number.isFinite(group.defaults?.[key])) {
+            draft[key] = group.defaults[key];
+          }
+        }
+      }
+    }
+  }
+  await openCustomEditor(null, draft);
+  setStatus("请确认 ComfyUI 组件与工作流", path);
   return { opened: true };
 }

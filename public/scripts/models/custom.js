@@ -3,8 +3,10 @@
 import { getJson, postJson } from "../core/api.js";
 import { applyPresetDefaults, loadCatalog, syncChannel } from "../generation/catalog.js";
 import { setStatus } from "../core/dom.js";
+import { setView } from "../core/views.js";
 import { state } from "../core/store.js";
 import { showToast } from "../core/toast.js";
+import { closeSettings } from "../settings/index.js";
 import { create, makeButton } from "../core/ui.js";
 import {
   customCheckbox,
@@ -26,11 +28,11 @@ async function ensureCustomData() {
     getJson("/api/workflows"),
     getJson("/api/models"),
   ]);
+  const workflowItems = Array.isArray(workflowPayload.items) ? workflowPayload.items : [];
   modelState.customView = {
     items: Array.isArray(payload.items) ? payload.items : [],
-    workflows: Array.isArray(workflowPayload.items)
-      ? workflowPayload.items.map((item) => item.name)
-      : [],
+    workflows: workflowItems.map((item) => item.name),
+    workflowItems,
   };
   modelState.baseView = models;
 }
@@ -64,34 +66,128 @@ function buildCustomForm() {
     ...(noiseSupported ? [["thenoise", "TheNoise"]] : []),
     ...(npuSupported ? [["npu", "VigenFlow（NPU）"]] : []),
   ];
+  const componentMode = source?.channel === "comfyui"
+    && (config.unet !== undefined || config.clip !== undefined || config.vae !== undefined);
   const form = create("form", "custom-model-form");
-  const grid = create("div", "custom-model-grid");
-  grid.append(
+  if (componentMode) {
+    const guide = create("section", "comfy-attach-guide");
+    guide.append(create("strong", "", "ComfyUI 组件模型说明"));
+    guide.append(create(
+      "p",
+      "hint",
+      "文件已经下载到 ComfyUI，ComfyUI Desktop 的工作流模板可以直接使用。这里只为 iGPU Draw 创建运行方式：需要同一模板的 CLIP、VAE 和一个 API 格式工作流；参数可以在高级参数中调整。",
+    ));
+    form.append(guide);
+  }
+  const basicGrid = create("div", "custom-model-grid");
+  const channelField = customSelect("通道", "channel", source?.channel ?? "comfyui", channelOptions);
+  if (componentMode) {
+    channelField.hidden = true;
+  }
+  basicGrid.append(
     textField("模型名称", "label", source?.label ?? "", "例如：SDXL Illustrious 角色模型"),
-    customSelect("通道", "channel", source?.channel ?? "comfyui", channelOptions),
-    customSelect("提示词格式", "promptStyle", source?.promptStyle ?? "natural", [
-      ["tags", "标签式"],
-      ["natural", "自然语言"],
-    ]),
+    channelField,
     textField("模型系列", "family", source?.family ?? "", "同一模型的多种运行方式填写相同系列"),
     textField("说明", "note", source?.note ?? "", "可选"),
-    numericField("步数", "steps", source?.steps ?? 20, { min: 1, max: 100, step: 1 }),
-    numericField("CFG", "cfgScale", source?.cfgScale ?? 4, { min: 0, max: 20, step: 0.1 }),
-    numericField("宽度", "width", source?.width ?? 1024, { min: 64, max: 4096, step: 16 }),
-    numericField("高度", "height", source?.height ?? 1024, { min: 64, max: 4096, step: 16 }),
-    numericField("尺寸倍数", "sizeMultiple", source?.sizeMultiple ?? 16, { min: 1, max: 128, step: 1 }),
-    numericField("最小尺寸", "minSize", source?.minSize ?? 64, { min: 1, max: 4096, step: 16 }),
-    numericField("最大尺寸", "maxSize", source?.maxSize ?? 1536, { min: 64, max: 4096, step: 16 }),
   );
-  form.append(grid);
+  form.append(basicGrid);
+
+  const advanced = create("details", "custom-advanced");
+  advanced.append(create("summary", "", "高级参数（只影响 iGPU Draw 的默认生成设置）"));
+  advanced.append(create(
+    "p",
+    "hint",
+    "这些值保存为这个运行方式的默认参数，不会修改 ComfyUI 工作流。模型没有特殊要求时保留默认值即可。",
+  ));
+  const promptStyle = customSelect("提示词格式", "promptStyle", source?.promptStyle ?? "natural", [
+    ["tags", "标签式"],
+    ["natural", "自然语言"],
+  ]);
+  promptStyle.append(create("span", "hint", "标签式适合动漫模型和触发词；自然语言适合完整句子描述。"));
+  const grid = create("div", "custom-model-grid");
+  grid.append(
+    promptStyle,
+    numericField("步数", "steps", source?.steps ?? 20, {
+      min: 1,
+      max: 100,
+      step: 1,
+      hint: "采样步数；越高越慢，常用 8 到 30 步。",
+    }),
+    numericField("CFG", "cfgScale", source?.cfgScale ?? 4, {
+      min: 0,
+      max: 20,
+      step: 0.1,
+      hint: "提示词约束强度；越高越贴近提示词，常用 1 到 7。",
+    }),
+    numericField("宽度", "width", source?.width ?? 1024, {
+      min: 64,
+      max: 4096,
+      step: 16,
+      hint: "生成图片的默认宽度。",
+    }),
+    numericField("高度", "height", source?.height ?? 1024, {
+      min: 64,
+      max: 4096,
+      step: 16,
+      hint: "生成图片的默认高度。",
+    }),
+    numericField("尺寸倍数", "sizeMultiple", source?.sizeMultiple ?? 16, {
+      min: 1,
+      max: 128,
+      step: 1,
+      hint: "宽高需要按这个倍数对齐，通常为 16 或 64。",
+    }),
+    numericField("最小尺寸", "minSize", source?.minSize ?? 64, {
+      min: 1,
+      max: 4096,
+      step: 16,
+      hint: "参数面板允许的最小边长。",
+    }),
+    numericField("最大尺寸", "maxSize", source?.maxSize ?? 1536, {
+      min: 64,
+      max: 4096,
+      step: 16,
+      hint: "参数面板允许的最大边长。",
+    }),
+  );
+  advanced.append(grid);
+  form.append(advanced);
 
   const comfy = create("fieldset", "custom-channel");
   comfy.append(create("legend", "", "ComfyUI"));
+  const companionGroups = Array.isArray(source?.companions?.groups) ? source.companions.groups : [];
+  const workflowItems = (modelState.customView?.workflowItems ?? []).filter((item) => item.valid === true);
+  const workflowOptions = (bindings) => workflowItems
+    .filter((item) => bindings.every((binding) => (item.bindings?.bindings ?? []).includes(binding)))
+    .map((item) => ({ value: item.name, label: item.name }));
+  const componentWorkflows = workflowOptions(["UNet", "CLIP", "VAE"]);
+  const componentWorkflowOptions = componentWorkflows;
   const mode = customSelect("接入方式", "comfyMode", config.checkpoint !== undefined || source?.channel !== "comfyui" ? "checkpoint" : "components", [
     ["checkpoint", "检查点 · 使用通用工作流"],
     ["components", "组件 · UNet / CLIP / VAE + 工作流"],
   ]);
+  if (componentMode) {
+    mode.hidden = true;
+  }
   comfy.append(mode);
+  const matchSection = create("div", "comfy-attach-match");
+  let templateSelect = null;
+  if (companionGroups.length > 1) {
+    const initial = companionGroups.find((group) => group.title === source?.templateTitle)?.title
+      ?? companionGroups[0].title;
+    templateSelect = customSelect(
+      "匹配模板",
+      "comfyTemplate",
+      initial,
+      companionGroups.map((group) => [group.title, group.title]),
+    );
+    matchSection.append(templateSelect);
+  } else if (companionGroups.length === 1) {
+    matchSection.append(create("p", "hint", `匹配模板：${companionGroups[0].title}`));
+  }
+  const matchStatus = create("p", "hint comfy-attach-status", "");
+  matchSection.append(matchStatus);
+  comfy.append(matchSection);
   const checkpoints = fileField(
     "检查点",
     "checkpoint",
@@ -103,23 +199,84 @@ function buildCustomForm() {
     "局部重绘工作流",
     "inpaint",
     config.inpaint ?? (config.checkpoint !== undefined ? "checkpoint-inpaint.json" : ""),
-    modelState.customView?.workflows?.map((name) => ({ value: name, label: name })) ?? [],
+    workflowOptions(["蒙版"]).length > 0 ? workflowOptions(["蒙版"]) : workflowItems.map((item) => ({ value: item.name, label: item.name })),
     "可选；检查点默认使用通用蒙版工作流",
   );
+  const defaultTextToImage = config.textToImage
+    ?? (componentWorkflowOptions.length === 1 ? componentWorkflowOptions[0].value : "");
   const components = create("div", "custom-channel-grid");
   components.append(
-    fileField("UNet", "comfyUnet", config.unet ?? "", modelFileOptions("comfyui", "diffusion_models", true), "diffusion_models 下的加载器名称"),
-    fileField("CLIP", "comfyClip", config.clip ?? "", modelFileOptions("comfyui", "text_encoders", true), "text_encoders 下的加载器名称"),
+    fileField("扩散模型（UNet）", "comfyUnet", config.unet ?? "", modelFileOptions("comfyui", "diffusion_models", true), "diffusion_models 下的加载器名称"),
+    fileField("文本编码器（CLIP）", "comfyClip", config.clip ?? "", modelFileOptions("comfyui", "text_encoders", true), "text_encoders 下的加载器名称"),
     fileField("VAE", "comfyVae", config.vae ?? "", modelFileOptions("comfyui", "vae", true), "vae 下的加载器名称"),
-    fileField("文生图工作流", "textToImage", config.textToImage ?? "", modelState.customView?.workflows?.map((name) => ({ value: name, label: name })) ?? [], "workflows 目录中的 JSON"),
-    fileField("参考图工作流", "referenceEdit", config.referenceEdit ?? "", modelState.customView?.workflows?.map((name) => ({ value: name, label: name })) ?? [], "可选"),
+    fileField("文生图工作流（API JSON）", "textToImage", defaultTextToImage, componentWorkflowOptions, "先在「工作流」页面导入 ComfyUI 导出的 API 格式 JSON"),
+    fileField("参考图工作流", "referenceEdit", config.referenceEdit ?? "", componentWorkflowOptions, "可选"),
   );
-  comfy.append(checkpoints, inpaint, components);
+  const workflowHint = componentWorkflows.length === 0
+    ? (() => {
+      const box = create("div", "comfy-attach-warning");
+      box.append(create("p", "hint", "没有识别到包含 UNet、CLIP、VAE 绑定的 API 工作流。请先在「工作流」页面导入 ComfyUI 导出的 API 格式 JSON。"));
+      box.append(makeButton("打开工作流页面", "ghost tiny", () => {
+        closeModelEditor();
+        closeSettings();
+        setView("workflows");
+      }));
+      return box;
+    })()
+    : create("p", "hint", "工作流只接受 ComfyUI 导出的 API 格式 JSON；这里列出包含 UNet、CLIP、VAE 绑定的工作流。");
+  comfy.append(checkpoints, inpaint, components, workflowHint);
+  const clipInput = components.querySelector("input[name=comfyClip]");
+  const vaeInput = components.querySelector("input[name=comfyVae]");
+  const applyTemplate = (title) => {
+    const group = companionGroups.find((item) => item.title === title) ?? companionGroups[0] ?? null;
+    if (group === null) {
+      matchStatus.textContent = "";
+      return;
+    }
+    if (clipInput !== null) {
+      clipInput.value = group.clip?.loader ?? "";
+    }
+    if (vaeInput !== null) {
+      vaeInput.value = group.vae?.loader ?? "";
+    }
+    for (const [key, inputName] of [
+      ["steps", "steps"],
+      ["cfgScale", "cfgScale"],
+      ["width", "width"],
+      ["height", "height"],
+      ["sizeMultiple", "sizeMultiple"],
+    ]) {
+      const input = form.elements[inputName];
+      if (input !== undefined && Number.isFinite(group.defaults?.[key])) {
+        input.value = String(group.defaults[key]);
+      }
+    }
+    const clipState = group.clip === null ? "无 CLIP" : group.clip.installed ? "CLIP 已下载" : "CLIP 缺失";
+    const vaeState = group.vae === null ? "无 VAE" : group.vae.installed ? "VAE 已下载" : "VAE 缺失";
+    const templateDefaults = [
+      Number.isFinite(group.defaults?.steps) ? `${group.defaults.steps} 步` : "",
+      Number.isFinite(group.defaults?.cfgScale) ? `CFG ${group.defaults.cfgScale}` : "",
+      Number.isFinite(group.defaults?.width) && Number.isFinite(group.defaults?.height)
+        ? `${group.defaults.width}×${group.defaults.height}`
+        : "",
+    ].filter((value) => value !== "").join(" · ");
+    matchStatus.textContent = `已按「${group.title}」匹配组件：${clipState} · ${vaeState}。${templateDefaults === "" ? "" : `模板默认 ${templateDefaults}。`}${group.ready ? "组件文件已齐全。" : "请先在 ComfyUI 模型库下载缺失组件。"}`;
+  };
+  if (templateSelect !== null) {
+    templateSelect.querySelector("select").addEventListener("change", (event) => {
+      applyTemplate(event.currentTarget.value);
+    });
+  }
+  if (companionGroups.length > 0) {
+    applyTemplate(templateSelect?.querySelector("select").value ?? companionGroups[0].title);
+  }
   const syncMode = () => {
     const checkpoint = mode.querySelector("select").value === "checkpoint";
     checkpoints.hidden = !checkpoint;
     inpaint.hidden = false;
+    matchSection.hidden = checkpoint;
     components.hidden = checkpoint;
+    workflowHint.hidden = checkpoint;
   };
   mode.querySelector("select").addEventListener("change", syncMode);
   syncMode();
@@ -153,7 +310,7 @@ function buildCustomForm() {
   );
   form.append(npu);
 
-  const channelSelect = grid.querySelector("select[name=channel]");
+  const channelSelect = basicGrid.querySelector("select[name=channel]");
   const syncChannelFields = () => {
     const channel = channelSelect.value;
     comfy.hidden = channel !== "comfyui";
@@ -168,9 +325,19 @@ function buildCustomForm() {
   const status = create(
     "span",
     "hint",
-    editing !== null ? `正在编辑：${editing.label}` : draft !== null ? "从模型文件接入" : "新建自定义模型",
+    editing !== null
+      ? `正在编辑：${editing.label}`
+      : draft !== null
+        ? (componentMode ? "配置 ComfyUI 运行方式" : "从模型文件接入")
+        : "新建自定义模型",
   );
-  const save = create("button", "primary small", editing === null ? "添加模型" : "保存修改");
+  const save = create(
+    "button",
+    "primary small",
+    editing === null
+      ? (componentMode ? "加入 iGPU Draw" : "添加模型")
+      : "保存修改",
+  );
   save.type = "submit";
   const cancel = makeButton("取消", "ghost small", () => {
     modelState.customEditing = null;
@@ -332,11 +499,20 @@ export async function openCustomEditor(presetId = null, draft = null) {
     }
   }
   content.append(buildCustomForm());
-  const title = editing !== null ? "编辑模型" : draft !== null ? "从模型文件接入" : "新建模型";
+  const componentDraft = draft !== null
+    && draft.channel === "comfyui"
+    && (draft.config?.unet !== undefined || draft.config?.clip !== undefined || draft.config?.vae !== undefined);
+  const title = editing !== null
+    ? "编辑模型"
+    : draft !== null
+      ? (componentDraft ? "配置 ComfyUI 运行方式" : "从模型文件接入")
+      : "新建模型";
   const hint = editing !== null
     ? editing.label
     : draft !== null
-      ? "确认模型名称、系列、运行方式与预填路径后保存。"
+      ? (componentDraft
+        ? "文件已就位；确认自动匹配的 CLIP、VAE 与 API 工作流后加入 iGPU Draw。"
+        : "确认模型名称、系列、运行方式与预填路径后保存。")
       : "把已安装的权重接入为模型的一种运行方式。";
   openModelEditor(title, hint, content);
 }

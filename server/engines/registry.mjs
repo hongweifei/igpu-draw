@@ -111,7 +111,7 @@ export const ENGINES = [
     // BUILD-INFO.txt 不只是版本号；优先找 TheNoise/version 行，找不到时
     // version.mjs 会退回第一条带语义版本的行。
     versionPattern: /thenoise[^\r\n]*?(\d+\.\d+\.\d+)/i,
-    note: "AMD ROCm / NVIDIA CUDA 指令式编辑，Anima Turbo 走这条通道",
+    note: "AMD ROCm / NVIDIA CUDA 指令式编辑",
     platforms: ["win32", "linux"],
     vendors: ["amd", "nvidia"],
     install: {

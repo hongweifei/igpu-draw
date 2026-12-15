@@ -5,7 +5,6 @@
 
 import { channelPriority, compareByChannel, hardwareProfile } from "../core/hardware.mjs";
 import { installedCheckpointPresets } from "./installed-checkpoints.mjs";
-import { comfyuiRecipePresets } from "./comfyui-recipes.mjs";
 import { customPresets } from "./custom.mjs";
 import { CHANNELS, channelLabel, findChannel, presetModelId, presetModelLabel, promptStyleLabel } from "./channels.mjs";
 import { VIGENFLOW_PRESETS } from "./presets/vigenflow.mjs";
@@ -44,7 +43,6 @@ export function allPresets() {
     ...thenoisePresets(),
     ...ryzenAiPresets(),
     ...openvinoPresets(),
-    ...comfyuiRecipePresets(),
     ...onlineGenerationPresets(),
     ...custom,
     ...installed,

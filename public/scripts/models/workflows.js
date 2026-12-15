@@ -76,7 +76,7 @@ export function buildWorkflowLibrary() {
     create(
       "p",
       "hint resource-form-note",
-      "支持 ComfyUI 的 API 格式工作流；常见 KSampler、提示词、尺寸、模型加载、参考图与蒙版节点会自动绑定。",
+      "支持 ComfyUI 的 API 格式工作流；常见 KSampler、提示词、尺寸、模型加载、参考图与蒙版节点会自动绑定。通用检查点工作流默认隐藏。",
     ),
   );
 
@@ -90,17 +90,25 @@ export function buildWorkflowLibrary() {
   fileInput.accept = ".json,application/json";
   fileInput.hidden = true;
   const importButton = makeButton("导入工作流", "primary small", () => fileInput.click());
-  toolbar.append(search, importButton);
+  const builtinToggle = create("label", "workflow-builtin-toggle");
+  const builtinCheckbox = create("input");
+  builtinCheckbox.type = "checkbox";
+  builtinToggle.append(builtinCheckbox, create("span", "", "显示内置工作流"));
+  toolbar.append(search, builtinToggle, importButton);
   body.append(toolbar, fileInput);
 
   const list = create("div", "workflow-list");
+  const empty = create(
+    "p",
+    "resource-empty",
+    "还没有导入工作流。通用检查点工作流默认隐藏，勾选“显示内置工作流”即可查看。",
+  );
+  list.append(empty);
   const workflows = modelState.workflows ?? [];
-  if (workflows.length === 0) {
-    list.append(create("p", "resource-empty", "还没有可用工作流。"));
-  }
   for (const workflow of workflows) {
     const entry = create("div", "workflow-entry");
     entry.dataset.name = workflow.name.toLowerCase();
+    entry.dataset.source = workflow.source;
     const row = create("div", "resource-file workflow-item");
     const copy = create("div", "resource-file-copy");
     copy.append(create("strong", "", workflow.name));
@@ -190,12 +198,22 @@ export function buildWorkflowLibrary() {
   }
   body.append(list);
 
-  search.addEventListener("input", () => {
+  const applyFilter = () => {
     const keyword = search.value.trim().toLowerCase();
+    let visible = 0;
     for (const entry of list.querySelectorAll(".workflow-entry")) {
-      entry.hidden = keyword !== "" && !entry.dataset.name.includes(keyword);
+      const matchesSearch = keyword === "" || entry.dataset.name.includes(keyword);
+      const matchesSource = builtinCheckbox.checked || entry.dataset.source !== "builtin";
+      entry.hidden = !matchesSearch || !matchesSource;
+      if (!entry.hidden) {
+        visible += 1;
+      }
     }
-  });
+    empty.hidden = visible > 0;
+  };
+  search.addEventListener("input", applyFilter);
+  builtinCheckbox.addEventListener("change", applyFilter);
+  applyFilter();
 
   fileInput.addEventListener("change", async () => {
     const file = fileInput.files?.[0];

@@ -466,6 +466,70 @@
   margin: 0;
 }
 
+.custom-advanced {
+  padding: 8px 10px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.custom-advanced summary {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.custom-advanced .custom-model-grid {
+  margin-top: 8px;
+}
+
+.comfy-attach-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+}
+
+.comfy-attach-guide strong {
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.comfy-attach-guide p {
+  margin: 0;
+}
+
+.comfy-attach-match {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.comfy-attach-status {
+  margin: 0;
+}
+
+.comfy-attach-warning {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 9px;
+  background: var(--danger-soft);
+  border-radius: var(--radius-sm);
+  color: var(--danger);
+}
+
+.comfy-attach-warning .hint,
+.comfy-attach-warning p {
+  margin: 0;
+  color: var(--danger);
+}
+
 .custom-channel {
   display: flex;
   flex-direction: column;
@@ -970,13 +1034,30 @@
 
 .workflow-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .workflow-toolbar .search {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
+}
+
+.workflow-builtin-toggle {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.workflow-builtin-toggle input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 .workflow-entry {

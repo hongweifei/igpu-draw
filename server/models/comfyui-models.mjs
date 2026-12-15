@@ -7,12 +7,12 @@
 // 管理，不在模型库中重复出现。
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { listTasks } from "../downloads/index.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { installUrlModel } from "./install.mjs";
-import { findModelInRoot, rootById } from "./roots.mjs";
+import { findModelInRoot, rootById, safeModelPath } from "./roots.mjs";
 import { huggingFaceEndpoints } from "./sources.mjs";
 
 const MODEL_EXTENSIONS = new Set([
@@ -247,7 +247,23 @@ function templateDirectories(home) {
       path.join(packageDirectory, "comfyui_workflow_templates", "templates"),
     );
   }
-  return [...new Set(directories)].filter((directory) => existsSync(directory));
+  const seen = new Set();
+  return [...new Set(directories)].filter((directory) => {
+    if (!existsSync(directory)) {
+      return false;
+    }
+    let real = directory;
+    try {
+      real = realpathSync(directory);
+    } catch {
+      // 路径不可解析时按原路径去重。
+    }
+    if (seen.has(real)) {
+      return false;
+    }
+    seen.add(real);
+    return true;
+  });
 }
 
 function templateRelative(directory, name) {
@@ -263,6 +279,62 @@ function templateRelative(directory, name) {
     return null;
   }
   return path.posix.join(targetDirectory, cleanName);
+}
+
+function plausibleInteger(value, minimum, maximum) {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= minimum && number <= maximum;
+}
+
+function plausibleNumber(value, minimum, maximum) {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= minimum && number <= maximum;
+}
+
+function templateDefaults(payload) {
+  const defaults = {};
+  const visit = (value) => {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        visit(item);
+      }
+      return;
+    }
+    if (value === null || typeof value !== "object") {
+      return;
+    }
+    const widgets = Array.isArray(value.widgets_values) ? value.widgets_values : null;
+    if (widgets !== null) {
+      if (value.type === "KSampler") {
+        if (defaults.steps === undefined && plausibleInteger(widgets[2], 1, 100)) {
+          defaults.steps = Number(widgets[2]);
+        }
+        if (defaults.cfgScale === undefined && plausibleNumber(widgets[3], 0, 20)) {
+          defaults.cfgScale = Number(widgets[3]);
+        }
+      }
+      if (
+        ["EmptyLatentImage", "EmptySD3LatentImage", "EmptyFlux2LatentImage"].includes(value.type)
+      ) {
+        if (defaults.width === undefined && plausibleInteger(widgets[0], 64, 4096)) {
+          defaults.width = Number(widgets[0]);
+        }
+        if (defaults.height === undefined && plausibleInteger(widgets[1], 64, 4096)) {
+          defaults.height = Number(widgets[1]);
+        }
+      }
+      if (value.type === "ResolutionSelector" && defaults.sizeMultiple === undefined) {
+        if (plausibleInteger(widgets[2], 1, 128)) {
+          defaults.sizeMultiple = Number(widgets[2]);
+        }
+      }
+    }
+    for (const child of Object.values(value)) {
+      visit(child);
+    }
+  };
+  visit(payload);
+  return defaults;
 }
 
 function collectTemplateModels(value, result) {
@@ -362,6 +434,8 @@ function readTemplateSource(home) {
   }
   const index = templateIndex(directories);
   const models = new Map();
+  const templates = [];
+  const templateSignatures = new Set();
   let templateCount = 0;
   for (const item of files) {
     let payload;
@@ -376,15 +450,21 @@ function readTemplateSource(home) {
     const tutorial = httpsUrl(meta.tutorialUrl);
     const found = [];
     collectTemplateModels(payload, found);
-    if (found.length > 0) {
-      templateCount += 1;
-    }
+    const groupModels = [];
+    const groupSeen = new Set();
     for (const model of found) {
       const url = httpsUrl(model.url);
       const relative = templateRelative(model.directory, model.name);
-      if (url === null || relative === null) {
+      if (url === null || relative === null || groupSeen.has(relative)) {
         continue;
       }
+      groupSeen.add(relative);
+      const directory = textOf(model.directory, 120);
+      groupModels.push({
+        relative,
+        name: path.posix.basename(relative),
+        directory,
+      });
       const key = `${relative}\u0000${url}`;
       const existing = models.get(key);
       if (existing !== undefined) {
@@ -400,15 +480,34 @@ function readTemplateSource(home) {
         url,
         relative,
         name: path.posix.basename(relative),
-        directory: textOf(model.directory, 120),
+        directory,
         templateTitle: title,
         templates: [title],
         reference: tutorial ?? "",
       });
     }
+    if (groupModels.length > 0) {
+      const defaults = templateDefaults(payload);
+      const signature = JSON.stringify({
+        title,
+        models: groupModels.map((model) => model.relative).sort(),
+        defaults,
+      });
+      if (!templateSignatures.has(signature)) {
+        templateSignatures.add(signature);
+        templateCount += 1;
+        templates.push({
+          title,
+          tutorialUrl: tutorial ?? "",
+          models: groupModels,
+          defaults,
+        });
+      }
+    }
   }
   const source = {
     models: [...models.values()],
+    templates,
     templateCount,
     updatedAt: Date.now(),
   };
@@ -715,6 +814,53 @@ export function comfyuiModelView() {
       task: entry.installed ? null : taskView(tasks.get(`model:comfyui:${entry.relative}`)),
     })),
   };
+}
+
+function companionView(root, model) {
+  const found = findModelInRoot(root, model.relative);
+  return {
+    relative: model.relative,
+    loader: model.relative.split("/").slice(1).join("/"),
+    name: model.name,
+    directory: lowerType(model.directory),
+    installed: found !== null,
+    installedPath: found?.file ?? "",
+  };
+}
+
+// 组件接入建议：查找所选模型文件所属的 ComfyUI 工作流模板，并列出同模板的
+// CLIP、VAE 与 LoRA 文件，供“从模型文件接入”表单自动匹配。
+export function comfyuiCompanions(relative) {
+  const root = rootById("comfyui");
+  const { relative: target } = safeModelPath(root, relative, { allowLora: true });
+  const home = comfyHome(root);
+  if (home === null) {
+    return { relative: target, groups: [] };
+  }
+  const source = readTemplateSource(home);
+  const groups = [];
+  for (const template of source.templates) {
+    if (!template.models.some((model) => model.relative === target)) {
+      continue;
+    }
+    const models = template.models.map((model) => companionView(root, model));
+    const clips = models.filter((model) => ["text_encoders", "clip"].includes(model.directory));
+    const vaes = models.filter((model) => model.directory === "vae");
+    const loras = models.filter((model) => model.directory === "loras");
+    const clip = clips[0] ?? null;
+    const vae = vaes[0] ?? null;
+    groups.push({
+      title: template.title,
+      tutorialUrl: template.tutorialUrl,
+      models,
+      clip,
+      vae,
+      loras,
+      defaults: template.defaults ?? {},
+      ready: clip !== null && vae !== null && clip.installed && vae.installed,
+    });
+  }
+  return { relative: target, groups };
 }
 
 export function comfyuiDownloadTarget(input = {}) {

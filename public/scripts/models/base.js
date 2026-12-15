@@ -65,7 +65,8 @@ function buildModelRow(item, root) {
   row.append(copy);
 
   if ((item.extra !== true || root.id === "workbench") && item.usedBy.length === 0) {
-    const attach = makeButton("接入", "ghost tiny", async () => {
+    const needsSetup = root.id === "comfyui" && item.category !== "checkpoints";
+    const attach = makeButton(needsSetup ? "配置运行方式" : "接入", "ghost tiny", async () => {
       attach.disabled = true;
       try {
         const result = await attachModelFile({
@@ -84,7 +85,9 @@ function buildModelRow(item, root) {
         showToast("模型接入失败", { detail: error.message, kind: "error" });
       }
     });
-    attach.title = `把 ${item.path} 接入为运行方式`;
+    attach.title = needsSetup
+      ? `文件已下载到 ComfyUI；如需在 iGPU Draw 中使用，请配置匹配的 CLIP、VAE 与 API 工作流`
+      : `把 ${item.path} 接入为运行方式`;
     row.append(attach);
   }
 

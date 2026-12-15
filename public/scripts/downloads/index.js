@@ -296,8 +296,9 @@ function buildTask(task) {
   }
   const target = attachTarget(task);
   if (target !== null && !attachedTasks.has(task.id)) {
-    const attach = create("button", "ghost tiny", "接入模型");
+    const attach = create("button", "ghost tiny", "在 iGPU Draw 中使用");
     attach.type = "button";
+    attach.title = "文件已下载；接入后才能在 iGPU Draw 创作画布中运行";
     attach.addEventListener("click", async () => {
       attach.disabled = true;
       const name = (target.file.split("/").filter(Boolean).pop() ?? target.file).replace(/\.[^.]+$/, "");

@@ -306,7 +306,7 @@ function buildCard(model) {
   });
   const button = create("button", "primary small", "下载到本地");
   button.type = "button";
-  const attach = create("button", "ghost tiny", "接入为模型");
+  const attach = create("button", "ghost tiny", "在 iGPU Draw 中使用");
   attach.type = "button";
   attach.hidden = true;
   const state = create("span", "site-download-state");

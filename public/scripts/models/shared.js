@@ -254,6 +254,9 @@ export function numericField(label, name, value, options) {
   input.max = String(options.max);
   input.step = String(options.step);
   field.append(input);
+  if (typeof options.hint === "string" && options.hint !== "") {
+    field.append(create("span", "hint", options.hint));
+  }
   return field;
 }
 
