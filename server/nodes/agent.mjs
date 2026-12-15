@@ -16,6 +16,9 @@ import { findPreset } from "../models/catalog.mjs";
 import { forwardingNodeInfo, nodeProvider } from "./providers.mjs";
 import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
 import { isNodeProxyPath } from "./proxy-policy.mjs";
+import { activeNodeId } from "./active.mjs";
+import { fetchNodeMetrics } from "./client.mjs";
+import { requireEnabledNode } from "./registry.mjs";
 
 const UPLOAD_SESSION_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
@@ -36,6 +39,10 @@ function runnablePreset(id) {
   }
   if ((Number.isInteger(preset.forwardDepth) ? preset.forwardDepth : 0) > MAX_NODE_FORWARD_DEPTH) {
     throw new HttpError(400, "模型转发层级超出限制");
+  }
+  const active = activeNodeId();
+  if (active !== "local" && (preset.nodeId ?? "local") !== active) {
+    throw new HttpError(400, "当前节点不是该模型所在节点，请先切换节点");
   }
   return preset;
 }
@@ -199,12 +206,13 @@ function decorateSyntheticRequest(stream, method, url, headers) {
   return stream;
 }
 
-async function runProxyHandler(request, response, url, identity) {
+async function runProxyHandler(request, response, url, identity, proxyDepth = 0) {
   try {
     const { handleApi } = await import("../api/index.mjs");
     const handled = await handleApi(request, response, url, {
       identity,
-      skipNodeProxy: true,
+      skipNodeProxy: false,
+      proxyDepth: clampForwardDepth(proxyDepth, 0),
     });
     if (!handled && !response.headersSent) {
       response.writeHead(404, {
@@ -244,7 +252,8 @@ async function executeProxyRequest(body) {
     headers,
   );
   const response = new SyntheticResponse();
-  return runProxyHandler(request, response, url, currentIdentity());
+  const proxyDepth = clampForwardDepth(body.proxyDepth, 0);
+  return runProxyHandler(request, response, url, currentIdentity(), proxyDepth);
 }
 
 function earlyUploadError(session) {
@@ -351,6 +360,7 @@ async function startUploadProxy(body) {
   const request = decorateSyntheticRequest(new PassThrough(), method, url, headers);
   const response = new SyntheticResponse();
   const identity = currentIdentity();
+  const proxyDepth = clampForwardDepth(body.proxyDepth, 0);
   const uploadId = randomUUID();
   const session = {
     id: uploadId,
@@ -366,7 +376,7 @@ async function startUploadProxy(body) {
   };
   uploadSessions.set(uploadId, session);
   scheduleUploadTimeout(session);
-  session.completion = runProxyHandler(request, response, url, identity)
+  session.completion = runProxyHandler(request, response, url, identity, proxyDepth)
     .then((result) => {
       session.done = true;
       session.result = result;
@@ -465,7 +475,15 @@ process.once("exit", () => {
 
 export async function nodeAgentRequest(method, pathname, searchParams = new URLSearchParams(), body = null) {
   if (method === "GET" && pathname === "/api/node/metrics") {
-    return collectMetrics();
+    const active = activeNodeId();
+    if (active === "local") {
+      return collectMetrics();
+    }
+    const depth = clampForwardDepth(searchParams.get("depth"));
+    if (depth <= 0) {
+      throw new HttpError(508, "节点转发层级超出限制");
+    }
+    return fetchNodeMetrics(requireEnabledNode(active), { depth: depth - 1 });
   }
   if (method === "POST" && pathname === "/api/node/proxy") {
     return handleProxyRpc(body);

@@ -13,7 +13,8 @@ import { catalogView } from "../models/catalog.mjs";
 import { withReadiness } from "../models/readiness.mjs";
 import { cancelNodeJob, fetchNodeInfo, fetchNodeJob, fetchNodeLoras, submitNodeJob } from "./client.mjs";
 import { nodeIdentity } from "./identity.mjs";
-import { presetSummary, refreshNodes, remoteNodeViews, requireEnabledNode } from "./registry.mjs";
+import { nodeCacheEntry, presetSummary, refreshNodes, remoteNodeViews, requireEnabledNode } from "./registry.mjs";
+import { activeNodeId } from "./active.mjs";
 import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
 
 export const LOCAL_NODE_ID = "local";
@@ -37,24 +38,38 @@ export async function localNodeInfo() {
   };
 }
 
-// 转发节点信息：节点对外暴露所有可执行的非在线预设，包括本机与启用子节点转发预设。
+// 转发节点信息：节点对外暴露当前节点可执行的非在线预设。
+// 本机为当前节点时包含本机与启用子节点的转发预设；当前节点为远程 B 时只暴露 B 的预设。
 // refreshDepth 限制向下刷新层数，深度为 0 时只使用已有缓存，避免节点环路递归。
 export async function forwardingNodeInfo({ refreshDepth = MAX_NODE_FORWARD_DEPTH } = {}) {
   const depth = clampForwardDepth(refreshDepth);
   if (depth > 0) {
     await refreshNodes(null, { refreshDepth: depth - 1 });
   }
+  const active = activeNodeId();
   const view = await withReadiness(catalogView(sdPaths()));
   const presets = view.presets.filter(
     (preset) => preset.channel !== "online"
       && preset.usable === true
-      && (Number.isInteger(preset.forwardDepth) ? preset.forwardDepth : 0) <= MAX_NODE_FORWARD_DEPTH,
+      && (Number.isInteger(preset.forwardDepth) ? preset.forwardDepth : 0) <= MAX_NODE_FORWARD_DEPTH
+      && (active === LOCAL_NODE_ID || (preset.nodeId ?? LOCAL_NODE_ID) === active),
   );
+  let hardware = view.hardware;
+  let backend = view.backend;
+  if (active !== LOCAL_NODE_ID) {
+    const info = nodeCacheEntry(active)?.info ?? null;
+    if (info?.hardware !== undefined && info?.hardware !== null) {
+      hardware = info.hardware;
+    }
+    if (info?.backend !== undefined && info?.backend !== null) {
+      backend = info.backend;
+    }
+  }
   return {
     node: nodeIdentity(),
-    hardware: view.hardware,
+    hardware,
     presets,
-    backend: view.backend,
+    backend,
   };
 }
 

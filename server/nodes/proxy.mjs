@@ -14,6 +14,7 @@ import {
 } from "./client.mjs";
 import { isNodeProxyPath, refreshesNodeCatalog } from "./proxy-policy.mjs";
 import { refreshNodes, requireEnabledNode } from "./registry.mjs";
+import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
 
 const PROXY_BODY_LIMIT = 64 * 1024 * 1024;
 const UPLOAD_CHUNK_SIZE = 3 * 1024 * 1024;
@@ -62,7 +63,7 @@ function cleanResponseHeaders(headers) {
   return result;
 }
 
-async function proxyUploadRequest(request, response, url, node) {
+async function proxyUploadRequest(request, response, url, node, proxyDepth = 0) {
   const controller = new AbortController();
   let uploadId = null;
   let aborted = false;
@@ -89,7 +90,7 @@ async function proxyUploadRequest(request, response, url, node) {
       path: url.pathname,
       query: url.search,
       headers: forwardRequestHeaders(request.headers),
-    }, {});
+    }, { proxyDepth });
     if (aborted) {
       throw new HttpError(499, "上传已取消");
     }
@@ -153,14 +154,19 @@ async function proxyUploadRequest(request, response, url, node) {
   }
 }
 
-export async function proxyActiveNodeRequest(request, response, url, scope) {
+export async function proxyActiveNodeRequest(request, response, url, scope, { proxyDepth = 0 } = {}) {
   const active = activeNodeId(scope);
   if (active === "local" || !isNodeProxyPath(url.pathname)) {
     return false;
   }
+  const depth = clampForwardDepth(proxyDepth, 0);
+  if (depth >= MAX_NODE_FORWARD_DEPTH) {
+    throw new HttpError(508, "节点转发层级超出限制");
+  }
+  const nextDepth = depth + 1;
   const node = requireEnabledNode(active);
   if (request.method === "POST" && url.pathname.endsWith("/import-upload")) {
-    return proxyUploadRequest(request, response, url, node);
+    return proxyUploadRequest(request, response, url, node, nextDepth);
   }
   const body = await readBodyBuffer(request, PROXY_BODY_LIMIT);
   const payload = {
@@ -170,7 +176,7 @@ export async function proxyActiveNodeRequest(request, response, url, scope) {
     headers: forwardRequestHeaders(request.headers),
     bodyBase64: body.length > 0 ? body.toString("base64") : "",
   };
-  const result = await requestNodeProxy(node, payload);
+  const result = await requestNodeProxy(node, payload, { proxyDepth: nextDepth });
   if (
     refreshesNodeCatalog(request.method, url.pathname)
     && result.status >= 200

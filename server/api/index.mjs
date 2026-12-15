@@ -74,7 +74,9 @@ export async function handleApi(request, response, url, options = {}) {
       options.skipNodeProxy !== true
       && identity !== null
       && identity.scope !== undefined
-      && await proxyActiveNodeRequest(request, response, url, identity.scope)
+      && await proxyActiveNodeRequest(request, response, url, identity.scope, {
+        proxyDepth: options.proxyDepth ?? 0,
+      })
     ) {
       return true;
     }

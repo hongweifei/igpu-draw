@@ -240,11 +240,18 @@ function normalizeProxyResponse(node, result) {
   return { status: result.status, headers, bodyBase64: result.bodyBase64 };
 }
 
+function proxyPayloadWithDepth(payload, proxyDepth) {
+  if (proxyDepth === undefined || proxyDepth === null) {
+    return payload;
+  }
+  return { ...payload, proxyDepth };
+}
+
 // 节点通用 RPC：由节点在本机执行白名单 API 并返回原始响应。
-export async function requestNodeProxy(node, payload, { signal } = {}) {
+export async function requestNodeProxy(node, payload, { signal, proxyDepth } = {}) {
   const result = await requestNode(node, "/api/node/proxy", {
     method: "POST",
-    body: payload,
+    body: proxyPayloadWithDepth(payload, proxyDepth),
     timeoutMs: 120000,
     signal,
   });
@@ -252,10 +259,10 @@ export async function requestNodeProxy(node, payload, { signal } = {}) {
 }
 
 // 分块上传代理会话：start -> chunk* -> finish / abort。
-export async function startNodeUploadProxy(node, payload, { signal } = {}) {
+export async function startNodeUploadProxy(node, payload, { signal, proxyDepth } = {}) {
   const result = await requestNode(node, "/api/node/proxy", {
     method: "POST",
-    body: { upload: "start", ...payload },
+    body: proxyPayloadWithDepth({ upload: "start", ...payload }, proxyDepth),
     timeoutMs: 30000,
     signal,
   });
@@ -302,7 +309,10 @@ export async function abortNodeUploadProxy(node, uploadId, { signal } = {}) {
   return result;
 }
 
-// 读取节点资源监控数据。
-export async function fetchNodeMetrics(node, { signal, timeoutMs = 15000 } = {}) {
-  return requestNode(node, "/api/node/metrics", { timeoutMs, signal });
+// 读取节点资源监控数据；depth 控制经活动节点继续转发时的剩余层数。
+// 顶层默认只允许首个远程节点之后继续转发 MAX_NODE_FORWARD_DEPTH - 1 层，
+// 使整条指标链路最多经过 MAX_NODE_FORWARD_DEPTH 个远程节点。
+export async function fetchNodeMetrics(node, { signal, timeoutMs = 15000, depth = MAX_NODE_FORWARD_DEPTH - 1 } = {}) {
+  const remaining = clampForwardDepth(depth);
+  return requestNode(node, `/api/node/metrics?depth=${remaining}`, { timeoutMs, signal });
 }
