@@ -5,6 +5,7 @@
 
 import { el } from "../core/dom.js";
 import { isAdmin } from "../core/session.js";
+import { startSettingsScope } from "./scope.js";
 
 const SECTIONS = new Set(["model", "directories", "runtime", "nodes", "engine", "assistant", "web", "gateway", "requests", "downloads", "members"]);
 const ADMIN_SECTIONS = new Set(["directories", "runtime", "nodes", "engine", "downloads", "members"]);
@@ -99,5 +100,6 @@ export function startSettings() {
     }
   });
   el.settingsToggle.addEventListener("click", () => openSettings("model"));
+  startSettingsScope();
   renderActive();
 }

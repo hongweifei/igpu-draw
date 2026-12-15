@@ -83,7 +83,7 @@ function renderPanel() {
 
   const head = create("div", "node-switcher-head");
   head.append(create("strong", "", "计算节点"));
-  head.append(create("span", "hint", "模型、引擎、目录、下载与结果跟随当前节点"));
+  head.append(create("span", "hint", "模型、LoRA、目录、引擎、下载、工作流与内容库结果跟随当前节点；本机运行设置、节点管理与账号设置留在协调端"));
   panel.append(head);
 
   if (error !== "") {

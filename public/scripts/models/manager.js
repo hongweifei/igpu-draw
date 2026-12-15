@@ -11,6 +11,7 @@ import { closeSettings, isSettingsSection, registerSettingsSection, showSettings
 
 function setTab(tab) {
   modelState.activeTab = tab;
+  document.dispatchEvent(new CustomEvent("model-tab-changed", { detail: tab }));
   for (const button of el.modelTabs.querySelectorAll(".resource-tab")) {
     const active = button.dataset.tab === tab;
     button.classList.toggle("active", active);

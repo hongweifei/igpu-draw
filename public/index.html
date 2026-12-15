@@ -528,43 +528,55 @@
         </span>
         <div class="settings-heading">
           <h3 id="settingsTitle">设置</h3>
-          <p class="hint">模型、引擎、助手、搜索、网关、下载申请、计算节点与成员</p>
+          <p class="hint">按当前节点、本机协调端与账号分组管理</p>
         </div>
       </div>
       <button class="icon-button" id="settingsClose" type="button" aria-label="关闭设置">×</button>
     </header>
     <div class="settings-layout">
       <aside class="settings-sidebar">
+        <div class="settings-scope-card">
+          <span class="settings-scope-caption">当前计算节点</span>
+          <select id="settingsScopeSelect" aria-label="切换当前计算节点"></select>
+          <span class="settings-scope-detail" id="settingsScopeDetail">正在读取节点…</span>
+        </div>
         <nav class="settings-nav" id="settingsNav" aria-label="设置分类">
+          <p class="settings-nav-group">当前节点</p>
           <button class="active" data-settings-section="model" type="button" aria-current="page">模型与 LoRA</button>
-          <button data-settings-section="directories" type="button" data-admin-only>目录</button>
-          <button data-settings-section="runtime" type="button" data-admin-only>运行设置</button>
-          <button data-settings-section="nodes" type="button" data-admin-only>计算节点</button>
-          <button data-settings-section="engine" type="button" data-admin-only>引擎</button>
+          <button data-settings-section="directories" type="button" data-admin-only>模型目录</button>
+          <button data-settings-section="engine" type="button" data-admin-only>推理引擎</button>
+          <button data-settings-section="downloads" type="button" data-admin-only>下载队列</button>
+          <p class="settings-nav-group">本机协调端</p>
+          <button data-settings-section="runtime" type="button" data-admin-only>本机运行设置</button>
+          <button data-settings-section="nodes" type="button" data-admin-only>节点管理</button>
+          <button data-settings-section="requests" type="button">下载申请</button>
+          <button data-settings-section="members" type="button" data-admin-only>成员与权限</button>
+          <p class="settings-nav-group">账号与全局</p>
+          <button data-settings-section="gateway" type="button">网关</button>
           <button data-settings-section="assistant" type="button">助手</button>
           <button data-settings-section="web" type="button">联网搜索</button>
-          <button data-settings-section="gateway" type="button">网关</button>
-          <button data-settings-section="requests" type="button">下载申请</button>
-          <button data-settings-section="downloads" type="button" data-admin-only>下载</button>
-          <button data-settings-section="members" type="button" data-admin-only>成员</button>
         </nav>
-        <p class="settings-sidebar-foot">内容设置按账号保存，机器级操作由管理员维护</p>
+        <p class="settings-sidebar-foot">当前节点设置作用于所选节点；本机协调端设置只作用于这台机器；账号设置跟随账号。</p>
       </aside>
       <div class="settings-content">
+        <div class="settings-scope-banner" id="settingsScopeBanner">
+          <span class="settings-scope-badge" id="settingsScopeBadge">当前节点</span>
+          <span class="settings-scope-summary" id="settingsScopeSummary">正在读取节点…</span>
+        </div>
         <section class="settings-pane" data-settings-pane="model">
           <header class="settings-pane-head">
             <div>
               <h4>模型与 LoRA</h4>
-              <p class="hint">模型运行方式、在线模型与本地文件。</p>
+              <p class="hint">模型、LoRA 与本地文件跟随当前节点；在线模型与账号配置保存在协调端。</p>
             </div>
             <div class="modal-actions">
               <button class="icon-button" id="modelRefresh" type="button" title="刷新清单" aria-label="刷新清单">↻</button>
             </div>
           </header>
           <div class="tab-strip resource-tabs" id="modelTabs" role="tablist" aria-label="资源类型">
-            <button class="tab-pill resource-tab active" data-tab="base" role="tab" aria-selected="true" type="button">模型</button>
-            <button class="tab-pill resource-tab" data-tab="loras" role="tab" aria-selected="false" type="button">LoRA</button>
-            <button class="tab-pill resource-tab" data-tab="online" role="tab" aria-selected="false" type="button">在线模型</button>
+            <button class="tab-pill resource-tab active" data-tab="base" role="tab" aria-selected="true" type="button">模型 <span class="settings-tab-scope node">节点</span></button>
+            <button class="tab-pill resource-tab" data-tab="loras" role="tab" aria-selected="false" type="button">LoRA <span class="settings-tab-scope node">节点</span></button>
+            <button class="tab-pill resource-tab" data-tab="online" role="tab" aria-selected="false" type="button">在线模型 <span class="settings-tab-scope account">账号</span></button>
           </div>
           <div class="modal-body resource-body settings-pane-body" id="modelBody"></div>
           <footer class="modal-foot settings-pane-foot">
@@ -582,7 +594,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>模型与 LoRA 目录</h4>
-              <p class="hint">配置工作台扫描的模型目录和 LoRA 目录；第一项为主目录，导入与下载写入这里。</p>
+              <p class="hint">配置当前节点扫描的模型目录和 LoRA 目录；第一项为主目录，导入与下载写入这里。</p>
             </div>
           </header>
           <div class="modal-body settings-pane-body directory-body" id="directoriesBody"></div>
@@ -598,8 +610,8 @@
         <section class="settings-pane" data-settings-pane="runtime" data-admin-only hidden>
           <header class="settings-pane-head">
             <div>
-              <h4>运行设置</h4>
-              <p class="hint">账号、反向连接、目录、下载、镜像、引擎运行参数与硬件覆盖；配置保存在本机数据库，无需环境变量。</p>
+              <h4>本机运行设置</h4>
+              <p class="hint">只修改本机协调端：账号注册、反向连接、引擎根目录、缓存、镜像与引擎启动参数。不会修改当前选中的远程节点。</p>
             </div>
           </header>
           <div class="modal-body settings-pane-body runtime-body" id="runtimeBody"></div>
@@ -615,8 +627,8 @@
         <section class="settings-pane" data-settings-pane="nodes" data-admin-only hidden>
           <header class="settings-pane-head">
             <div>
-              <h4>计算节点</h4>
-              <p class="hint">本机节点始终可用；远程节点可以直连，也可以由私有网络内的设备反向连接协调端，无需开放入站端口。节点的节点接口跟随该节点自己当前选择的计算节点；反向连接默认使用该节点首个已启用的管理员账号，直连使用节点令牌所属账号（建议管理员）。</p>
+              <h4>节点管理</h4>
+              <p class="hint">协调端维护节点列表与连接配置；当前账号的节点切换在左侧节点选择器中完成。本机节点始终可用；远程节点支持直连与反向连接。</p>
             </div>
             <div class="modal-actions">
               <button class="icon-button" id="nodesRefresh" type="button" title="刷新全部节点" aria-label="刷新全部节点">↻</button>
@@ -632,7 +644,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>推理引擎</h4>
-              <p class="hint">安装、路径与状态在各引擎卡片中管理。</p>
+              <p class="hint">管理当前节点的引擎安装、路径与状态；切换节点后这里显示对应节点的引擎。</p>
             </div>
             <div class="modal-actions">
               <button class="ghost small" id="engineCheck" type="button">检查更新</button>
@@ -647,7 +659,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>AI 助手</h4>
-              <p class="hint">选择助手模型、图像模型与提示词格式。</p>
+              <p class="hint">助手模型、图像模型与提示词格式保存在当前账号与浏览器，不随计算节点切换。</p>
             </div>
           </header>
           <form class="modal-body assistant-form settings-pane-body" id="assistantForm" novalidate>
@@ -708,7 +720,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>联网搜索</h4>
-              <p class="hint">搜索服务、个人配额与回退顺序。</p>
+              <p class="hint">账号级搜索服务、个人配额与回退顺序，不随计算节点切换。</p>
             </div>
           </header>
           <div class="modal-body web-search-body settings-pane-body" id="webSearchBody"></div>
@@ -725,7 +737,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>网关</h4>
-              <p class="hint">OpenAI 兼容接口、自动路由与令牌。</p>
+              <p class="hint">协调端全局的 OpenAI 兼容接口、自动路由与账号令牌，不随计算节点切换。</p>
             </div>
             <div class="modal-actions">
               <button class="icon-button" id="gatewayRefresh" type="button" title="刷新网关配置" aria-label="刷新网关配置">↻</button>
@@ -740,8 +752,8 @@
         <section class="settings-pane" data-settings-pane="downloads" data-admin-only hidden>
           <header class="settings-pane-head">
             <div>
-              <h4>下载</h4>
-              <p class="hint">模型、LoRA 与引擎的统一队列。</p>
+              <h4>下载队列</h4>
+              <p class="hint">当前节点的模型、LoRA 与引擎下载队列；切换节点后显示对应节点的任务。</p>
             </div>
             <div class="modal-actions">
               <button class="ghost small" id="downloadAddModel" type="button">添加模型下载</button>
@@ -768,7 +780,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>下载申请</h4>
-              <p class="hint">成员提交模型与 LoRA 下载申请；管理员审批后自动进入下载队列。</p>
+              <p class="hint">由本机协调端统一处理成员提交的模型与 LoRA 下载申请；审批后由协调端进入下载队列。</p>
             </div>
             <div class="modal-actions">
               <button class="icon-button" id="requestsRefresh" type="button" title="刷新申请" aria-label="刷新申请">↻</button>
@@ -784,7 +796,7 @@
           <header class="settings-pane-head">
             <div>
               <h4>成员与权限</h4>
-              <p class="hint">管理员可以创建账号、调整角色、停用账号、重置密码与删除账号。删除账号会同时清除它的内容、工作流与配置。</p>
+              <p class="hint">协调端账号管理，不随计算节点切换。管理员可以创建账号、调整角色、停用账号、重置密码与删除账号；删除账号会同时清除它的内容、工作流与配置。</p>
             </div>
             <div class="modal-actions">
               <button class="icon-button" id="membersRefresh" type="button" title="刷新成员" aria-label="刷新成员">↻</button>
