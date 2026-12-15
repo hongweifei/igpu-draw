@@ -7,6 +7,19 @@ import { modelState } from "./state.js";
 
 export { formatBytes } from "../core/format.js";
 
+export function componentTextWorkflow(latentType) {
+  if (latentType === "EmptyFlux2LatentImage") {
+    return "component-flux2-text-to-image.json";
+  }
+  if (latentType === "EmptyLatentImage") {
+    return "component-latent-text-to-image.json";
+  }
+  if (latentType === "EmptySD3LatentImage") {
+    return "component-sd3-text-to-image.json";
+  }
+  return "";
+}
+
 export function hideModelManager() {
   document.dispatchEvent(new CustomEvent("model-manager-close"));
 }

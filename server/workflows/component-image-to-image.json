@@ -1,0 +1,73 @@
+{
+  "meta": {
+    "unet": ["1", "unet_name"],
+    "clip": ["2", "clip_name"],
+    "vae": ["3", "vae_name"],
+    "positive": "5",
+    "negative": "6",
+    "prefix": "10",
+    "image": "4",
+    "inputs": {
+      "clipType": ["2", "type"],
+      "cfgScale": ["8", "cfg"],
+      "seed": ["8", "seed"],
+      "steps": ["8", "steps"],
+      "denoise": ["8", "denoise"]
+    },
+    "loraModel": "1",
+    "loraClip": "2"
+  },
+  "workflow": {
+    "1": {
+      "class_type": "UNETLoader",
+      "inputs": { "unet_name": "model.safetensors", "weight_dtype": "default" }
+    },
+    "2": {
+      "class_type": "CLIPLoader",
+      "inputs": { "clip_name": "clip.safetensors", "type": "stable_diffusion", "device": "default" }
+    },
+    "3": {
+      "class_type": "VAELoader",
+      "inputs": { "vae_name": "vae.safetensors" }
+    },
+    "4": {
+      "class_type": "LoadImage",
+      "inputs": { "image": "reference.png" }
+    },
+    "5": {
+      "class_type": "CLIPTextEncode",
+      "inputs": { "clip": ["2", 0], "text": "" }
+    },
+    "6": {
+      "class_type": "CLIPTextEncode",
+      "inputs": { "clip": ["2", 0], "text": "" }
+    },
+    "7": {
+      "class_type": "VAEEncode",
+      "inputs": { "pixels": ["4", 0], "vae": ["3", 0] }
+    },
+    "8": {
+      "class_type": "KSampler",
+      "inputs": {
+        "model": ["1", 0],
+        "seed": 42,
+        "steps": 20,
+        "cfg": 4,
+        "sampler_name": "euler",
+        "scheduler": "normal",
+        "positive": ["5", 0],
+        "negative": ["6", 0],
+        "latent_image": ["7", 0],
+        "denoise": 0.65
+      }
+    },
+    "9": {
+      "class_type": "VAEDecode",
+      "inputs": { "samples": ["8", 0], "vae": ["3", 0] }
+    },
+    "10": {
+      "class_type": "SaveImage",
+      "inputs": { "images": ["9", 0], "filename_prefix": "igpu-draw/component-edit" }
+    }
+  }
+}

@@ -585,12 +585,27 @@ async function runWorkflow(template, values, context, clientId) {
     }
     node.inputs[key] = value;
   };
+  const setPrompt = (nodeId, value, label) => {
+    const node = workflow[nodeId];
+    if (node === undefined) {
+      throw new Error(`工作流模板缺少${label}节点 ${nodeId}`);
+    }
+    if (Object.hasOwn(node.inputs, "text")) {
+      node.inputs.text = value;
+      return;
+    }
+    if (Object.hasOwn(node.inputs, "value")) {
+      node.inputs.value = value;
+      return;
+    }
+    throw new Error(`工作流模板的${label}节点 ${nodeId} 没有文本输入`);
+  };
 
   if (meta.positive !== undefined) {
-    setInput(meta.positive, "text", values.prompt);
+    setPrompt(meta.positive, values.prompt, "正向提示词");
   }
   if (meta.negative !== undefined) {
-    setInput(meta.negative, "text", values.negativePrompt);
+    setPrompt(meta.negative, values.negativePrompt, "负向提示词");
   }
   // inputs 逐项声明变量要写进哪个节点的哪个输入。
   // 一个变量可以同时写入多个节点，例如采样尺寸与空潜变量尺寸。
@@ -687,6 +702,7 @@ export async function generate(preset, options, context) {
     unet: config.unet,
     clip: config.clip,
     vae: config.vae,
+    clipType: config.clipType,
     denoise: options.strength,
     prompt: options.prompt,
     negativePrompt: options.negativePrompt ?? "",

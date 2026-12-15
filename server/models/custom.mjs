@@ -86,7 +86,14 @@ function channelConfig(channel, raw) {
     if (textToImage === "") {
       throw new Error("组件模式需要指定文生图工作流");
     }
+    const clipType = cleanText(source.clipType, 80);
+    if (clipType !== "" && !/^[A-Za-z0-9_]+$/.test(clipType)) {
+      throw new Error("CLIP 类型格式不正确");
+    }
     const config = { unet, clip, vae, textToImage };
+    if (clipType !== "") {
+      config.clipType = clipType;
+    }
     const reference = workflowName(source.referenceEdit, "参考图工作流");
     if (reference !== "") {
       config.referenceEdit = reference;

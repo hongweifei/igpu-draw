@@ -9,6 +9,7 @@ import { showToast } from "../core/toast.js";
 import { closeSettings } from "../settings/index.js";
 import { create, makeButton } from "../core/ui.js";
 import {
+  componentTextWorkflow,
   customCheckbox,
   customSelect,
   fileField,
@@ -69,6 +70,12 @@ function buildCustomForm() {
   const componentMode = source?.channel === "comfyui"
     && (config.unet !== undefined || config.clip !== undefined || config.vae !== undefined);
   const form = create("form", "custom-model-form");
+  form.addEventListener("invalid", () => {
+    const advanced = form.querySelector(".custom-advanced");
+    if (advanced !== null) {
+      advanced.open = true;
+    }
+  }, true);
   if (componentMode) {
     const guide = create("section", "comfy-attach-guide");
     guide.append(create("strong", "", "ComfyUI 组件模型说明"));
@@ -138,7 +145,7 @@ function buildCustomForm() {
       hint: "宽高需要按这个倍数对齐，通常为 16 或 64。",
     }),
     numericField("最小尺寸", "minSize", source?.minSize ?? 64, {
-      min: 1,
+      min: 16,
       max: 4096,
       step: 16,
       hint: "参数面板允许的最小边长。",
@@ -160,8 +167,18 @@ function buildCustomForm() {
   const workflowOptions = (bindings) => workflowItems
     .filter((item) => bindings.every((binding) => (item.bindings?.bindings ?? []).includes(binding)))
     .map((item) => ({ value: item.name, label: item.name }));
-  const componentWorkflows = workflowOptions(["UNet", "CLIP", "VAE"]);
-  const componentWorkflowOptions = componentWorkflows;
+  const componentWorkflowItems = workflowItems.filter((item) =>
+    ["UNet", "CLIP", "VAE"].every((binding) => (item.bindings?.bindings ?? []).includes(binding)));
+  const toWorkflowOptions = (items) => items.map((item) => ({ value: item.name, label: item.name }));
+  const componentWorkflows = toWorkflowOptions(componentWorkflowItems);
+  const textWorkflowOptions = toWorkflowOptions(componentWorkflowItems.filter((item) => {
+    const bindings = item.bindings?.bindings ?? [];
+    return !bindings.includes("参考图") && !bindings.includes("蒙版");
+  }));
+  const referenceWorkflowOptions = toWorkflowOptions(componentWorkflowItems.filter((item) => {
+    const bindings = item.bindings?.bindings ?? [];
+    return bindings.includes("参考图") && !bindings.includes("蒙版");
+  }));
   const mode = customSelect("接入方式", "comfyMode", config.checkpoint !== undefined || source?.channel !== "comfyui" ? "checkpoint" : "components", [
     ["checkpoint", "检查点 · 使用通用工作流"],
     ["components", "组件 · UNet / CLIP / VAE + 工作流"],
@@ -195,27 +212,43 @@ function buildCustomForm() {
     modelFileOptions("comfyui", "checkpoints", true),
     "checkpoints 下的加载器名称，例如 ponyDiffusionV6XL.safetensors",
   );
+  const defaultInpaint = config.inpaint
+    ?? (config.checkpoint !== undefined ? "checkpoint-inpaint.json" : "component-inpaint.json");
   const inpaint = fileField(
     "局部重绘工作流",
     "inpaint",
-    config.inpaint ?? (config.checkpoint !== undefined ? "checkpoint-inpaint.json" : ""),
+    defaultInpaint,
     workflowOptions(["蒙版"]).length > 0 ? workflowOptions(["蒙版"]) : workflowItems.map((item) => ({ value: item.name, label: item.name })),
-    "可选；检查点默认使用通用蒙版工作流",
+    "可选；检查点默认使用通用蒙版工作流，组件默认使用通用组件蒙版工作流",
   );
+  const recommendedTextWorkflow = textWorkflowOptions.find(
+    (option) => option.value === componentTextWorkflow(source?.templateLatentType),
+  )?.value;
   const defaultTextToImage = config.textToImage
-    ?? (componentWorkflowOptions.length === 1 ? componentWorkflowOptions[0].value : "");
+    ?? recommendedTextWorkflow
+    ?? (textWorkflowOptions.some((option) => option.value === "component-latent-text-to-image.json")
+      ? "component-latent-text-to-image.json"
+      : textWorkflowOptions.find((option) => option.value.endsWith("-text-to-image.json"))?.value)
+    ?? "";
+  const defaultReferenceEdit = config.referenceEdit
+    ?? (config.checkpoint !== undefined ? "" : "component-image-to-image.json");
   const components = create("div", "custom-channel-grid");
   components.append(
     fileField("扩散模型（UNet）", "comfyUnet", config.unet ?? "", modelFileOptions("comfyui", "diffusion_models", true), "diffusion_models 下的加载器名称"),
     fileField("文本编码器（CLIP）", "comfyClip", config.clip ?? "", modelFileOptions("comfyui", "text_encoders", true), "text_encoders 下的加载器名称"),
+    textField("CLIP 类型", "comfyClipType", config.clipType ?? "", "例如 lumina2、flux2、moss_image"),
     fileField("VAE", "comfyVae", config.vae ?? "", modelFileOptions("comfyui", "vae", true), "vae 下的加载器名称"),
-    fileField("文生图工作流（API JSON）", "textToImage", defaultTextToImage, componentWorkflowOptions, "先在「工作流」页面导入 ComfyUI 导出的 API 格式 JSON"),
-    fileField("参考图工作流", "referenceEdit", config.referenceEdit ?? "", componentWorkflowOptions, "可选"),
+    fileField("文生图工作流（API JSON）", "textToImage", defaultTextToImage, textWorkflowOptions, "通用组件工作流会自动填入；也可以导入 ComfyUI 导出的 API 格式 JSON"),
+    fileField("参考图工作流", "referenceEdit", defaultReferenceEdit, referenceWorkflowOptions, "可选；通用组件图生图工作流会直接使用"),
   );
   const workflowHint = componentWorkflows.length === 0
     ? (() => {
       const box = create("div", "comfy-attach-warning");
-      box.append(create("p", "hint", "没有识别到包含 UNet、CLIP、VAE 绑定的 API 工作流。请先在「工作流」页面导入 ComfyUI 导出的 API 格式 JSON。"));
+      box.append(create(
+        "p",
+        "hint",
+        "没有识别到包含 UNet、CLIP、VAE 绑定的 API 工作流。请在 ComfyUI 中打开目标模板，使用「导出（API）」保存 JSON，再到「工作流」页面导入；普通界面格式 JSON 不能用于运行。菜单没有「导出（API）」时，先在 ComfyUI 设置中启用开发者模式选项。",
+      ));
       box.append(makeButton("打开工作流页面", "ghost tiny", () => {
         closeModelEditor();
         closeSettings();
@@ -238,6 +271,21 @@ function buildCustomForm() {
     }
     if (vaeInput !== null) {
       vaeInput.value = group.vae?.loader ?? "";
+    }
+    const clipTypeInput = form.elements.comfyClipType;
+    if (clipTypeInput !== undefined && typeof group.defaults?.clipType === "string") {
+      clipTypeInput.value = group.defaults.clipType;
+    }
+    const workflowInput = form.elements.textToImage;
+    const templateWorkflow = typeof group.textWorkflow === "string" && group.textWorkflow !== ""
+      ? group.textWorkflow
+      : componentTextWorkflow(group.defaults?.latentType);
+    if (
+      workflowInput !== undefined
+      && templateWorkflow !== ""
+      && textWorkflowOptions.some((option) => option.value === templateWorkflow)
+    ) {
+      workflowInput.value = templateWorkflow;
     }
     for (const [key, inputName] of [
       ["steps", "steps"],
@@ -372,6 +420,7 @@ function buildCustomForm() {
         body.unet = form.elements.comfyUnet.value;
         body.clip = form.elements.comfyClip.value;
         body.vae = form.elements.comfyVae.value;
+        body.clipType = form.elements.comfyClipType.value.trim();
         body.textToImage = form.elements.textToImage.value;
         body.referenceEdit = form.elements.referenceEdit.value;
         body.inpaint = form.elements.inpaint.value;

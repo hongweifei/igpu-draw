@@ -98,6 +98,16 @@ const TYPE_LABELS = new Map([
   ["zero123", "Zero123"],
 ]);
 
+const TEMPLATE_TEXT_WORKFLOWS = new Map([
+  ["image_moss_image_base_t2i", "template-moss-image-text-to-image.json"],
+  ["image_moss_image_t2i", "template-moss-image-text-to-image.json"],
+  ["image_z_image", "template-z-image-turbo-text-to-image.json"],
+  ["image_z_image_int8", "template-z-image-turbo-text-to-image.json"],
+  ["image_z_image_turbo", "template-z-image-turbo-text-to-image.json"],
+  ["image_z_image_turbo_int8", "template-z-image-turbo-text-to-image.json"],
+  ["image_flux2_klein_text_to_image", "template-flux2-klein-text-to-image.json"],
+]);
+
 const SKIPPED_TYPES = new Set(["lora", "motion lora"]);
 
 const TEMPLATE_TYPE_LABELS = new Map([
@@ -313,15 +323,42 @@ function templateDefaults(payload) {
           defaults.cfgScale = Number(widgets[3]);
         }
       }
+      if (value.type === "Flux2Scheduler") {
+        if (defaults.steps === undefined && plausibleInteger(widgets[0], 1, 100)) {
+          defaults.steps = Number(widgets[0]);
+        }
+        if (defaults.width === undefined && plausibleInteger(widgets[1], 64, 4096)) {
+          defaults.width = Number(widgets[1]);
+        }
+        if (defaults.height === undefined && plausibleInteger(widgets[2], 64, 4096)) {
+          defaults.height = Number(widgets[2]);
+        }
+      }
+      if (value.type === "CFGGuider" && defaults.cfgScale === undefined) {
+        if (plausibleNumber(widgets[0], 0, 20)) {
+          defaults.cfgScale = Number(widgets[0]);
+        }
+      }
       if (
         ["EmptyLatentImage", "EmptySD3LatentImage", "EmptyFlux2LatentImage"].includes(value.type)
       ) {
+        if (defaults.latentType === undefined) {
+          defaults.latentType = value.type;
+        }
         if (defaults.width === undefined && plausibleInteger(widgets[0], 64, 4096)) {
           defaults.width = Number(widgets[0]);
         }
         if (defaults.height === undefined && plausibleInteger(widgets[1], 64, 4096)) {
           defaults.height = Number(widgets[1]);
         }
+      }
+      if (
+        value.type === "CLIPLoader"
+        && defaults.clipType === undefined
+        && typeof widgets[1] === "string"
+        && /^[A-Za-z0-9_]+$/.test(widgets[1])
+      ) {
+        defaults.clipType = widgets[1];
       }
       if (value.type === "ResolutionSelector" && defaults.sizeMultiple === undefined) {
         if (plausibleInteger(widgets[2], 1, 128)) {
@@ -501,6 +538,7 @@ function readTemplateSource(home) {
           tutorialUrl: tutorial ?? "",
           models: groupModels,
           defaults,
+          textWorkflow: TEMPLATE_TEXT_WORKFLOWS.get(stem) ?? null,
         });
       }
     }
@@ -857,6 +895,7 @@ export function comfyuiCompanions(relative) {
       vae,
       loras,
       defaults: template.defaults ?? {},
+      textWorkflow: template.textWorkflow ?? null,
       ready: clip !== null && vae !== null && clip.installed && vae.installed,
     });
   }

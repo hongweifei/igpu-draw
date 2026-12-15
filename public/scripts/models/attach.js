@@ -4,6 +4,7 @@ import { getJson, postJson } from "../core/api.js";
 import { setStatus } from "../core/dom.js";
 import { showToast } from "../core/toast.js";
 import { openCustomEditor, reloadAfterCustomChange } from "./custom.js";
+import { componentTextWorkflow } from "./shared.js";
 
 function fileLabel(relative) {
   const name = relative.split("/").filter(Boolean).pop() ?? relative;
@@ -71,8 +72,11 @@ function completeDefaults(group) {
 function preferredGroup(groups) {
   const complete = groups.filter((group) => completeDefaults(group));
   const textToImage = /文生图|文本生图|text to image/i;
+  const textGroups = groups.filter((group) => textToImage.test(group.title));
   return complete.find((group) => group.ready === true && textToImage.test(group.title))
     ?? complete.find((group) => textToImage.test(group.title))
+    ?? textGroups.find((group) => group.ready === true && group.clip !== null && group.vae !== null)
+    ?? textGroups.find((group) => group.clip !== null && group.vae !== null)
     ?? complete.find((group) => group.ready === true)
     ?? complete[0]
     ?? groups.find((group) => group.ready === true && group.clip !== null && group.vae !== null)
@@ -116,6 +120,17 @@ export async function attachModelFile({ root, path, label, family }) {
         if (group.vae !== null) {
           draft.config.vae = group.vae.loader;
         }
+        if (typeof group.defaults?.clipType === "string" && group.defaults.clipType !== "") {
+          draft.config.clipType = group.defaults.clipType;
+        }
+        const textWorkflow = typeof group.textWorkflow === "string" && group.textWorkflow !== ""
+          ? group.textWorkflow
+          : componentTextWorkflow(group.defaults?.latentType);
+        if (textWorkflow !== "") {
+          draft.config.textToImage = textWorkflow;
+        }
+        draft.config.referenceEdit = "component-image-to-image.json";
+        draft.config.inpaint = "component-inpaint.json";
         for (const key of ["steps", "cfgScale", "width", "height", "sizeMultiple"]) {
           if (Number.isFinite(group.defaults?.[key])) {
             draft[key] = group.defaults[key];
