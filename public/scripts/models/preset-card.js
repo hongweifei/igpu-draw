@@ -281,7 +281,7 @@ function actionsFor(preset, sources) {
   }
   actions.push({
     label: "参数",
-    onClick: () => openModelSettings(preset.id),
+    onClick: () => openModelSettings(preset.id, preset),
   });
   return actions;
 }

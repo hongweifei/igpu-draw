@@ -9,6 +9,7 @@ import { state } from "../core/store.js";
 import { showToast } from "../core/toast.js";
 import { create, makeButton } from "../core/ui.js";
 import { badge, numericField, openModelEditor, selectorField, variantLabel } from "./shared.js";
+import { modelState } from "./state.js";
 
 function stepsField(preset, profile) {
   const value = profile?.steps ?? preset.steps;
@@ -179,11 +180,15 @@ function buildModelSettingsCard(preset, refresh) {
   return card;
 }
 
-export function openModelSettings(presetId = null) {
+export function openModelSettings(presetId = null, knownPreset = null) {
   const targetId = presetId ?? state.presetId;
-  const preset = state.catalog.presets.find((item) => item.id === targetId) ?? null;
+  const preset = (knownPreset?.id === targetId ? knownPreset : null)
+    ?? state.catalog.presets.find((item) => item.id === targetId)
+    ?? modelState.baseView?.presets?.find((item) => item.id === targetId)
+    ?? null;
   if (preset === null) {
     setStatus("运行参数不可用", "先选择一个模型");
+    showToast("无法打开运行参数", { detail: "模型不存在，请刷新模型清单后重试", kind: "error" });
     return;
   }
   const show = () => {
@@ -193,5 +198,10 @@ export function openModelSettings(presetId = null) {
       buildModelSettingsCard(preset, show),
     );
   };
-  show();
+  try {
+    show();
+  } catch (error) {
+    setStatus("运行参数打开失败", error.message);
+    showToast("运行参数打开失败", { detail: error.message, kind: "error" });
+  }
 }
