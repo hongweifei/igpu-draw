@@ -91,7 +91,7 @@ export async function localNodeView() {
 }
 
 export async function allNodeViews() {
-  return [await localNodeView(), ...remoteNodeViews()];
+  return [await localNodeView(), ...remoteNodeViews({ includeToken: true })];
 }
 
 function localLoraModel(preset, override) {

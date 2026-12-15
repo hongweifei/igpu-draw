@@ -421,8 +421,9 @@ export function presetSummary(preset) {
   };
 }
 
-// 管理接口视图：令牌只暴露是否存在；本机节点由提供者模块排在前面。
-export function remoteNodeViews() {
+// 管理接口视图：默认只暴露令牌是否存在；管理员接口可读取直连节点令牌用于查看与更换。
+// 反向连接令牌只在生成或轮换时显示一次，不保存可读值。
+export function remoteNodeViews({ includeToken = false } = {}) {
   const config = readConfig();
   const cache = readCache();
   return config.nodes.map((node) => {
@@ -438,6 +439,9 @@ export function remoteNodeViews() {
       hasToken: node.transport === "link"
         ? node.linkTokenHash !== ""
         : typeof node.token === "string" && node.token !== "",
+      ...(includeToken && node.transport === "direct"
+        ? { token: typeof node.token === "string" ? node.token : "" }
+        : {}),
       status: {
         online: entry?.online === true,
         error: typeof entry?.error === "string" ? entry.error : "",

@@ -224,7 +224,7 @@ function startEdit(node) {
   transportSelect.value = transport;
   nameInput.value = node.name ?? "";
   baseUrlInput.value = node.baseUrl ?? "";
-  tokenInput.value = "";
+  tokenInput.value = transport === "direct" && typeof node.token === "string" ? node.token : "";
   tokenInput.type = "password";
   tokenInput.placeholder = "留空保留当前令牌";
   tokenInput.required = false;
@@ -251,7 +251,7 @@ function renderFormState() {
       : "保存后会生成一次性连接令牌；远程设备需要更新环境变量并重启。";
   } else {
     formHint.textContent = editing
-      ? "留空节点令牌会保留已保存的令牌；保存或刷新后同步远程模型。"
+      ? "节点令牌可直接查看、复制或替换；保存或刷新后同步远程模型。"
       : "填写运行 iGPU Draw 的另一台设备地址与网关令牌。";
   }
   baseUrlField.hidden = link;
@@ -379,6 +379,17 @@ function buildNodeCard(node) {
       });
       rotate.disabled = busy;
       actions.append(rotate);
+    } else {
+      const token = typeof node.token === "string" ? node.token : "";
+      const copyToken = makeButton("复制令牌", "ghost tiny", () => {
+        if (token === "") {
+          setStatus("该节点尚未保存节点令牌");
+          return;
+        }
+        copyText(token, "节点令牌");
+      });
+      copyToken.title = token === "" ? "尚未保存节点令牌" : "复制已保存的节点网关令牌";
+      actions.append(copyToken);
     }
     const remove = makeButton("删除", "ghost tiny danger-text", () => {
       void removeNode(node);
