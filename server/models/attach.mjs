@@ -29,7 +29,9 @@ export async function attachModelFile(body = {}) {
 
   const checkpoint = relative.slice("checkpoints/".length);
   const existing = allPresets().find(
-    (preset) => preset.channel === "comfyui" && preset.config.checkpoint === checkpoint,
+    (preset) => preset.nodeId === "local"
+      && preset.channel === "comfyui"
+      && preset.config.checkpoint === checkpoint,
   );
   if (existing !== undefined) {
     return { attached: false, existing: true, preset: existing };

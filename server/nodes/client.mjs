@@ -1,0 +1,176 @@
+// 计算节点 HTTP 客户端：所有远程节点请求在这里统一鉴权、超时与错误解析。
+//
+// 节点接口使用网关密钥作为 Bearer 令牌，错误响应保持 { error } 结构；
+// 失败统一转换成本地可读错误并携带状态码，调用方自行决定如何呈现。
+
+export class NodeClientError extends Error {
+  constructor(message, status = 502) {
+    super(message);
+    this.name = "NodeClientError";
+    this.status = status;
+  }
+}
+
+function nodeName(node) {
+  if (typeof node?.name === "string" && node.name !== "") {
+    return node.name;
+  }
+  return node?.baseUrl ?? "计算节点";
+}
+
+function errorMessage(payload, text) {
+  if (typeof payload?.error === "string" && payload.error !== "") {
+    return payload.error;
+  }
+  if (typeof payload?.error?.message === "string" && payload.error.message !== "") {
+    return payload.error.message;
+  }
+  return String(text ?? "").trim().slice(0, 200);
+}
+
+async function requestJson(node, pathname, { method = "GET", body, timeoutMs, signal, extraHeaders = {} } = {}) {
+  if (signal?.aborted) {
+    throw new NodeClientError("请求已取消", 499);
+  }
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const headers = {
+    authorization: `Bearer ${node.token ?? ""}`,
+    accept: "application/json",
+    ...extraHeaders,
+  };
+  if (method === "POST") {
+    headers["content-type"] = "application/json";
+  }
+  let response;
+  let text = "";
+  try {
+    try {
+      response = await fetch(`${node.baseUrl}${pathname}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (signal?.aborted) {
+        throw new NodeClientError("请求已取消", 499);
+      }
+      if (timedOut) {
+        throw new NodeClientError(`计算节点 ${nodeName(node)} 响应超时（${Math.round(timeoutMs / 1000)} 秒）`, 504);
+      }
+      const detail = error?.cause?.message ?? error?.message ?? String(error);
+      throw new NodeClientError(`无法连接计算节点 ${nodeName(node)}：${detail}`, 502);
+    }
+    try {
+      text = await response.text();
+    } catch (error) {
+      if (timedOut) {
+        throw new NodeClientError(`计算节点 ${nodeName(node)} 响应超时（${Math.round(timeoutMs / 1000)} 秒）`, 504);
+      }
+      throw new NodeClientError(`读取计算节点 ${nodeName(node)} 响应失败：${error?.message ?? String(error)}`, 502);
+    }
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+  let payload = null;
+  if (text !== "") {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = null;
+    }
+  }
+  if (!response.ok) {
+    const detail = errorMessage(payload, text);
+    throw new NodeClientError(
+      `计算节点 ${nodeName(node)} 返回错误（${response.status}）${detail === "" ? "" : `：${detail}`}`,
+      response.status,
+    );
+  }
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new NodeClientError(`计算节点 ${nodeName(node)} 返回了无效的 JSON`, 502);
+  }
+  return payload;
+}
+
+// 读取节点信息：节点标识、硬件与可用本地预设。
+export async function fetchNodeInfo(node, { timeoutMs = 5000, signal } = {}) {
+  const info = await requestJson(node, "/api/node/info", { timeoutMs, signal });
+  if (
+    info.node === null
+    || typeof info.node !== "object"
+    || !Array.isArray(info.presets)
+  ) {
+    throw new NodeClientError(`计算节点 ${nodeName(node)} 的节点信息格式不正确`, 502);
+  }
+  return info;
+}
+
+// 提交远程生成作业，返回远程作业标识。
+export async function submitNodeJob(node, preset, options, { signal } = {}) {
+  const payload = await requestJson(node, "/api/node/jobs", {
+    method: "POST",
+    body: { preset, options },
+    timeoutMs: 30000,
+    signal,
+  });
+  if (typeof payload.jobId !== "string" || payload.jobId === "") {
+    throw new NodeClientError(`计算节点 ${nodeName(node)} 没有返回作业标识`, 502);
+  }
+  return payload.jobId;
+}
+
+// 查询远程作业；previewVersion 为空时请求完整预览，否则只取新版本。
+export async function fetchNodeJob(node, jobId, previewVersion = null, { signal } = {}) {
+  const query = previewVersion === null || previewVersion === undefined || previewVersion === ""
+    ? ""
+    : `?preview=${encodeURIComponent(String(previewVersion))}`;
+  return requestJson(node, `/api/node/jobs/${encodeURIComponent(jobId)}${query}`, {
+    timeoutMs: 15000,
+    signal,
+  });
+}
+
+// 取消远程作业。
+export async function cancelNodeJob(node, jobId, { signal } = {}) {
+  return requestJson(node, `/api/node/jobs/${encodeURIComponent(jobId)}/cancel`, {
+    method: "POST",
+    timeoutMs: 10000,
+    signal,
+  });
+}
+
+// 代理查询节点的 LoRA 清单，分页与筛选参数原样转发。
+export async function fetchNodeLoras(node, preset, options = {}, { signal } = {}) {
+  const query = new URLSearchParams({
+    preset,
+    offset: String(options.offset ?? "0"),
+    limit: String(options.limit ?? "100"),
+    q: String(options.q ?? ""),
+  });
+  if (Array.isArray(options.selected)) {
+    for (const item of options.selected) {
+      if (typeof item === "string" && item !== "") {
+        query.append("selected", item);
+      }
+    }
+  }
+  if (typeof options.model === "string" && options.model.trim() !== "") {
+    query.set("model", options.model.trim());
+  }
+  if (options.refresh === true || options.refresh === "1") {
+    query.set("refresh", "1");
+  }
+  return requestJson(node, `/api/node/loras?${query.toString()}`, {
+    timeoutMs: 20000,
+    signal,
+  });
+}

@@ -55,7 +55,7 @@ export function safeLoraPath(value) {
 function vigenflowModelIds() {
   const ids = [];
   for (const preset of allPresets()) {
-    if (preset.channel !== "npu") {
+    if (preset.nodeId !== "local" || preset.channel !== "npu") {
       continue;
     }
     for (const id of [preset.config.model, preset.config.editModel]) {

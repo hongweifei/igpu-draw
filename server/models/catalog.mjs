@@ -13,10 +13,21 @@ import { ryzenAiPresets } from "./presets/ryzenai.mjs";
 import { onlineGenerationPresets } from "./presets/online.mjs";
 import { openvinoPresets } from "./presets/openvino.mjs";
 import { thenoisePresets } from "./presets/thenoise.mjs";
+import { remotePresets } from "../nodes/presets.mjs";
 
 export { channelLabel, presetModelId, presetModelLabel, promptStyleLabel } from "./channels.mjs";
 
-// 内置预设、在线模型与用户自定义模型合并后的完整目录。
+function localPreset(preset) {
+  return {
+    ...preset,
+    nodeId: "local",
+    nodeName: "本机",
+    nodeLocal: true,
+    local: true,
+  };
+}
+
+// 内置预设、在线模型、远程节点与用户自定义模型合并后的完整目录。
 export function allPresets() {
   const custom = customPresets();
   const attached = new Set(
@@ -27,7 +38,17 @@ export function allPresets() {
   const installed = installedCheckpointPresets().filter(
     (preset) => !attached.has(preset.config.checkpoint),
   );
-  const presets = [...VIGENFLOW_PRESETS, ...thenoisePresets(), ...ryzenAiPresets(), ...openvinoPresets(), ...comfyuiRecipePresets(), ...onlineGenerationPresets(), ...custom, ...installed];
+  const local = [
+    ...VIGENFLOW_PRESETS,
+    ...thenoisePresets(),
+    ...ryzenAiPresets(),
+    ...openvinoPresets(),
+    ...comfyuiRecipePresets(),
+    ...onlineGenerationPresets(),
+    ...custom,
+    ...installed,
+  ].map(localPreset);
+  const presets = [...local, ...remotePresets()];
   const ids = new Set();
   for (const preset of presets) {
     if (ids.has(preset.id)) {
@@ -41,7 +62,9 @@ export function allPresets() {
 // 当前 VigenFlow 模型接收的基础模型；站点下载用它判定能否注册。
 export function siteBaseModelsForModel(model) {
   const preset = allPresets().find(
-    (item) => item.channel === "npu" && (item.config.model === model || item.config.editModel === model),
+    (item) => item.nodeId === "local"
+      && item.channel === "npu"
+      && (item.config.model === model || item.config.editModel === model),
   );
   return preset?.siteBaseModels ?? [];
 }
@@ -58,6 +81,9 @@ export function findPreset(id) {
 }
 
 function presetSupportsMask(preset) {
+  if (preset.nodeLocal === false) {
+    return preset.mask === true;
+  }
   if (preset.channel === "comfyui") {
     return preset.config.inpaint !== undefined;
   }
@@ -76,6 +102,9 @@ export function presetLoraLimit(preset) {
 
 // 通道在当前预设上能接收的参考图张数。
 export function presetReferenceLimit(preset) {
+  if (preset.nodeLocal === false) {
+    return Number(preset.referenceLimit ?? preset.remote?.referenceLimit) || 0;
+  }
   const channel = findChannel(preset.channel);
   const config = preset.config;
   if (preset.channel === "npu") {
@@ -270,8 +299,19 @@ export function catalogView(backend) {
       mask: presetSupportsMask(preset),
       loraLimit: presetLoraLimit(preset),
       custom: preset.custom === true,
-      npu: preset.channel === "npu" ? preset.config : null,
+      npu: preset.npu ?? (preset.channel === "npu" ? preset.config : null),
       online: preset.online ?? null,
+      remote: preset.remote ?? null,
+      nodeId: preset.nodeId ?? "local",
+      nodeName: preset.nodeName ?? "本机",
+      nodeLocal: preset.nodeLocal !== false,
+      local: preset.nodeLocal !== false,
+      node: {
+        id: preset.nodeId ?? "local",
+        name: preset.nodeName ?? "本机",
+        local: preset.nodeLocal !== false,
+        online: preset.nodeLocal === false ? preset.remote?.online === true : true,
+      },
       fixedBatch: preset.fixedBatch === true,
     })),
     channels,

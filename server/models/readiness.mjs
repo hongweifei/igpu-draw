@@ -42,7 +42,16 @@ export async function withReadiness(view) {
     return installed.get(engineId);
   };
   for (const preset of view.presets) {
+    const local = preset.nodeLocal !== false;
     preset.platformSupported = enginePlatformSupported(preset.channel);
+    if (!local) {
+      const online = preset.remote?.online === true;
+      preset.platformSupported = online;
+      preset.engineReady = online;
+      preset.weightsReady = online;
+      preset.usable = online;
+      continue;
+    }
     if (preset.channel === "online") {
       preset.engineReady = true;
       preset.weightsReady = true;

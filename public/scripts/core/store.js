@@ -28,6 +28,7 @@ export const state = {
   loraCatalog: { items: [], total: 0, nextOffset: null },
   loraChannel: "",
   loraModel: "",
+  loraPreset: "",
   loraChecking: false,
   samplers: [],
   schedulers: [],

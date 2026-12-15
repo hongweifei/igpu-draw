@@ -129,9 +129,11 @@ function settleLoras(ticket) {
 // 的 LoRA 带进新模型；搜索与分页读取时已选条目仍会保留。
 export async function loadLoras(channel, model, { offset = 0, append = false, refresh = false, scopeChanged = false } = {}) {
   const ticket = ++requestId;
-  const switched = scopeChanged || channel !== state.loraChannel || model !== state.loraModel;
+  const presetId = currentPreset()?.id ?? "";
+  const switched = scopeChanged || channel !== state.loraChannel || model !== state.loraModel || presetId !== state.loraPreset;
   state.loraChannel = channel;
   state.loraModel = model;
+  state.loraPreset = presetId;
   if (channel === null) {
     const removed = state.loras.map((entry) => entry.label);
     state.loras = [];
@@ -151,6 +153,7 @@ export async function loadLoras(channel, model, { offset = 0, append = false, re
     const query = new URLSearchParams({
       channel,
       model,
+      preset: presetId,
       offset: String(offset),
       limit: "100",
       q: el.loraSearch.value.trim(),

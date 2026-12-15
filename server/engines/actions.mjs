@@ -85,6 +85,9 @@ export async function engineAction(id, action, body) {
     throw new Error(`未知的引擎操作：${action}`);
   }
   const preset = body.preset === undefined ? null : findPreset(body.preset);
+  if (preset !== null && (preset.nodeId !== "local" || preset.nodeLocal === false)) {
+    throw new Error("远程节点模型不由本机引擎管理");
+  }
   await backend.start(preset);
   return { id, status: "running" };
 }

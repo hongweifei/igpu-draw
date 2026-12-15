@@ -6,8 +6,8 @@
 import { el } from "../core/dom.js";
 import { isAdmin } from "../core/session.js";
 
-const SECTIONS = new Set(["model", "directories", "engine", "assistant", "web", "gateway", "requests", "downloads", "members"]);
-const ADMIN_SECTIONS = new Set(["directories", "engine", "downloads", "members"]);
+const SECTIONS = new Set(["model", "directories", "nodes", "engine", "assistant", "web", "gateway", "requests", "downloads", "members"]);
+const ADMIN_SECTIONS = new Set(["directories", "nodes", "engine", "downloads", "members"]);
 const refreshers = new Map();
 let current = "model";
 

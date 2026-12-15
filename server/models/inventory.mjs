@@ -219,7 +219,7 @@ export async function modelView({ refresh = false } = {}) {
   const scans = modelRootStats(roots);
   const hardware = hardwareProfile();
   const presets = allPresets()
-    .filter((preset) => preset.channel !== "online" && preset.onDemand !== true)
+    .filter((preset) => preset.nodeId === "local" && preset.channel !== "online" && preset.onDemand !== true)
     .sort((left, right) => compareByChannel(left, right, hardware))
     .map((preset) => presetView(preset, new Map(roots.map((root) => [root.id, root]))));
 
@@ -261,6 +261,9 @@ export async function modelFilesView({ rootId, offset = 0, limit = 100, q = "", 
     const rootsById = new Map(roots.map((item) => [item.id, item]));
     usageMap = new Map();
     for (const preset of allPresets()) {
+      if (preset.nodeId !== "local") {
+        continue;
+      }
       for (const item of presetRequirements(preset, rootsById)) {
         const key = `${item.root}:${item.path}`;
         const labels = usageMap.get(key) ?? [];

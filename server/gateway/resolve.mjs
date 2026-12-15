@@ -24,7 +24,10 @@ function fallbackRoute(routes, output) {
   if (output !== "image") {
     return matching[0];
   }
-  return matching.find((route) => route.targets[0].kind === "local") ?? matching[0];
+  const nodeTargets = matching.filter((route) => route.targets[0].kind === "node");
+  return nodeTargets.find((route) => route.targets[0].nodeId === "local")
+    ?? nodeTargets[0]
+    ?? matching[0];
 }
 
 export async function resolveRoute(scope, modelId, output) {

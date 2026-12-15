@@ -3,22 +3,36 @@ import { deleteLora, loraManagerView } from "../loras/manage.mjs";
 import { importLoraFromPath, importLoraUpload } from "../loras/import.mjs";
 import { downloadStates, searchLoras, startDownload } from "../loras/site.mjs";
 import { downloadLoras } from "../loras/vigenflow-downloads.mjs";
+import { presetChannelLoras } from "../nodes/loras.mjs";
 import { get, post, postJson } from "./define.mjs";
 
 const ADMIN = { admin: true };
 
+function loraOptions(url) {
+  return {
+    offset: url.searchParams.get("offset") ?? "0",
+    limit: url.searchParams.get("limit") ?? "100",
+    q: url.searchParams.get("q") ?? "",
+    selected: url.searchParams.getAll("selected"),
+    refresh: url.searchParams.get("refresh") === "1",
+  };
+}
+
 export const routes = [
-  get(/^\/api\/loras$/, (match, request, url) => channelLoras(
-    url.searchParams.get("channel") ?? "comfyui",
-    url.searchParams.get("model") ?? "",
-    {
-      offset: url.searchParams.get("offset") ?? "0",
-      limit: url.searchParams.get("limit") ?? "100",
-      q: url.searchParams.get("q") ?? "",
-      selected: url.searchParams.getAll("selected"),
-      refresh: url.searchParams.get("refresh") === "1",
-    },
-  )),
+  get(/^\/api\/loras$/, (match, request, url) => {
+    const preset = url.searchParams.get("preset");
+    if (preset !== null && preset !== "") {
+      return presetChannelLoras(preset, {
+        ...loraOptions(url),
+        model: url.searchParams.get("model") ?? "",
+      });
+    }
+    return channelLoras(
+      url.searchParams.get("channel") ?? "comfyui",
+      url.searchParams.get("model") ?? "",
+      loraOptions(url),
+    );
+  }),
   get(/^\/api\/loras\/manage$/, (match, request, url) => loraManagerView({
     offset: url.searchParams.get("offset") ?? "0",
     limit: url.searchParams.get("limit") ?? "100",

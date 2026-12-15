@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="styles/components/workflows.css">
 <link rel="stylesheet" href="styles/components/assistant.css">
 <link rel="stylesheet" href="styles/components/settings.css">
+<link rel="stylesheet" href="styles/components/nodes.css">
 <link rel="stylesheet" href="styles/responsive.css">
 </head>
 <body class="auth-locked">
@@ -514,7 +515,7 @@
         </span>
         <div class="settings-heading">
           <h3 id="settingsTitle">设置</h3>
-          <p class="hint">模型、引擎、助手、搜索、网关、下载申请与成员</p>
+          <p class="hint">模型、引擎、助手、搜索、网关、下载申请、计算节点与成员</p>
         </div>
       </div>
       <button class="icon-button" id="settingsClose" type="button" aria-label="关闭设置">×</button>
@@ -524,6 +525,7 @@
         <nav class="settings-nav" id="settingsNav" aria-label="设置分类">
           <button class="active" data-settings-section="model" type="button" aria-current="page">模型与 LoRA</button>
           <button data-settings-section="directories" type="button" data-admin-only>目录</button>
+          <button data-settings-section="nodes" type="button" data-admin-only>计算节点</button>
           <button data-settings-section="engine" type="button" data-admin-only>引擎</button>
           <button data-settings-section="assistant" type="button">助手</button>
           <button data-settings-section="web" type="button">联网搜索</button>
@@ -576,6 +578,22 @@
               <button class="ghost small" id="directoriesReset" type="button">恢复默认</button>
               <button class="primary small" id="directoriesSave" type="button">保存目录</button>
             </span>
+          </footer>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="nodes" data-admin-only hidden>
+          <header class="settings-pane-head">
+            <div>
+              <h4>计算节点</h4>
+              <p class="hint">本机节点始终可用；把其他运行 iGPU Draw 的设备接入为远程计算节点，节点需要提供网关令牌并允许本机访问其服务地址。</p>
+            </div>
+            <div class="modal-actions">
+              <button class="icon-button" id="nodesRefresh" type="button" title="刷新全部节点" aria-label="刷新全部节点">↻</button>
+            </div>
+          </header>
+          <div class="modal-body nodes-body settings-pane-body" id="nodesBody"></div>
+          <footer class="modal-foot settings-pane-foot">
+            <span class="hint" id="nodesStatus" role="status">正在读取计算节点…</span>
           </footer>
         </section>
 

@@ -9,7 +9,7 @@ const SUPPORTED_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const LATEST_VERSION = SUPPORTED_VERSIONS[0];
 
 const INSTRUCTIONS = [
-  "iGPU Draw 提供本地与在线图片生成。先调用 list_models 查看可用模型与标识。",
+  "iGPU Draw 提供本机节点、远程节点与在线模型的图片生成。先调用 list_models 查看可用模型与标识。",
   "生成图片使用 generate_image；参考图编辑使用 edit_image；视频使用 generate_video。",
   "generate_image 与 edit_image 支持 loras 数组，项目为 LoRA 文件相对路径、强度与可选触发词。",
   "生成结果会保存到当前账号的内容库，并可用 list_results 与 get_result 查询。",

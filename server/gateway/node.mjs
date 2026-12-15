@@ -1,4 +1,4 @@
-// 网关的本地目标：把图片请求交给现有生成作业，并读回保存后的媒体。
+// 网关的节点目标：把图片请求交给统一生成作业，并按节点标识在本机或远程执行。
 
 import { readFile } from "node:fs/promises";
 import { cleanText, sleep } from "../core/util.mjs";
@@ -95,7 +95,7 @@ async function waitForIdle(signal, timeoutMs) {
       throw new GatewayError(499, "客户端已断开", "cancelled");
     }
     if (Date.now() > deadline) {
-      throw new GatewayError(429, "本地生成队列等待超时", "rate_limit_error");
+      throw new GatewayError(429, "生成队列等待超时", "rate_limit_error");
     }
     await sleep(IDLE_POLL_MS);
   }
@@ -113,14 +113,14 @@ async function waitForJob(jobId, signal, timeoutMs) {
       return job;
     }
     if (job.status === "failed") {
-      throw new GatewayError(502, job.error ?? "本地生成失败", "upstream_error");
+      throw new GatewayError(502, job.error ?? "生成失败", "upstream_error");
     }
     if (job.status === "cancelled") {
-      throw new GatewayError(499, "本地生成已停止", "cancelled");
+      throw new GatewayError(499, "生成已停止", "cancelled");
     }
     if (Date.now() > deadline) {
       await cancelJob(jobId).catch(() => {});
-      throw new GatewayError(504, "本地生成超时", "timeout");
+      throw new GatewayError(504, "生成超时", "timeout");
     }
     await sleep(JOB_POLL_MS);
   }
@@ -144,13 +144,16 @@ async function readResultImages(result) {
   return images;
 }
 
-export async function runLocalImage(target, request) {
+export async function runNodeImage(target, request) {
   const preset = findPreset(target.id);
   if (preset === null) {
-    throw new GatewayError(404, `本地模型不存在：${target.id}`);
+    throw new GatewayError(404, `模型不存在：${target.id}`);
   }
   if (preset.channel === "online") {
-    throw new GatewayError(400, `本地目标不能是在线模型：${target.id}`);
+    throw new GatewayError(400, `节点目标不能是在线模型：${target.id}`);
+  }
+  if ((preset.nodeId ?? "local") !== (target.nodeId ?? "local")) {
+    throw new GatewayError(404, `模型不在节点上：${target.id}`);
   }
   const width = preset.fixedSize === true ? preset.width : Math.round(Number(request.width) || preset.width);
   const height = preset.fixedSize === true ? preset.height : Math.round(Number(request.height) || preset.height);
@@ -198,7 +201,7 @@ export async function runLocalImage(target, request) {
   }
   const job = await waitForJob(submitted.jobId, request.signal, timeout);
   if (job.result === null) {
-    throw new GatewayError(500, "本地生成没有写入结果", "server_error");
+    throw new GatewayError(500, "生成没有写入结果", "server_error");
   }
   return {
     images: await readResultImages(job.result),

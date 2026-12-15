@@ -23,8 +23,8 @@ import {
 
 function ryzenAiPreset(id) {
   const preset = findPreset(id);
-  if (preset.channel !== "ryzenai") {
-    throw new Error(`${preset.label} 不是 Ryzen AI 模型`);
+  if (preset.nodeId !== "local" || preset.channel !== "ryzenai") {
+    throw new Error(`${preset.label} 不是本机 Ryzen AI 模型`);
   }
   return preset;
 }
@@ -44,7 +44,7 @@ export function ryzenAiModelView() {
   const engine = findEngine("ryzenai");
   const platformSupported = engine === null || engineSupported(engine);
   const items = allPresets()
-    .filter((preset) => preset.channel === "ryzenai")
+    .filter((preset) => preset.nodeId === "local" && preset.channel === "ryzenai")
     .map((preset) => ({
       ...modelCacheStatus(preset),
       platformSupported,

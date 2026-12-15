@@ -188,7 +188,9 @@ function modelRow(model) {
     create("span", enabled ? "gateway-enabled" : "gateway-disabled", state),
   );
   copy.append(head);
-  const source = model.target === "local" ? "本地模型" : `在线模型 · ${model.provider || "未知供应商"}`;
+  const source = model.target === "node"
+    ? (model.nodeLocal ? "本机节点" : `远程节点 · ${model.nodeName || model.nodeId || "未知节点"}`)
+    : `在线模型 · ${model.provider || "未知供应商"}`;
   copy.append(create("span", "gateway-model-meta", `${source} · ${capability(model)}`));
   if (model.loraLimit > 0) {
     copy.append(create("span", "gateway-model-meta", `支持 ${model.loraLimit} 个 LoRA`));
@@ -332,12 +334,12 @@ function modelsCard() {
   }
 
   if (view.models.length === 0) {
-    card.append(create("p", "hint", "还没有可用的在线模型或本地模型。配置在线模型或准备本地模型后会自动出现。"));
+    card.append(create("p", "hint", "还没有可用的在线模型或计算节点上的模型。配置在线模型或在计算节点上准备模型后会自动出现。"));
     return card;
   }
   for (const group of [
+    { target: "node", label: "计算节点" },
     { target: "online", label: "在线模型" },
-    { target: "local", label: "本地模型" },
   ]) {
     const models = view.models.filter((model) => model.target === group.target);
     if (models.length === 0) {
@@ -360,11 +362,11 @@ function exampleCard() {
   head.append(create("span", "hint", "使用任意网关令牌调用自动路由"));
   card.append(head);
   const activeModels = view.models.filter((model) => model.enabled !== false);
-  const image = activeModels.find((model) => model.target === "local" && model.output.includes("image"))
+  const image = activeModels.find((model) => model.target === "node" && model.output.includes("image"))
     ?? activeModels.find((model) => model.output.includes("image"));
   const code = create("pre", "gateway-code");
   if (image !== undefined) {
-    const loras = image.target === "local" && image.loraLimit > 0
+    const loras = image.target === "node" && image.loraLimit > 0
       ? ', "loras": [{"file": "style/my-lora.safetensors", "weight": 0.8}]'
       : "";
     code.textContent = `curl ${BASE_URL}/images/generations \\

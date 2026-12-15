@@ -20,7 +20,7 @@ const DOWNLOAD_PATTERN = /download\s+(\S+)\s+([\d.]+)\/([\d.]+)\s*GiB/;
 export function weightModels() {
   const entries = [];
   for (const preset of allPresets()) {
-    if (preset.channel !== "npu") {
+    if (preset.nodeId !== "local" || preset.channel !== "npu") {
       continue;
     }
     for (const model of [preset.config.model, preset.config.editModel]) {

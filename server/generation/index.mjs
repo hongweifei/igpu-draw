@@ -5,6 +5,7 @@
 
 import { channelLabel, presetLoraLimit, requestRejection } from "../models/catalog.mjs";
 import { byChannel } from "../backends/index.mjs";
+import { nodeProvider } from "../nodes/providers.mjs";
 import { activeJobView, startJob } from "./jobs.mjs";
 
 const LORA_WEIGHT_MIN = -2;
@@ -40,7 +41,7 @@ export function validateLoras(preset, options) {
   }
 }
 
-export function submit(preset, options) {
+export function submit(preset, options, { persist = true } = {}) {
   if (activeJobView() !== null) {
     throw new Error("已有作业正在运行，结束或停止后再生成");
   }
@@ -54,18 +55,22 @@ export function submit(preset, options) {
   }
   validateLoras(preset, options);
 
-  const backend = byChannel(preset.channel);
+  const provider = nodeProvider(preset.nodeId ?? "local");
   return startJob({
     kind: "generate",
     channel: preset.channel,
     preset,
     options,
-    run: (context) => backend.generate(preset, options, context),
+    persist,
+    run: (context) => provider.generate(preset, options, context),
   });
 }
 
 // 单独装载模型的作业，供界面上的「装载」按钮使用。
 export function submitLoad(preset, channel) {
+  if ((preset.nodeId ?? "local") !== "local" || preset.nodeLocal === false) {
+    throw new Error("远程节点模型无需装载");
+  }
   if (preset.channel === "online") {
     throw new Error("在线模型无需装载");
   }

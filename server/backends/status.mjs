@@ -26,7 +26,8 @@ function matchSdCpp(sd) {
   if (sd.state !== "ready") {
     return null;
   }
-  return allPresets().find((preset) => preset.channel === "sd-cpp"
+  return allPresets().find((preset) => preset.nodeId === "local"
+    && preset.channel === "sd-cpp"
     && preset.recipe === sd.recipe
     && preset.config.models !== undefined
     && Object.entries(preset.config.models).every(([slot, file]) => sd.models?.[slot] === file)) ?? null;
@@ -36,7 +37,8 @@ function matchVigenflow(model) {
   if (typeof model !== "string") {
     return null;
   }
-  return allPresets().find((preset) => preset.channel === "npu"
+  return allPresets().find((preset) => preset.nodeId === "local"
+    && preset.channel === "npu"
     && (preset.config.model === model || preset.config.editModel === model)) ?? null;
 }
 

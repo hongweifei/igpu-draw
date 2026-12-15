@@ -159,7 +159,11 @@ export const TOOLS = [
       type: "object",
       properties: {
         output: { type: "string", enum: ["text", "image", "video"] },
-        target: { type: "string", enum: ["local", "online"] },
+        target: {
+          type: "string",
+          enum: ["node", "online"],
+          description: "node 为计算节点（本机或远程），online 为在线模型",
+        },
       },
       additionalProperties: false,
     },
@@ -192,12 +196,12 @@ export const TOOLS = [
   },
   {
     name: "generate_image",
-    description: "使用本地或在线模型生成图片，返回图片内容。",
+    description: "使用计算节点或在线模型生成图片，返回图片内容。",
     inputSchema: {
       type: "object",
       properties: {
         prompt: { type: "string" },
-        model: { type: "string", description: "自动模型标识，省略时优先选择本地图片模型" },
+        model: { type: "string", description: "自动模型标识，省略时优先选择本机节点的图片模型，其次远程节点" },
         negative_prompt: { type: "string" },
         size: { type: "string", description: "例如 1024x1024" },
         steps: { type: "integer", minimum: 1 },
@@ -319,7 +323,7 @@ export const TOOLS = [
   },
   {
     name: "list_loras",
-    description: "列出本地 LoRA 文件与触发词。",
+    description: "列出本机 LoRA 文件与触发词。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
 ];

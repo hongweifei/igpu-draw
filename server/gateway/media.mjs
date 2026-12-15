@@ -1,11 +1,11 @@
-// 网关的图片与视频目标：本地作业或在线模型，统一返回可写回的媒体。
+// 网关的图片与视频目标：节点作业或在线模型，统一返回可写回的媒体。
 
 import { generateOnlineModel } from "../generation/online.mjs";
 import { onlineModel } from "../models/online.mjs";
 import { findPreset } from "../models/catalog.mjs";
 import { saveGeneration } from "../results/index.mjs";
 import { GatewayError } from "./resolve.mjs";
-import { runLocalImage } from "./local.mjs";
+import { runNodeImage } from "./node.mjs";
 
 const MAX_COUNT = 4;
 
@@ -212,11 +212,11 @@ export async function routeMedia(route, body, output) {
   const errors = [];
   for (const target of route.targets) {
     try {
-      if (target.kind === "local") {
+      if (target.kind === "node") {
         if (output !== "image") {
-          throw new GatewayError(400, "本地目标只支持图片输出");
+          throw new GatewayError(400, "节点目标只支持图片输出");
         }
-        const result = await runLocalImage(target, request);
+        const result = await runNodeImage(target, request);
         return { media: result.images, result: result.result, preset: result.preset, options: result.options };
       }
       return await runOnlineTarget(target, request, output);

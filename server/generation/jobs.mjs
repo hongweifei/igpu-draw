@@ -69,7 +69,7 @@ function requireJob(id) {
   return job;
 }
 
-export function startJob({ kind, channel, preset, options, run }) {
+export function startJob({ kind, channel, preset, options, run, persist = true }) {
   const scope = currentScope();
   const job = {
     id: randomUUID(),
@@ -127,7 +127,7 @@ export function startJob({ kind, channel, preset, options, run }) {
       }
       const images = result?.images ?? [];
       const videos = result?.videos ?? [];
-      if (job.kind === "generate" && (images.length > 0 || videos.length > 0)) {
+      if (job.kind === "generate" && persist && (images.length > 0 || videos.length > 0)) {
         job.progress = { ...job.progress, stage: "saving" };
         advanceTimings(job, "saving");
         const timings = timingSnapshot(job);

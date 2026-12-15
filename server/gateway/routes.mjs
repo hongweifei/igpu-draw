@@ -1,6 +1,7 @@
-// 网关自动路由：每个在线模型与每个可直接运行的本地预设都是一条路由。
+// 网关自动路由：每个在线模型与每个可直接运行的节点预设都是一条路由。
 //
-// 在线模型使用 online/<供应商>/<模型名称>，本地模型使用 local/<通道>/<模型名称>；
+// 在线模型使用 online/<供应商>/<模型名称>；本机与远程节点统一使用
+// node/<节点标识>/<通道标识>/<模型名称>，本机节点标识固定为 local。
 // 重复标识追加数字后缀。网关始终启用，但每条路由可以按账号关闭；关闭的
 // 路由不出现在对外模型清单和请求解析中。
 
@@ -11,6 +12,7 @@ import { withReadiness } from "../models/readiness.mjs";
 import { gatewayKeys } from "./keys.mjs";
 import { gatewayRouteStats } from "./stats.mjs";
 import { disabledGatewayRoutes, globalDisabledGatewayRoutes } from "./route-settings.mjs";
+import { refreshStaleNodes } from "../nodes/registry.mjs";
 
 const CHANNEL_KEYS = {
   npu: "vigenflow",
@@ -44,10 +46,16 @@ function slug(value) {
 
 function localName(preset) {
   const channel = CHANNEL_NAMES[preset.channel];
+  const raw = preset.nodeLocal === false
+    ? String(preset.remote?.label ?? preset.label ?? "")
+    : String(preset.label ?? "");
   const label = channel === undefined
-    ? String(preset.label ?? "")
-    : String(preset.label ?? "").replace(new RegExp(`\\s*[（(]${escapeRegExp(channel)}[）)]\\s*$`), "");
-  return slug(label) || slug(preset.id) || "model";
+    ? raw
+    : raw.replace(new RegExp(`\\s*[（(]${escapeRegExp(channel)}[）)]\\s*$`), "");
+  const fallback = preset.nodeLocal === false
+    ? slug(preset.nodePresetId ?? preset.remote?.presetId ?? "")
+    : "";
+  return slug(label) || fallback || slug(preset.id) || "model";
 }
 
 function onlineName(model) {
@@ -71,23 +79,31 @@ function onlineRoute(model) {
   };
 }
 
-function localRoute(preset) {
+function nodeRoute(preset) {
   const input = ["text"];
   if (presetReferenceLimit(preset) > 0) {
     input.push("image");
   }
   const channel = CHANNEL_KEYS[preset.channel] ?? preset.channel;
+  const nodeId = preset.nodeId ?? "local";
   return {
-    id: `local/${channel}/${localName(preset)}`,
+    id: `node/${nodeId}/${channel}/${localName(preset)}`,
     label: preset.label,
     input,
     output: ["image"],
     loraLimit: presetLoraLimit(preset),
-    targets: [{ kind: "local", id: preset.id, label: preset.label }],
+    targets: [{
+      kind: "node",
+      nodeId,
+      nodeName: preset.nodeName ?? (nodeId === "local" ? "本机" : ""),
+      id: preset.id,
+      label: preset.label,
+    }],
   };
 }
 
 async function buildAutoRoutes() {
+  await refreshStaleNodes();
   const routes = [];
   const used = new Set();
   const disabled = disabledGatewayRoutes();
@@ -112,7 +128,7 @@ async function buildAutoRoutes() {
   const ready = await withReadiness({ presets: allPresets() });
   const localPresets = ready.presets.filter((preset) => preset.channel !== "online" && preset.usable === true);
   for (const preset of localPresets) {
-    const route = localRoute(preset);
+    const route = nodeRoute(preset);
     let id = route.id;
     let suffix = 2;
     while (used.has(id)) {
@@ -149,6 +165,9 @@ export function gatewayModelView(route) {
     owned_by: "igpu-draw",
     label: route.label,
     target: target.kind,
+    nodeId: target.nodeId ?? null,
+    nodeName: target.nodeName ?? null,
+    nodeLocal: target.kind === "node" ? target.nodeId === "local" : false,
     provider: route.providerName ?? "",
     input: route.input,
     output: route.output,

@@ -476,7 +476,8 @@ export async function syncChannel() {
   const preset = currentPreset();
   const channel = resolveChannel();
   const model = channel === "npu" ? channelModelId() : "";
-  const switched = channel !== state.loraChannel || model !== state.loraModel;
+  const presetId = preset?.id ?? "";
+  const switched = channel !== state.loraChannel || model !== state.loraModel || presetId !== state.loraPreset;
   const ticket = ++loraSyncTicket;
   const limit = preset === null ? 0 : (preset.loraLimit ?? 0);
   renderChannelBadge();
