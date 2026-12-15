@@ -16,7 +16,7 @@ import { collectMetrics, readCpu } from "./core/metrics.mjs";
 import { loadDirectorySettings } from "./core/directories.mjs";
 import { activeNodeId } from "./nodes/active.mjs";
 import { fetchNodeMetrics } from "./nodes/client.mjs";
-import { startNodeLinkClient } from "./nodes/link-client.mjs";
+import { startNodeLinkClient, stopNodeLinkClient } from "./nodes/link-client.mjs";
 import { requireEnabledNode } from "./nodes/registry.mjs";
 import { HOST, LORA_DIRS, MODEL_DIRS, PORT, PUBLIC_DIR } from "./core/paths.mjs";
 
@@ -97,9 +97,9 @@ server.listen(PORT, HOST, () => {
   console.log(`LoRA 目录：${LORA_DIRS.join("，")}`);
 });
 
-const nodeLinkClient = startNodeLinkClient();
+startNodeLinkClient();
 
 process.on("exit", () => {
-  nodeLinkClient?.stop();
+  stopNodeLinkClient();
   stopAll();
 });

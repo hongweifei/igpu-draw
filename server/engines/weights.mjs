@@ -7,13 +7,13 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { enqueue, taskBySubject } from "../downloads/index.mjs";
 import { allPresets } from "../models/catalog.mjs";
 import { stop as stopVigenflow, weightsDirectory, weightsRoot } from "../backends/vigenflow.mjs";
 import { killTree } from "./processes.mjs";
 import { engineHome } from "./registry.mjs";
 
-const HF_ENDPOINT = process.env.HF_ENDPOINT ?? "https://hf-mirror.com";
 const GIB = 1024 ** 3;
 const DOWNLOAD_PATTERN = /download\s+(\S+)\s+([\d.]+)\/([\d.]+)\s*GiB/;
 
@@ -137,10 +137,12 @@ function runPrepare(ctx, { directory, executable, force }) {
     if (force) {
       args.push("--force");
     }
+    const network = runtimeSettings().network;
+    const hfEndpoint = network.hfEndpoint || network.hfMirror || "https://huggingface.co";
     const child = spawn(executable, args, {
       cwd: path.dirname(executable),
       windowsHide: true,
-      env: { ...process.env, HF_ENDPOINT },
+      env: { ...process.env, HF_ENDPOINT: hfEndpoint },
     });
     const lines = [];
     let settled = false;

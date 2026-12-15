@@ -38,11 +38,9 @@ function providerCard(provider, index) {
   card.append(head, create("p", "hint", provider.note));
 
   const fields = create("div", "web-service-fields");
-  const keyHint = provider.envKeySet
-    ? `环境变量 ${provider.envKey} 已配置，可留空`
-    : provider.keyless
-      ? "可留空，使用免密钥额度"
-      : provider.id === "searxng" ? "可选访问 Token" : "必填";
+  const keyHint = provider.keyless
+    ? "可留空，使用免密钥额度"
+    : provider.id === "searxng" ? "可选访问 Token" : "必填";
   fields.append(
     field(provider.id === "searxng" ? "访问 Token" : "API Key", provider.apiKey, "password", keyHint, (value) => {
       provider.apiKey = value;

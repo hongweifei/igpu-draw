@@ -2,9 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-export IGPU_DRAW_ENGINES="${IGPU_DRAW_ENGINES:-$PWD/engines}"
-export IGPU_DRAW_DATA="${IGPU_DRAW_DATA:-$PWD/data}"
-
 if ! command -v node >/dev/null 2>&1; then
   echo "需要 Node.js 24 或更新版本" >&2
   exit 1

@@ -5,19 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 
-const DEFAULT_POLL_TIMEOUT_MS = 22000;
-const MIN_POLL_TIMEOUT_MS = 1000;
-const MAX_POLL_TIMEOUT_MS = 60000;
-
-function configuredPollTimeout() {
-  const raw = Number(process.env.IGPU_DRAW_NODE_LINK_POLL_TIMEOUT_MS);
-  if (!Number.isFinite(raw)) {
-    return DEFAULT_POLL_TIMEOUT_MS;
-  }
-  return Math.min(MAX_POLL_TIMEOUT_MS, Math.max(MIN_POLL_TIMEOUT_MS, Math.round(raw)));
-}
-
-const POLL_TIMEOUT_MS = configuredPollTimeout();
+const POLL_TIMEOUT_MS = 22000;
 const states = new Map();
 const requests = new Map();
 

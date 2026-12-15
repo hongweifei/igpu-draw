@@ -1,0 +1,47 @@
+/* 运行设置：分组表单展示机器级运行参数。 */
+
+.runtime-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.runtime-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.runtime-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.runtime-group-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.runtime-group-head strong {
+  font-size: var(--text-md);
+}
+
+.runtime-group-head .hint {
+  margin: 0;
+}
+
+.runtime-group .field-grid {
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .runtime-group .field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

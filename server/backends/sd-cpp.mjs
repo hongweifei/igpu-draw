@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { currentDirectoryRevision, LORA_DIRS, MODEL_DIR, MODEL_DIRS } from "../core/paths.mjs";
+import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { splitLoraId } from "../loras/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { executableName } from "../engines/platform.mjs";
@@ -23,8 +24,6 @@ const EXECUTABLE = executableName("sd-server");
 const REQUEST_TIMEOUT_MS = 15 * 60 * 1000;
 const START_TIMEOUT_MS = 30000;
 const POLL_INTERVAL_MS = 800;
-const MAX_VRAM = process.env.SD_MAX_VRAM ?? "10";
-const CACHE_MODE = process.env.SD_CACHE_MODE ?? "easycache";
 // 显式配置的 LoRA 目录若位于其他模型根下，也要把父目录交给 sd-server 扫描。
 function sdModelDirs() {
   const directories = [...MODEL_DIRS];
@@ -111,6 +110,7 @@ async function startAndWait() {
 }
 
 function startServer(directory) {
+  const config = runtimeSettings().sdCpp;
   const args = [
     "--listen-port",
     String(PORT),
@@ -119,15 +119,15 @@ function startServer(directory) {
     "--auto-fit",
     "on",
     "--max-vram",
-    MAX_VRAM,
+    config.maxVram,
     "--flash-attn",
     "auto",
   ];
-  for (const directory of sdModelDirs()) {
-    args.push("--model-dir", directory);
+  for (const modelDirectory of sdModelDirs()) {
+    args.push("--model-dir", modelDirectory);
   }
-  if (CACHE_MODE !== "") {
-    args.push("--cache-mode", CACHE_MODE);
+  if (config.cacheMode !== "") {
+    args.push("--cache-mode", config.cacheMode);
   }
   startedRevision = currentDirectoryRevision();
   serverProcess = spawn(path.join(directory, EXECUTABLE), args, {

@@ -505,20 +505,6 @@
   color: var(--text) !important;
 }
 
-.nodes-link-setup {
-  margin: 0;
-  padding: 12px;
-  overflow-x: auto;
-  background: var(--bg-inset);
-  border-radius: var(--radius-sm);
-  color: var(--text-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  line-height: 1.65;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .nodes-link-actions {
   display: flex;
   flex-wrap: wrap;

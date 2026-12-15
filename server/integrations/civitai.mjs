@@ -4,10 +4,9 @@
 // 请求只发往 civitai.com；允许镜像或没有令牌时按最近可用主机重试。
 
 import { sleep } from "../core/util.mjs";
+import { runtimeSettings } from "../core/runtime-settings.mjs";
 
-const API_HOSTS = process.env.CIVITAI_HOST
-  ? [process.env.CIVITAI_HOST, "civitai.red", "civitai.com"].filter((host, index, list) => list.indexOf(host) === index)
-  : ["civitai.red", "civitai.com"];
+const DEFAULT_HOSTS = ["civitai.red", "civitai.com"];
 const API_PREFIX = "/api/v1";
 const REQUEST_TIMEOUT_MS = 12000;
 const HOST_CACHE_MS = 300000;
@@ -17,16 +16,35 @@ export const PAGE_SIZE = 12;
 export const SORT_VALUES = new Set(["Highest Rated", "Most Downloaded", "Newest"]);
 export const CONTENT_VALUES = new Set(["all", "sfw", "nsfw"]);
 export const PERIOD_VALUES = new Set(["AllTime", "Year", "Month", "Week", "Day"]);
-export const TRUSTED_DOWNLOAD_HOSTS = new Set(["civitai.com", "civitai.red"]);
+
+function trustedHosts() {
+  const hosts = new Set(["civitai.com", "civitai.red"]);
+  const configured = runtimeSettings().network.civitaiHost;
+  if (configured !== "") {
+    hosts.add(configured.split(":")[0]);
+  }
+  return hosts;
+}
+
+function apiHosts() {
+  const configured = runtimeSettings().network.civitaiHost;
+  return configured === ""
+    ? [...DEFAULT_HOSTS]
+    : [configured, ...DEFAULT_HOSTS.filter((host) => host !== configured)];
+}
 
 let activeHost = null;
 let activeHostAt = 0;
 
 function hostOrder() {
+  const hosts = apiHosts();
+  const configured = runtimeSettings().network.civitaiHost;
   if (activeHost !== null && Date.now() - activeHostAt < HOST_CACHE_MS) {
-    return [activeHost, ...API_HOSTS.filter((host) => host !== activeHost)];
+    if (configured === "" || activeHost === configured) {
+      return [activeHost, ...hosts.filter((host) => host !== activeHost)];
+    }
   }
-  return API_HOSTS;
+  return hosts;
 }
 
 function errorDetail(text) {
@@ -46,7 +64,8 @@ export function activeApiHost() {
 
 // 页面链接与下载使用的主机：优先最近成功的主机，否则使用默认首选。
 export function apiHost() {
-  return activeHost ?? API_HOSTS[0];
+  const hosts = apiHosts();
+  return activeHost !== null && hosts.includes(activeHost) ? activeHost : hosts[0];
 }
 
 export async function apiJson(route, { token = "", allowMirror = false } = {}) {
@@ -110,12 +129,12 @@ export function previewImages(url, proxy) {
 
 export function downloadRequest(rawUrl, token, allowMirror) {
   const url = new URL(rawUrl);
-  const trusted = TRUSTED_DOWNLOAD_HOSTS.has(url.hostname);
+  const trusted = trustedHosts().has(url.hostname);
   if (trusted) {
     if (token !== "" && !allowMirror) {
-      url.hostname = "civitai.com";
+      url.host = "civitai.com";
     } else if (activeApiHost() !== null) {
-      url.hostname = activeApiHost();
+      url.host = activeApiHost();
     }
   }
   return { url, trusted };

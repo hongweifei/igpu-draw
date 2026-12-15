@@ -15,6 +15,7 @@ import { routes as catalogRoutes } from "./catalog.mjs";
 import { routes as directoryRoutes } from "./directories.mjs";
 import { routes as downloadRoutes } from "./downloads.mjs";
 import { routes as engineRoutes } from "./engines.mjs";
+import { routes as runtimeSettingsRoutes } from "./runtime-settings.mjs";
 import { routes as gatewayRoutes } from "./gateway.mjs";
 import { routes as onlineRoutes } from "./online.mjs";
 import { routes as generationRoutes } from "./generation.mjs";
@@ -38,6 +39,7 @@ const routes = [
   ...modelRoutes,
   ...loraRoutes,
   ...engineRoutes,
+  ...runtimeSettingsRoutes,
   ...gatewayRoutes,
   ...onlineRoutes,
   ...generationRoutes,

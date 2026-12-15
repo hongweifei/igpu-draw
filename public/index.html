@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="styles/components/workflows.css">
 <link rel="stylesheet" href="styles/components/assistant.css">
 <link rel="stylesheet" href="styles/components/settings.css">
+<link rel="stylesheet" href="styles/components/runtime.css">
 <link rel="stylesheet" href="styles/components/nodes.css">
 <link rel="stylesheet" href="styles/responsive.css">
 </head>
@@ -537,6 +538,7 @@
         <nav class="settings-nav" id="settingsNav" aria-label="设置分类">
           <button class="active" data-settings-section="model" type="button" aria-current="page">模型与 LoRA</button>
           <button data-settings-section="directories" type="button" data-admin-only>目录</button>
+          <button data-settings-section="runtime" type="button" data-admin-only>运行设置</button>
           <button data-settings-section="nodes" type="button" data-admin-only>计算节点</button>
           <button data-settings-section="engine" type="button" data-admin-only>引擎</button>
           <button data-settings-section="assistant" type="button">助手</button>
@@ -589,6 +591,23 @@
             <span class="modal-foot-actions">
               <button class="ghost small" id="directoriesReset" type="button">恢复默认</button>
               <button class="primary small" id="directoriesSave" type="button">保存目录</button>
+            </span>
+          </footer>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="runtime" data-admin-only hidden>
+          <header class="settings-pane-head">
+            <div>
+              <h4>运行设置</h4>
+              <p class="hint">账号、反向连接、目录、下载、镜像、引擎运行参数与硬件覆盖；配置保存在本机数据库，无需环境变量。</p>
+            </div>
+          </header>
+          <div class="modal-body settings-pane-body runtime-body" id="runtimeBody"></div>
+          <footer class="modal-foot settings-pane-foot">
+            <span class="hint" id="runtimeStatus" role="status">正在读取运行设置…</span>
+            <span class="modal-foot-actions">
+              <button class="ghost small" id="runtimeReset" type="button">恢复默认</button>
+              <button class="primary small" id="runtimeSave" type="button">保存运行设置</button>
             </span>
           </footer>
         </section>

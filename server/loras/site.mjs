@@ -1,7 +1,7 @@
 // Civitai LoRA 站点：搜索、版本详情、下载与 VigenFlow 清单注册。
 //
 // 搜索默认经 civitai.red 透明镜像转发，镜像不可用时改用 civitai.com；
-// 成功的主机会缓存，也可以用 CIVITAI_HOST 指定首选主机。下载写入 iGPU Draw
+// 成功的主机会缓存，也可以在运行设置中指定首选 Civitai 主机。下载写入 iGPU Draw
 // loras 目录下的 civitai 子目录，文件按发行方给出的 SHA-256 校验并检查
 // safetensors 头部，然后在旁边写一份 iGPU Draw 元数据。当前通道是 VigenFlow
 // 时，清单里权重齐全的版本直接复用；清单条目缺权重时作为可下载版本返回，

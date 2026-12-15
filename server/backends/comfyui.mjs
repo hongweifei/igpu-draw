@@ -17,7 +17,7 @@ import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import { hardwareProfile } from "../core/hardware.mjs";
 import { TMP_DIR } from "../core/paths.mjs";
-import { readMachineSetting } from "../core/machine-settings.mjs";
+import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { loadWorkflow } from "../workflows/index.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { IS_WINDOWS, venvLayout } from "../engines/platform.mjs";
@@ -36,35 +36,10 @@ const POLL_INTERVAL_MS = 700;
 const WORKFLOW_TIMEOUT_MS = 15 * 60 * 1000;
 const CACHE_DIR = path.join(TMP_DIR, "comfyui-cache");
 const LOG_FILE = path.join(TMP_DIR, "comfyui.log");
-const ATTENTION_MODES = new Set(["pytorch", "ck", "auto"]);
 
 function readLaunchConfig() {
-  const saved = readMachineSetting("comfyui", {});
-  if (saved === null || typeof saved !== "object" || Array.isArray(saved)) {
-    throw new Error("ComfyUI 启动设置格式不正确");
-  }
-  const attention = String(process.env.COMFYUI_ATTENTION ?? saved.attention ?? "auto").toLowerCase();
-  const savedCache = saved.easyCache !== null && typeof saved.easyCache === "object" ? saved.easyCache : {};
-  const clamp = (value, fallback, minimum, maximum) => {
-    const number = Number(value);
-    return Number.isFinite(number) ? Math.min(maximum, Math.max(minimum, number)) : fallback;
-  };
-  return {
-    attention: ATTENTION_MODES.has(attention) ? attention : "auto",
-    fast: process.env.COMFYUI_FAST === "1" || saved.fast === true,
-    triton: process.env.COMFYUI_TRITON === "1" || saved.triton === true,
-    asyncOffload: Number.isInteger(saved.asyncOffload) && saved.asyncOffload >= 0 ? saved.asyncOffload : null,
-    easyCache: {
-      enabled: process.env.COMFYUI_EASY_CACHE === "1" || savedCache.enabled === true,
-      kind: process.env.COMFYUI_CACHE_KIND === "lazy" || savedCache.kind === "lazy" ? "lazy" : "easy",
-      threshold: clamp(savedCache.threshold, 0.2, 0, 3),
-      startPercent: clamp(savedCache.startPercent, 0.15, 0, 1),
-      endPercent: clamp(savedCache.endPercent, 0.95, 0, 1),
-    },
-  };
+  return runtimeSettings().comfyui;
 }
-
-const launchConfig = readLaunchConfig();
 
 function launchArgs(backend) {
   const args = ["main.py", "--port", String(PORT), "--enable-manager", "--preview-method", "auto"];
@@ -113,6 +88,7 @@ function launchEnv(backend) {
 export function accelerationProfile() {
   const home = engineHome(engineId);
   const backend = displayBackend(home);
+  const config = readLaunchConfig();
   return {
     backend,
     backendSource: backendOverride() !== null ? "override" : backendCache.has(home) ? "detected" : "hardware",
@@ -122,7 +98,7 @@ export function accelerationProfile() {
     fast: resolvedFast(backend),
     triton: resolvedTriton(backend),
     asyncOffload: resolvedAsyncOffload(backend),
-    easyCache: launchConfig.easyCache,
+    easyCache: config.easyCache,
     log: LOG_FILE,
     cache: CACHE_DIR,
   };
@@ -198,8 +174,8 @@ function displayBackend(home) {
 }
 
 function backendOverride() {
-  const value = String(process.env.IGPU_DRAW_COMFYUI_BACKEND ?? "").trim().toLowerCase();
-  return Object.hasOwn(BACKEND_LABELS, value) && value !== "unknown" ? value : null;
+  const value = runtimeSettings().comfyui.backend;
+  return value !== "auto" && Object.hasOwn(BACKEND_LABELS, value) ? value : null;
 }
 
 // ComfyUI 实际安装的 PyTorch 决定加速后端；系统里同时有核显与独显时，
@@ -264,22 +240,23 @@ function torchBackend(home) {
 }
 
 function resolvedAttention(backend) {
-  if (launchConfig.attention === "ck") {
+  const config = readLaunchConfig();
+  if (config.attention === "ck") {
     return backend === "rocm" ? "ck" : "auto";
   }
-  return launchConfig.attention === "pytorch" ? "pytorch" : "auto";
+  return config.attention === "pytorch" ? "pytorch" : "auto";
 }
 
 function resolvedFast(backend) {
-  return launchConfig.fast && (backend === "cuda" || backend === "rocm");
+  return readLaunchConfig().fast && (backend === "cuda" || backend === "rocm");
 }
 
 function resolvedTriton(backend) {
-  return launchConfig.triton && (backend === "cuda" || backend === "rocm");
+  return readLaunchConfig().triton && (backend === "cuda" || backend === "rocm");
 }
 
 function resolvedAsyncOffload(backend) {
-  return backend === "rocm" ? launchConfig.asyncOffload : null;
+  return backend === "rocm" ? readLaunchConfig().asyncOffload : null;
 }
 
 export async function ensure(context = null) {
@@ -645,7 +622,7 @@ async function runWorkflow(template, values, context, clientId) {
   }
   applyGgufLoaders(workflow, meta, values);
   const modelOutput = applyLoras(workflow, meta, values.loras ?? []);
-  applyEasyCache(workflow, modelOutput.model, launchConfig.easyCache);
+  applyEasyCache(workflow, modelOutput.model, readLaunchConfig().easyCache);
 
   if (context.cancelled) {
     throw new Error("作业已取消");

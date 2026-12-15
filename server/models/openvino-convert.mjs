@@ -179,7 +179,7 @@ function runConversion(ctx, model, output) {
     (line) => conversionProgress(ctx, line),
     {
       ...process.env,
-      HF_ENDPOINT: process.env.HF_ENDPOINT ?? huggingFaceEndpoints()[0],
+      HF_ENDPOINT: huggingFaceEndpoints()[0],
     },
   );
 }

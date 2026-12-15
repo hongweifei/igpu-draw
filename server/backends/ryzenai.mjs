@@ -13,7 +13,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DATA_DIR, RYZENAI_CA_PATH, RYZENAI_MODELS_DIR, TMP_DIR } from "../core/paths.mjs";
+import { DATA_DIR, RYZENAI_CA_PATH, TMP_DIR } from "../core/paths.mjs";
+import { ryzenaiModelsRoot } from "../core/runtime-settings.mjs";
 import { requireEngine } from "../engines/registry.mjs";
 import { ryzenAiEnvironment } from "../engines/ryzenai.mjs";
 import { killTree } from "../engines/processes.mjs";
@@ -23,7 +24,6 @@ export const channel = "ryzenai";
 export const engineId = "ryzenai";
 
 const TMP_ROOT = path.join(TMP_DIR, "ryzenai");
-const MODELS_ROOT = RYZENAI_MODELS_DIR;
 const CA_BUNDLE = RYZENAI_CA_PATH;
 const CA_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
@@ -72,6 +72,10 @@ export async function start() {
 
 export async function load() {
   throw new Error("Ryzen AI 按需运行，无需装载模型");
+}
+
+function modelsRoot() {
+  return ryzenaiModelsRoot();
 }
 
 function environment() {
@@ -130,7 +134,7 @@ function processEnvironment(install) {
     PATH: `${path.join(install.venv, "Scripts")}${path.delimiter}${process.env.PATH ?? ""}`,
     PYTHONIOENCODING: "utf-8",
     PYTHONUNBUFFERED: "1",
-    RYZENAI_GENAI_SD_MODELS_ROOT: MODELS_ROOT,
+    RYZENAI_GENAI_SD_MODELS_ROOT: modelsRoot(),
   };
   delete env.PYTHONHOME;
   const caBundle = windowsCaBundle();
@@ -139,7 +143,7 @@ function processEnvironment(install) {
     env.REQUESTS_CA_BUNDLE = caBundle;
     env.CURL_CA_BUNDLE = caBundle;
   }
-  mkdirSync(MODELS_ROOT, { recursive: true });
+  mkdirSync(modelsRoot(), { recursive: true });
   return env;
 }
 
@@ -209,7 +213,7 @@ function snapshotFileCount(directory) {
 
 export function modelCacheStatus(preset) {
   const modelId = preset.config.modelId;
-  const directory = path.join(MODELS_ROOT, modelId.replace("/", "_"));
+  const directory = path.join(modelsRoot(), modelId.replace("/", "_"));
   const exists = existsSync(directory);
   const metrics = exists ? cacheMetrics(directory) : { bytes: 0, metadata: 0, payload: false };
   const files = exists ? snapshotFileCount(directory) : 0;
@@ -260,7 +264,7 @@ export function startModelInstall(preset, options = {}) {
     return { ...current, install: null };
   }
   const install = environment();
-  mkdirSync(MODELS_ROOT, { recursive: true });
+  mkdirSync(modelsRoot(), { recursive: true });
   const state = {
     id: preset.id,
     running: true,
@@ -329,7 +333,7 @@ export async function deleteModelCache(preset) {
   if (state !== undefined && state.running) {
     throw new Error("模型正在下载，先取消下载");
   }
-  await rm(path.join(MODELS_ROOT, preset.config.modelId.replace("/", "_")), {
+  await rm(path.join(modelsRoot(), preset.config.modelId.replace("/", "_")), {
     recursive: true,
     force: true,
   });
@@ -341,7 +345,7 @@ export function openModelDirectory(preset) {
   if (process.platform !== "win32") {
     throw new Error("当前系统不支持自动打开资源管理器");
   }
-  const directory = path.join(MODELS_ROOT, preset.config.modelId.replace("/", "_"));
+  const directory = path.join(modelsRoot(), preset.config.modelId.replace("/", "_"));
   if (!existsSync(directory)) {
     throw new Error("模型尚未下载，没有可打开的目录");
   }

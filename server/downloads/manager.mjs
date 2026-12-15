@@ -14,9 +14,9 @@ import path from "node:path";
 import { db, transaction } from "../core/database.mjs";
 import { revealPath } from "../core/platform.mjs";
 import { validatorFor } from "../core/safetensors.mjs";
+import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { downloadFromMirrors } from "./transfer.mjs";
 
-const MAX_NETWORK = Math.max(1, Number(process.env.DOWNLOAD_NETWORK_CONCURRENCY ?? 2));
 const MAX_PROCESS = 1;
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
 const STALE_INTERRUPTION = "服务重启，任务已中断";
@@ -424,12 +424,13 @@ function startTask(task) {
 }
 
 function pump() {
+  const maxNetwork = runtimeSettings().network.downloadConcurrency;
   for (const task of tasks.values()) {
     if (task.status !== "queued" || task.restored) {
       continue;
     }
     if (task.network) {
-      if (activeNetwork >= MAX_NETWORK) {
+      if (activeNetwork >= maxNetwork) {
         continue;
       }
       activeNetwork += 1;

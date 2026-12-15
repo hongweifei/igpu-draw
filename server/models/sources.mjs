@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { KNOWN_SOURCES } from "./known-sources.mjs";
 import { thenoiseSources } from "./presets/thenoise.mjs";
-import { expandHome } from "../core/platform.mjs";
+import { modelCacheRoot, runtimeSettings } from "../core/runtime-settings.mjs";
 
 export const MODEL_SOURCES = [...thenoiseSources(), ...KNOWN_SOURCES];
 
@@ -39,7 +39,7 @@ function repositoryUrl(provider, repo, revision, file) {
     )}&FilePath=${encodeURIComponent(cleanFile)}`;
   }
   if (provider === "huggingface") {
-    const endpoint = (process.env.HF_ENDPOINT ?? "https://huggingface.co").replace(/\/+$/, "");
+    const endpoint = (runtimeSettings().network.hfEndpoint || "https://huggingface.co").replace(/\/+$/, "");
     return `${endpoint}/${encodePath(cleanRepo)}/resolve/${encodeURIComponent(cleanRevision)}/${encodePath(cleanFile)}`;
   }
   throw new Error("未知的模型仓库来源");
@@ -52,8 +52,9 @@ export function sourceUrl(source) {
 }
 
 export function huggingFaceEndpoints() {
-  const configured = String(process.env.HF_ENDPOINT ?? "").trim().replace(/\/+$/, "");
-  const mirror = String(process.env.HF_MIRROR ?? "https://hf-mirror.com").trim().replace(/\/+$/, "");
+  const network = runtimeSettings().network;
+  const configured = network.hfEndpoint.trim().replace(/\/+$/, "");
+  const mirror = network.hfMirror.trim().replace(/\/+$/, "");
   return [...new Set([configured, mirror, "https://huggingface.co"].filter((value) => value !== ""))];
 }
 
@@ -79,18 +80,9 @@ export function sourceUrls(source) {
   return repositoryUrls(provider, source.repo, revision, source.file);
 }
 
-function configuredCacheRoot(value) {
-  const text = typeof value === "string" ? value.trim() : "";
-  if (text === "") {
-    return null;
-  }
-  return path.resolve(expandHome(text));
-}
-
 function cacheRoots() {
   const roots = [
-    configuredCacheRoot(process.env.MODEL_CACHE),
-    configuredCacheRoot(process.env.HF_HUB_CACHE),
+    modelCacheRoot(),
     path.join(os.homedir(), ".cache", "huggingface", "hub"),
     path.join(os.homedir(), ".cache", "modelscope", "hub"),
     path.join(os.homedir(), ".cache", "modelscope"),

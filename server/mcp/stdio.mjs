@@ -1,19 +1,24 @@
 // MCP stdio 桥接：把标准输入输出上的 JSON-RPC 转发到本机 /mcp HTTP 端点。
 //
-// 需要 IGPU_DRAW_MCP_TOKEN；服务地址可用 IGPU_DRAW_MCP_URL 覆盖，
-// 默认使用 http://127.0.0.1:<PORT>/mcp。
+// 使用 --token 指定网关令牌；服务地址可用 --url 覆盖，默认
+// http://127.0.0.1:8765/mcp。
 
 import readline from "node:readline";
-import { loadEnv } from "../core/env.mjs";
 
-loadEnv();
+function argument(name) {
+  const index = process.argv.indexOf(name);
+  if (index === -1) {
+    return "";
+  }
+  return typeof process.argv[index + 1] === "string" ? process.argv[index + 1].trim() : "";
+}
 
-const token = process.env.IGPU_DRAW_MCP_TOKEN ?? process.env.IGPU_DRAW_TOKEN ?? "";
+const token = argument("--token");
 if (token === "") {
-  console.error("需要设置 IGPU_DRAW_MCP_TOKEN 为网关令牌");
+  console.error("需要使用 --token 指定网关令牌");
   process.exit(2);
 }
-const url = process.env.IGPU_DRAW_MCP_URL ?? `http://127.0.0.1:${process.env.PORT ?? 8765}/mcp`;
+const url = argument("--url") || "http://127.0.0.1:8765/mcp";
 let session = "";
 let chain = Promise.resolve();
 

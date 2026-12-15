@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { runtimeSettings } from "./runtime-settings.mjs";
 
 const VENDOR_LABELS = {
   amd: "AMD",
@@ -34,14 +35,18 @@ const CHANNEL_RANKS = {
 };
 
 let cached = null;
+let cachedKey = "";
 
 export function vendorLabel(vendor) {
   return VENDOR_LABELS[vendor] ?? VENDOR_LABELS.unknown;
 }
 
 export function hardwareProfile() {
-  if (cached === null) {
-    cached = detectHardware();
+  const overrides = runtimeSettings().hardware;
+  const key = `${overrides.cpuVendor}\n${overrides.gpuVendor}\n${overrides.gpuName}`;
+  if (cached === null || cachedKey !== key) {
+    cached = detectHardware(overrides);
+    cachedKey = key;
   }
   return cached;
 }
@@ -248,15 +253,15 @@ function supportsFor(vendor, devices, platform, cpu) {
   };
 }
 
-function detectHardware() {
+function detectHardware(overrides) {
   const platform = process.platform;
   const detected = platformDevices().filter((item) => item !== null);
-  const cpu = validVendor(process.env.IGPU_DRAW_CPU_VENDOR) ?? cpuVendor();
-  const override = validVendor(process.env.IGPU_DRAW_GPU_VENDOR);
+  const cpu = validVendor(overrides.cpuVendor) ?? cpuVendor();
+  const override = validVendor(overrides.gpuVendor);
   const primaryDetected = choosePrimary(detected);
   const primary = override === null
     ? primaryDetected
-    : device(override, process.env.IGPU_DRAW_GPU_NAME ?? primaryDetected?.name ?? vendorLabel(override), primaryDetected?.memoryBytes ?? 0);
+    : device(override, overrides.gpuName || primaryDetected?.name || vendorLabel(override), primaryDetected?.memoryBytes ?? 0);
   const devices = override === null ? detected : [primary];
   const vendor = primary?.vendor ?? "unknown";
   const vendors = [...new Set(devices.map((item) => item.vendor).filter((item) => item !== "unknown"))];

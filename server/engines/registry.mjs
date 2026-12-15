@@ -1,13 +1,13 @@
 // 推理引擎注册表与安装位置解析。
 //
-// 工作台自管引擎：每个引擎在 engines 目录下的同名子目录里，
-// 找不到时依次看本机设置、环境变量与已知的外部安装目录。
-// 引擎是工作台的一部分，缺什么就装什么，路径保存在 SQLite 的本机设置中。
+// 工作台自管引擎：每个引擎在运行设置指定的引擎目录（默认项目内 engines）下的
+// 同名子目录里，找不到时依次看本机设置与已知的外部安装目录。
+// 引擎路径保存在 SQLite 的本机设置中，由设置界面维护。
 
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ENGINES_DIR } from "../core/paths.mjs";
+import { enginesRoot } from "../core/runtime-settings.mjs";
 import { readMachineSetting, writeMachineSetting } from "../core/machine-settings.mjs";
 import { expandHome } from "../core/platform.mjs";
 import { engineCompatible as hardwareEngineCompatible, hardwareProfile } from "../core/hardware.mjs";
@@ -27,9 +27,6 @@ const APP_DATA = process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roam
 function comfyuiExternalDirs() {
   const home = os.homedir();
   const candidates = [
-    ...(typeof process.env.COMFYUI_DIR === "string" && process.env.COMFYUI_DIR.trim() !== ""
-      ? [path.resolve(expandHome(process.env.COMFYUI_DIR.trim()))]
-      : []),
     // ComfyCLI 的默认工作区是 ~/comfy，ComfyUI 仓库位于 ~/comfy/ComfyUI。
     path.join(home, "comfy", "ComfyUI"),
     ...(process.platform === "win32"
@@ -82,7 +79,7 @@ export const ENGINES = [
     },
     installHint: platformValue({
       win32: "按显卡选择 TheNoise 官方 Windows 包：NVIDIA 用 CUDA，AMD 用 gfx；也可以在引擎面板指定已有运行时",
-      linux: "自动匹配 TheNoise 官方 Linux CUDA/gfx 包；系统需 libgomp1、libatomic1 与 amdgpu 驱动，大包按分片下载；识别失败可设置 THENOISE_TARGET",
+      linux: "自动匹配 TheNoise 官方 Linux CUDA/gfx 包；系统需 libgomp1、libatomic1 与 amdgpu 驱动，大包按分片下载；识别失败可在运行设置中填写 TheNoise 目标",
     }),
   },
   {
@@ -107,7 +104,7 @@ export const ENGINES = [
     },
     installHint: platformValue({
       win32: "安装官方 Windows Vulkan 构建；启动时按需加载权重",
-      linux: "默认安装 Vulkan 构建，需系统 libvulkan.so.1 与 GPU ICD（Ubuntu 24.04 级 glibc）；可用 SD_CPP_BACKEND=rocm 或 cpu 选择其他官方构建",
+      linux: "默认安装 Vulkan 构建，需系统 libvulkan.so.1 与 GPU ICD（Ubuntu 24.04 级 glibc）；可在运行设置中切换 ROCm 或 CPU 构建",
     }),
   },
   {
@@ -127,8 +124,8 @@ export const ENGINES = [
       packages: ["openvino-genai", "pillow"],
     },
     installHint: platformValue({
-      win32: "工作台会在 engines/openvino 创建虚拟环境并安装 openvino-genai；也可用 IGPU_DRAW_ENGINE_OPENVINO 指向已有环境",
-      linux: "工作台会在 engines/openvino 创建 Python venv 并安装 openvino-genai；需要 Intel GPU/NPU 驱动，也可用 IGPU_DRAW_ENGINE_OPENVINO 指向已有环境",
+      win32: "工作台会在 engines/openvino 创建虚拟环境并安装 openvino-genai；也可在引擎面板指定已有环境路径",
+      linux: "工作台会在 engines/openvino 创建 Python venv 并安装 openvino-genai；需要 Intel GPU/NPU 驱动，也可在引擎面板指定已有环境路径",
     }),
   },
   {
@@ -192,7 +189,7 @@ export const ENGINES = [
 ];
 
 export function enginesDir() {
-  return ENGINES_DIR;
+  return enginesRoot();
 }
 
 // 本机设置：{"thenoise": "D:\\engines\\thenoise", "vigenflow": "D:\\engines\\vigenflow\\runtime"}
@@ -220,12 +217,6 @@ export async function configureEnginePath(engine, rawPath) {
   return { directory };
 }
 
-function environmentPath(engine) {
-  const key = `IGPU_DRAW_ENGINE_${engine.id.toUpperCase().replace(/-/g, "_")}`;
-  const value = process.env[key];
-  return value === undefined || value === "" ? null : path.resolve(expandHome(value));
-}
-
 // 引擎权重目录：跟着程序包走，放在程序包目录的上一级。
 // 服务端把每个模型的权重解析为「权重根 + 权重目录名」，权重根与程序包分家后，
 // 参考图编辑用的工作进程会去别处找权重，所以这里只按程序包位置推导。
@@ -242,7 +233,7 @@ export function engineWeights(engine) {
 
 // 引擎的程序包目录：自管目录下的引擎子目录，部分引擎再带一层子目录。
 function enginePackageDir(engine) {
-  const base = path.join(ENGINES_DIR, engine.id);
+  const base = path.join(enginesDir(), engine.id);
   return engine.packageSubdir === undefined ? base : path.join(base, engine.packageSubdir);
 }
 
@@ -258,7 +249,6 @@ export function locateEngine(engine) {
   const candidates = [
     { directory: enginePackageDir(engine), source: "工作台自管" },
     { directory: configuredPath, source: "配置指定" },
-    { directory: environmentPath(engine), source: "环境变量指定" },
     ...(engine.external ?? []).map((directory) => ({ directory, source: "外部安装" })),
   ];
   for (const candidate of candidates) {
@@ -295,7 +285,7 @@ export function requireEngine(id) {
   const location = locateEngine(engine);
   if (location === null) {
     throw new Error(
-      `${engine.label} 未安装：把运行时放到 ${path.join(ENGINES_DIR, id)}，或在引擎面板中指定路径`,
+      `${engine.label} 未安装：把运行时放到 ${path.join(enginesDir(), id)}，或在引擎面板中指定路径`,
     );
   }
   return location.directory;
@@ -305,7 +295,7 @@ export function requireEngine(id) {
 export function engineHome(id) {
   const engine = findEngine(id);
   if (engine === null) {
-    return path.join(ENGINES_DIR, id);
+    return path.join(enginesDir(), id);
   }
   const location = locateEngine(engine);
   return location?.directory ?? enginePackageDir(engine);

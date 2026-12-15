@@ -41,7 +41,7 @@ node tools/build-dist.mjs --with-node --version 0.2.0
 - Windows 的 `start.cmd` 使用包内的 `node.exe`；Linux 和 macOS 的 `start.sh` 使用包内的 `node`。
 - 启动脚本在图形会话中自动打开 `http://127.0.0.1:8765`；无 `DISPLAY`/`WAYLAND_DISPLAY` 的服务器不尝试打开浏览器，并打印访问地址。可在 `.env` 中设置 `IGPU_DRAW_OPEN_BROWSER=0` 关闭或 `1` 强制。
 - 默认使用包内目录：`models/`、`engines/`、`data/`；数据库、生成结果与临时文件统一放在 `data/` 下。
-- 已经设置的 `MODEL_DIRS`（或 `MODEL_DIR`）、`LORA_DIRS`、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA` 优先，不会被启动脚本覆盖。
+- 启动脚本不再设置模型、引擎或数据目录；默认使用包内目录，模型与 LoRA 目录、引擎根目录和其他运行参数在设置中心配置；`IGPU_DRAW_DATA`、`HOST` 与 `PORT` 仍是启动阶段配置。
 - 模型和引擎按需下载或安装，不塞进压缩包。
 - 便携包附带 Node.js 的许可证文件。
 - Linux 和 macOS 解压后执行 `chmod +x start.sh && ./start.sh`。
@@ -54,15 +54,15 @@ Windows 分发支持全部推理引擎。Linux 分发包含 Node.js 服务、浏
 
 Linux 引擎的系统依赖：
 
-- stable-diffusion.cpp：Ubuntu 24.04 级 glibc、系统 `libvulkan.so.1` 与 GPU ICD；用 `SD_CPP_BACKEND=rocm|cpu` 选择非 Vulkan 构建。
-- TheNoise：`libgomp1`、`libatomic1` 与 amdgpu 驱动；CUDA 包另需 NVIDIA 驱动；识别不到 gfx 目标时可设 `THENOISE_TARGET`。
+- stable-diffusion.cpp：Ubuntu 24.04 级 glibc、系统 `libvulkan.so.1` 与 GPU ICD；在「运行设置 → stable-diffusion.cpp」选择 Vulkan、ROCm 或 CPU 构建。
+- TheNoise：`libgomp1`、`libatomic1` 与 amdgpu 驱动；CUDA 包另需 NVIDIA 驱动；识别不到 gfx 目标时在「运行设置 → TheNoise」填写目标架构。
 - VigenFlow：Ubuntu 24.04 x86_64、AMD XDNA2 NPU、XRT 2.21+；系统库 `libboost-program-options1.83.0`、`libpng16-16t64`、`libjpeg-turbo8`、`libssl3t64`、`libgomp1`、`libstdc++6`、`zlib1g`、`libuuid1`、`curl`、`ca-certificates`；视频模型另需 ffmpeg。
 - OpenVINO GenAI：Intel GPU / NPU 驱动与 Python 3 venv。
 - 引擎安装：Linux 解压 ZIP 需要 `unzip`，缺失时回退 `python3 -m zipfile`；TheNoise 的 tar.gz 需要 `tar`。
 
 引擎默认安装到 `engines/<id>`；VigenFlow 程序包在 `engines/vigenflow/runtime`，权重根在 `engines/vigenflow/all_model_weights`。
 
-ComfyUI 不随分发包携带。无图形会话的服务器可以先用 `uv tool install comfy-cli`，再按显卡执行 `comfy --skip-prompt install --nvidia|--amd|--m-series|--cpu --fast-deps`；默认安装位置 `~/comfy/ComfyUI` 会被工作台自动发现，也可以用 `COMFYUI_DIR` 指定。ComfyCLI 需要单独安装，不进入工作台的依赖。
+ComfyUI 不随分发包携带。无图形会话的服务器可以先用 `uv tool install comfy-cli`，再按显卡执行 `comfy --skip-prompt install --nvidia|--amd|--m-series|--cpu --fast-deps`；默认安装位置 `~/comfy/ComfyUI` 会被工作台自动发现，也可以在引擎面板中指定其他目录。ComfyCLI 需要单独安装，不进入工作台的依赖。
 
 ## 发布流程
 

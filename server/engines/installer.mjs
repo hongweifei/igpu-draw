@@ -11,11 +11,14 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { restoreVigenflowLoras } from "../backends/vigenflow-loras.mjs";
 import { downloadFile, enqueue, taskBySubject } from "../downloads/index.mjs";
+import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { killTree } from "./processes.mjs";
 import { archiveKind, IS_WINDOWS, platformLabel, venvLayout } from "./platform.mjs";
 import { ENGINE_MANIFEST, engineHome, engineSupported, enginesDir, findEngine } from "./registry.mjs";
 
-const DOWNLOAD_DIR = path.join(enginesDir(), ".downloads");
+function downloadsDir() {
+  return path.join(enginesDir(), ".downloads");
+}
 
 function idleState(id) {
   return {
@@ -275,7 +278,8 @@ function openvinoPython(target) {
 
 async function installPythonEngine(engine, install) {
   const target = engineHome(engine.id);
-  const bootstrap = process.env.OPENVINO_PYTHON ?? (IS_WINDOWS ? "python" : "python3");
+  const configured = runtimeSettings().openvino.python;
+  const bootstrap = configured !== "" ? configured : (IS_WINDOWS ? "python" : "python3");
   return enqueue({
     kind: "engine",
     subject: `engine:${engine.id}`,
@@ -331,11 +335,12 @@ export async function installEngine(id) {
     ? install.parts
     : [{ url: install.url, sha256: install.sha256 ?? null, bytes: install.bytes ?? 0 }];
   const target = engineHome(id);
+  const downloadDir = downloadsDir();
   const kind = install.archive ?? archiveKind(parts[0].name ?? install.url) ?? "zip";
-  const archive = path.join(DOWNLOAD_DIR, `${id}.${kind === "tar.gz" ? "tar.gz" : "zip"}`);
-  const staging = path.join(DOWNLOAD_DIR, `${id}-staging`);
+  const archive = path.join(downloadDir, `${id}.${kind === "tar.gz" ? "tar.gz" : "zip"}`);
+  const staging = path.join(downloadDir, `${id}-staging`);
   const partFiles = parts.length > 1
-    ? parts.map((part, index) => path.join(DOWNLOAD_DIR, `${id}.${kind === "tar.gz" ? "tar.gz" : "zip"}.part${String(index + 1).padStart(2, "0")}`))
+    ? parts.map((part, index) => path.join(downloadDir, `${id}.${kind === "tar.gz" ? "tar.gz" : "zip"}.part${String(index + 1).padStart(2, "0")}`))
     : [];
   const totalBytes = Number(install.bytes) || parts.reduce((sum, part) => sum + (Number(part.bytes) || 0), 0);
 

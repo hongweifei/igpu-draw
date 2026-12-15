@@ -45,12 +45,6 @@ export const WEB_PROVIDERS = [
   },
 ];
 
-const ENV_KEYS = {
-  firecrawl: "FIRECRAWL_API_KEY",
-  keenable: "KEENABLE_API_KEY",
-  tavily: "TAVILY_API_KEY",
-  exa: "EXA_API_KEY",
-};
 const DOCUMENT_KIND = "web-search";
 
 function provider(id) {
@@ -103,7 +97,7 @@ function normalize(raw) {
     if (enabled && item.id === "searxng" && baseUrl === "") {
       throw new Error("SearXNG 需要填写服务地址");
     }
-    if (enabled && item.id !== "searxng" && item.id !== "firecrawl" && item.id !== "keenable" && apiKey === "" && (process.env[ENV_KEYS[item.id]] ?? "") === "") {
+    if (enabled && !item.keyless && item.id !== "searxng" && apiKey === "") {
       throw new Error(`${item.label} 需要 API Key`);
     }
     providers[item.id] = { enabled, apiKey, baseUrl };
@@ -125,14 +119,11 @@ export function webConfigView() {
   return {
     providers: WEB_PROVIDERS.map((item) => {
       const entry = config.providers[item.id];
-      const envKey = ENV_KEYS[item.id] ?? "";
       return {
         ...item,
         enabled: entry.enabled,
         apiKey: entry.apiKey,
         baseUrl: entry.baseUrl || item.baseUrl,
-        envKey,
-        envKeySet: envKey !== "" && (process.env[envKey] ?? "") !== "",
       };
     }),
   };
@@ -151,11 +142,10 @@ export function webProviderConfig(id) {
   }
   const config = readAll();
   const entry = config.providers[id];
-  const envKey = ENV_KEYS[id] ?? "";
   return {
     ...item,
     enabled: entry.enabled,
-    apiKey: entry.apiKey !== "" ? entry.apiKey : (envKey === "" ? "" : (process.env[envKey] ?? "")),
+    apiKey: entry.apiKey,
     baseUrl: entry.baseUrl || item.baseUrl,
   };
 }

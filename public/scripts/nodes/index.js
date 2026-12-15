@@ -141,7 +141,7 @@ function buildForm() {
   linkHint = create(
     "p",
     "hint nodes-form-hint nodes-link-hint",
-    "保存后会生成协调端地址与连接令牌；远程设备用这两项环境变量主动连接协调端，无需开放入站端口。",
+    "保存后会生成协调端地址与连接令牌；在远程设备的「设置 → 运行设置 → 本机反向连接」中填写即可连接，无需开放入站端口。",
   );
   linkHint.hidden = true;
 
@@ -259,8 +259,8 @@ function renderFormState() {
       ? "反向连接节点由远程设备主动连出；连接令牌可在节点卡片「连接配置」查看和复制。"
       : "反向连接只需要填写名称；保存后会生成协调端地址与连接令牌，供远程设备主动连接。";
     linkHint.textContent = editing && editTransport === "link"
-      ? "该节点由远程设备主动连接协调端；在节点卡片「连接配置」查看地址与令牌，或使用「重新生成连接令牌」更换。"
-      : "反向连接不需要填写远程地址和令牌：保存后会生成协调端地址与连接令牌，把下方给出的环境变量写入远程设备的 .env 并重启远程服务。";
+      ? "该节点由远程设备主动连接协调端；在节点卡片「连接配置」查看地址与令牌，远程设备可在「设置 → 运行设置 → 本机反向连接」中更新。"
+      : "反向连接不需要填写远程地址和令牌：保存后会生成协调端地址与连接令牌，在远程设备的「设置 → 运行设置 → 本机反向连接」中填写并保存即可连接。";
   } else {
     formHint.textContent = editing
       ? "节点令牌可直接查看、复制或替换；保存或刷新后同步远程模型。"
@@ -482,8 +482,8 @@ function copyText(text, label) {
     .catch((error) => setStatus(`复制失败：${error.message}`));
 }
 
-function linkEnvText(token, address = window.location.origin) {
-  return `IGPU_DRAW_NODE_LINK_URL=${address}\nIGPU_DRAW_NODE_LINK_TOKEN=${token}`;
+function linkConfigText(token, address = window.location.origin) {
+  return `协调端地址：${address}\n连接令牌：${token}`;
 }
 
 function showLinkConfig(node) {
@@ -523,7 +523,7 @@ function renderLinkToken() {
   linkTokenSection.append(create(
     "p",
     "hint",
-    `节点「${pendingLink.name}」的反向连接配置。把下面的环境变量写入远程 iGPU Draw 的 .env，或在启动前设置，然后重启远程服务。`,
+    `节点「${pendingLink.name}」的反向连接配置。在远程设备打开 iGPU Draw，进入「设置 → 运行设置 → 本机反向连接」，填写下面的协调端地址与连接令牌并保存。`,
   ));
   linkTokenSection.append(create(
     "p",
@@ -536,15 +536,12 @@ function renderLinkToken() {
     "连接令牌可随时在节点卡片「连接配置」查看；「重新生成连接令牌」会生成新令牌，旧令牌会立即失效。",
   ));
 
-  const setup = create("pre", "nodes-link-setup");
-  setup.textContent = linkEnvText(pendingLink.token, pendingLink.address);
   const addressInput = create("input");
   addressInput.type = "url";
   addressInput.value = pendingLink.address;
   addressInput.placeholder = "http://<协调端地址>:8765";
   addressInput.addEventListener("input", () => {
     pendingLink.address = addressInput.value.trim() || window.location.origin;
-    setup.textContent = linkEnvText(pendingLink.token, pendingLink.address);
   });
 
   const rows = create("div", "nodes-link-env");
@@ -567,14 +564,12 @@ function renderLinkToken() {
   rows.append(addressRow, tokenRow);
   linkTokenSection.append(rows);
 
-  linkTokenSection.append(setup);
-
   const actions = create("div", "nodes-link-actions");
   actions.append(
-    makeButton("复制全部", "primary small", () => {
+    makeButton("复制地址与令牌", "primary small", () => {
       const address = addressInput.value.trim() || window.location.origin;
       pendingLink.address = address;
-      copyText(linkEnvText(pendingLink.token, address), "连接配置");
+      copyText(linkConfigText(pendingLink.token, address), "连接配置");
     }),
     makeButton("收起配置", "ghost small", () => {
       pendingLink = null;
@@ -860,7 +855,7 @@ async function rotateLinkToken(node) {
   if (busy) {
     return;
   }
-  if (!window.confirm(`重新生成「${node.name}」的连接令牌？旧令牌会立即失效，远程设备需要更新环境变量并重启。`)) {
+  if (!window.confirm(`重新生成「${node.name}」的连接令牌？旧令牌会立即失效，远程设备需要填写新的连接令牌。`)) {
     return;
   }
   busy = true;

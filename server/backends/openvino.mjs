@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import { currentDirectoryRevision, ROOT, TMP_DIR } from "../core/paths.mjs";
+import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { venvLayout } from "../engines/platform.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
@@ -24,7 +25,10 @@ const WORKER = path.join(ROOT, "server", "backends", "openvino_worker.py");
 const LOG_FILE = path.join(TMP_DIR, "openvino.log");
 const REQUEST_TIMEOUT_MS = 30 * 60 * 1000;
 const START_TIMEOUT_MS = 180000;
-const DEVICE = process.env.OPENVINO_DEVICE ?? "GPU";
+
+function device() {
+  return runtimeSettings().openvino.device;
+}
 
 let serverProcess = null;
 let loadedPresetId = null;
@@ -127,7 +131,7 @@ export async function ensure(context = null) {
   startedRevision = currentDirectoryRevision();
   serverProcess = spawn(
     pythonExecutable(),
-    [WORKER, "--port", String(PORT), "--models-root", openvinoModelRoot(), "--device", DEVICE],
+    [WORKER, "--port", String(PORT), "--models-root", openvinoModelRoot(), "--device", device()],
     { cwd: path.dirname(WORKER), windowsHide: true, stdio: ["ignore", "pipe", stderrLog] },
   );
   serverProcess.stdout.setEncoding("utf8");
@@ -187,7 +191,7 @@ export async function load(preset = null, context = null) {
     await request("/load", {
       model: openvinoModelPath(preset.config.model),
       kind: preset.config.kind === "inpaint" ? "inpaint" : "text",
-      device: DEVICE,
+      device: device(),
     }, 300000);
     loadedPresetId = preset.id;
   }
@@ -209,16 +213,17 @@ export async function runtime() {
   return {
     running: health !== null,
     presetId: loadedPresetId,
-    device: health?.device ?? DEVICE,
+    device: health?.device ?? device(),
     devices: health?.devices ?? [],
   };
 }
 
 export function accelerationProfile() {
+  const configured = device();
   return {
     backend: "openvino",
-    backendLabel: `OpenVINO GenAI · ${DEVICE}`,
-    device: DEVICE,
+    backendLabel: `OpenVINO GenAI · ${configured}`,
+    device: configured,
   };
 }
 
@@ -238,7 +243,7 @@ export async function generate(preset, options, context) {
   const body = {
     model: openvinoModelPath(preset.config.model),
     kind,
-    device: DEVICE,
+    device: device(),
     prompt: options.prompt,
     negative_prompt: options.negativePrompt ?? "",
     width: options.width,

@@ -6,6 +6,7 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { db } from "./database.mjs";
+import { runtimeSettings } from "./runtime-settings.mjs";
 
 const scrypt = promisify(scryptCallback);
 const DEFAULT_USER_ID = "local";
@@ -72,7 +73,7 @@ export function setupRequired() {
 }
 
 export function registrationAllowed() {
-  return process.env.IGPU_DRAW_ALLOW_REGISTRATION !== "false";
+  return runtimeSettings().registration;
 }
 
 async function passwordRecord(password) {

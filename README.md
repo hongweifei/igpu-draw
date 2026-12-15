@@ -46,15 +46,15 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器；完成的模型可以直接接入为运行方式。
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
 - **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。模型与 LoRA 文件由统一资源索引扫描并保存在 SQLite，模型文件按类别分组并提供分类筛选，列表支持服务端搜索与分页，适合大量文件。
-- **账号与权限**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、在线模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时设置的首个账号自动成为管理员；管理员可以创建账号、调整角色、停用账号、重置密码与删除账号，新注册账号默认为成员。引擎安装、模型下载、模型文件删除、下载管理器、模型装载与卸载只允许管理员执行；成员可以导入本地模型与 LoRA 文件并接入使用，也可以在模型站点与 LoRA 站点提交下载申请，由管理员审批后进入下载队列。成员使用已就绪的模型生成并管理自己的内容；相同的待审批申请只保留一条，后提交者会收到已有申请的提示。自助注册可以通过 `IGPU_DRAW_ALLOW_REGISTRATION` 关闭。
+- **账号与权限**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、在线模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时设置的首个账号自动成为管理员；管理员可以创建账号、调整角色、停用账号、重置密码与删除账号，新注册账号默认为成员。引擎安装、模型下载、模型文件删除、下载管理器、模型装载与卸载只允许管理员执行；成员可以导入本地模型与 LoRA 文件并接入使用，也可以在模型站点与 LoRA 站点提交下载申请，由管理员审批后进入下载队列。成员使用已就绪的模型生成并管理自己的内容；相同的待审批申请只保留一条，后提交者会收到已有申请的提示。自助注册可以在设置中心的「运行设置」中开启或关闭。
 - **MCP 服务**：在 `/mcp` 提供 MCP Streamable HTTP 服务，使用网关令牌认证；提供模型查询、文本对话、图片生成、图片编辑、视频生成、结果查询与本地 LoRA 查询工具。也可以通过 `node server/mcp/stdio.mjs` 把标准输入输出桥接到本机 MCP 端点。
 - **在线模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力，并设置图片生成的参考图上限；OpenAI 兼容的图片编辑按 `image[]` 发送多张参考图，Gemini 按多个内联图片发送。供应商可选择 OpenAI 兼容、Anthropic Messages 或 Google Gemini 协议，文本模型可以设置思考强度、思考参数（OpenAI `reasoning_effort` 或 OpenRouter `reasoning`）与上下文窗口；响应中的 `reasoning_content`、`reasoning`、`thinking` 等内容会单独显示。配置按账号保存。在线图片与视频模型会进入模型选择器，与其他模型共用创作、作业、结果与内容库结构。
 - **网关**：对外提供 OpenAI 兼容接口（`/v1/models`、`/v1/chat/completions`、`/v1/images/generations`、`/v1/images/edits` 与 `/v1/videos/generations`）。路由自动来自当前账号的在线模型配置与各计算节点上可直接运行的模型预设，不需要手动维护；`/v1/models` 列出全部自动路由，`model` 使用自动标识，省略时图片优先本机节点模型、其次远程节点模型，文本优先在线模型。节点模型上的图片生成支持 `loras` 数组（文件、强度、触发词；额外 LoRA 目录的文件标识带 `@<序号>/` 前缀），在线模型不接受 LoRA。网关始终启用；令牌按账号创建、查看、重新生成、撤销并显示最近使用时间，完整 Bearer 令牌保存在本机数据库中，可以随时查看和复制。设置页同时按路由显示请求量、成功率、平均耗时、令牌用量、媒体用量与最近使用时间，并提供每条路由的启用开关；关闭的路由不出现在 `/v1/models`，也不参与请求解析与自动回退。管理员可以设置全局开放范围，账号可以再单独关闭自己的路由；只有全局与个人开关都开启时路由才生效。
 - **计算节点**：本机与远程设备都作为计算节点。设置中心的「计算节点」固定列出本机节点，始终可用且不可编辑或删除；管理员可以为其他运行 iGPU Draw 的设备添加远程节点。远程节点支持直连与反向连接：直连由协调端访问节点的服务地址；反向连接由私有网络内的节点主动连接协调端，无需开放入站端口，也不需要设置 `HOST=0.0.0.0`。当前节点上可直接运行或可经节点链路转发运行的模型会按底层推理引擎通道进入模型选择器，远程模型按需执行；生成、LoRA 与网关分发都按节点身份路由，进度、实时预览与取消照常可用，结果保存在协调端账号下。本地节点在协调端进程内执行，直连节点通过节点 HTTP 接口执行，反向连接节点通过协调端链接端点通信；节点管理仅限管理员，成员使用共享的节点模型。
 - **节点级转发**：在节点 A 的「设置 → 计算节点」中配置下游节点 B，协调端只需添加 A；当 A 的当前节点为本机时，A 会同时暴露自身与下游可运行模型，生成、进度与预览、取消、LoRA 查询与网关路由经 A 转发到下游节点；当 A 的当前节点切换为 B 时，经 A 的节点信息、管理代理、上传、指标与生成/LoRA 操作完整转发到 B，使 A 表现得像 B。转发深度上限 3，结果保存在协调端账号下并归属当前节点 A；B 需要有自己的可运行引擎、权重与 LoRA 文件，B 离线或停用时其模型从 A 的转发列表消失。
 - **当前计算节点**：顶栏切换器按账号选择本机或已启用的远程节点，成员与管理员均可切换；模型选择器、生成与 LoRA、内容库、模型文件与导入、引擎、目录、下载管理、工作流与 LoRA 管理都跟随当前节点，结果仍保存在协调端账号下并按节点记录。节点管理、在线模型配置、AI 助手与网关保持协调端级别。
-- **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。Hugging Face 模型会对 `HF_ENDPOINT`、`HF_MIRROR` 与官方地址并发测速，按实际下载速度选择镜像并自动回退；OpenVINO 权重下载使用同一套测速，转换使用配置的 Hugging Face 镜像端点。
-- **AI 帮画**：以多模态对话理解创作意图并流式回复；助手模型与图像模型都在助手设置中手动选择，图像模型不会被助手自动更换，助手提示词也不携带图像模型信息。提示词格式支持自动、自然语言与标签式；默认使用自动，自动模式不注入格式提示，由助手自行判断。图像模型默认使用当前模型。输入区把图像模型、格式、附件与发送按钮整合在同一条无底色对话框内；图像模型按通道分组选择。助手按所选模型的输入能力发送文本、图片或视频，图片附件可以直接从内容库选择。模型返回思考内容时，对话中会显示可折叠的思考过程，最终回复与工具调用保持独立。助手可以调用 `web_search` 搜索公开网页、调用 `fetch_url` 读取网页正文，并在对话中列出引用来源；联网能力可在助手设置中关闭。默认使用 Firecrawl 与 Keenable 的免密钥额度，失败时自动回退到本机网页读取；助手设置中的「配置搜索服务」可以启用或停用 Firecrawl、Keenable、Tavily、Exa、SearXNG，填写接口地址与 API Key。也可通过 `FIRECRAWL_API_KEY`、`KEENABLE_API_KEY`、`TAVILY_API_KEY`、`EXA_API_KEY` 使用个人配额。对话按账号保存在浏览器本地，刷新后恢复；上下文按模型窗口预算，优先保留最近消息，超出时省略较早内容并在界面显示用量。需要创作时，助手通过原生工具把英文提示词、负向词、图像参数与参考图填入画布，并决定立即绘图还是只准备提示词。附件被接口拒绝时自动改用纯文本。
+- **下载管理器**：网络、进程与浏览器导入统一记录，支持暂停、继续、取消、重试、清理与打开所在目录。Hugging Face 模型会按运行设置中配置的端点、镜像与官方地址并发测速，按实际下载速度选择镜像并自动回退；OpenVINO 权重下载使用同一套测速，转换使用配置的 Hugging Face 端点。
+- **AI 帮画**：以多模态对话理解创作意图并流式回复；助手模型与图像模型都在助手设置中手动选择，图像模型不会被助手自动更换，助手提示词也不携带图像模型信息。提示词格式支持自动、自然语言与标签式；默认使用自动，自动模式不注入格式提示，由助手自行判断。图像模型默认使用当前模型。输入区把图像模型、格式、附件与发送按钮整合在同一条无底色对话框内；图像模型按通道分组选择。助手按所选模型的输入能力发送文本、图片或视频，图片附件可以直接从内容库选择。模型返回思考内容时，对话中会显示可折叠的思考过程，最终回复与工具调用保持独立。助手可以调用 `web_search` 搜索公开网页、调用 `fetch_url` 读取网页正文，并在对话中列出引用来源；联网能力可在助手设置中关闭。默认使用 Firecrawl 与 Keenable 的免密钥额度，失败时自动回退到本机网页读取；助手设置中的「配置搜索服务」可以启用或停用 Firecrawl、Keenable、Tavily、Exa、SearXNG，填写接口地址与 API Key。对话按账号保存在浏览器本地，刷新后恢复；上下文按模型窗口预算，优先保留最近消息，超出时省略较早内容并在界面显示用量。需要创作时，助手通过原生工具把英文提示词、负向词、图像参数与参考图填入画布，并决定立即绘图还是只准备提示词。附件被接口拒绝时自动改用纯文本。
 - **创作画布**：创作页直接显示最近结果，支持缩放、拖动、图片切换与详情侧栏；生成进度与实时预览叠加在画布内，集成图生图、局部重绘、复用参数、收藏与下载。当前模型不支持的能力会禁用并说明原因。
 - **内容库**：持久化图片与视频结果，按账号与年/月/日分层存放，支持提示词、模型与通道搜索，按时间、耗时或尺寸排序，按媒体类型与通道筛选；显示总数与分页，并支持批量收藏、移入或移出私密空间与删除。详情查看、NSFW 标记与创作画布共用同一套媒体舞台。结果详情分别显示总用时、排队、下载、模型加载、生成与保存耗时，旧结果只显示总用时。
 - **引擎管理**：引擎安装、路径解析、版本识别、最新版本检查、自动更新、状态探测、模型装载与卸载、VigenFlow 权重准备。ComfyUI 的版本显示为本机版本，更新由 ComfyUI Desktop 管理；Ryzen AI 识别 AMD 官方安装并按需运行。
@@ -106,9 +106,9 @@ flowchart LR
 - 至少一个可用的推理后端及其运行时。
 - 不需要 `npm install`，项目没有第三方 Node.js 依赖。
 
-ComfyUI 可以独立安装；Windows 上工作台会从 ComfyUI Desktop 的常见位置发现它，Linux 与 macOS 可以用 `COMFYUI_DIR` 指向安装目录，或放在 `~/ComfyUI`、`~/Documents/ComfyUI`。OpenVINO GenAI 在引擎面板内创建 Python venv 并安装；stable-diffusion.cpp、TheNoise 与 VigenFlow 可以在界面内安装或指定已有运行时。Windows 使用官方 Windows 包，Linux 使用官方 Linux / Ubuntu 包（VigenFlow 仅 Ubuntu XDNA2 NPU）。stable-diffusion.cpp 按需启动，不再随工作台启动。
+ComfyUI 可以独立安装；Windows 上工作台会从 ComfyUI Desktop 的常见位置发现它，Linux 与 macOS 可以在引擎面板中指定安装目录，或放在 `~/ComfyUI`、`~/Documents/ComfyUI`。OpenVINO GenAI 在引擎面板内创建 Python venv 并安装；stable-diffusion.cpp、TheNoise 与 VigenFlow 可以在界面内安装或指定已有运行时。Windows 使用官方 Windows 包，Linux 使用官方 Linux / Ubuntu 包（VigenFlow 仅 Ubuntu XDNA2 NPU）。stable-diffusion.cpp 按需启动，不再随工作台启动。
 
-Ryzen AI 仅支持 Windows：使用 AMD 官方安装的 GenAI-SD 与 `ryzen-ai-<版本>` Python 环境，工作台自动识别 `C:\Program Files\RyzenAI` 下的版本目录；其他平台会在模型页签标记为当前平台不可用。生成时启动一次性进程，结束后释放 NPU 内存；官方权重缓存在 `data/ryzenai-models`，也可以用 `IGPU_DRAW_RYZENAI_MODELS` 指向其他目录。
+Ryzen AI 仅支持 Windows：使用 AMD 官方安装的 GenAI-SD 与 `ryzen-ai-<版本>` Python 环境，工作台自动识别 `C:\Program Files\RyzenAI` 下的版本目录；其他平台会在模型页签标记为当前平台不可用。生成时启动一次性进程，结束后释放 NPU 内存；官方权重缓存在 `data/ryzenai-models`，可在运行设置中修改 Ryzen AI 模型目录。
 
 ### 快速开始
 
@@ -130,7 +130,7 @@ chmod +x start.sh
 ./start.sh
 ```
 
-`start.sh` 与 `node server/index.mjs` 使用相同的源码默认目录：模型目录为仓库同级的 `models`，引擎与数据目录为项目内的 `engines`、`data`。分发包的启动脚本则默认使用包内的 `models`、`engines`、`data`。两种用法都支持 `MODEL_DIRS`（单目录时可继续使用 `MODEL_DIR`）、`IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA`、`PORT` 覆盖。
+`start.sh` 与 `node server/index.mjs` 使用相同的源码默认目录：模型目录为仓库同级的 `models`，引擎与数据目录为项目内的 `engines`、`data`。分发包的启动脚本则默认使用包内的 `models`、`engines`、`data`。模型与 LoRA 目录在「设置 → 目录」中配置，引擎根目录与其他运行参数在「设置 → 运行设置」中配置；只有监听地址、端口与数据目录仍由启动配置 `HOST`、`PORT`、`IGPU_DRAW_DATA` 决定。
 
 然后访问 <http://127.0.0.1:8765>。
 
@@ -157,16 +157,10 @@ ssh -L 8765:127.0.0.1:8765 -L 8188:127.0.0.1:8188 <用户>@<服务器>
 
 添加反向连接节点：
 
-1. 在协调端的「设置 → 计算节点」中选择「反向连接」，填写名称并保存。
-2. 保存后界面会显示连接令牌与配置；把这两项写入远程设备的 `.env`，或在启动远程 iGPU Draw 前设置为环境变量：
-
-   ```bash
-   IGPU_DRAW_NODE_LINK_URL=http://<协调端主机>:8765
-   IGPU_DRAW_NODE_LINK_TOKEN=igpu_link_...
-   ```
-
-3. 重启远程 iGPU Draw。远程设备会主动连接协调端，协调端无需访问远程设备的任何端口；但协调端默认只监听 `127.0.0.1`，反向连接时必须监听远程设备可访问的地址（例如 `HOST=0.0.0.0` 并通过防火墙限制来源），或放在可访问的反向代理、Tailscale/ZeroTier 地址之后。远程设备把地址写成 `127.0.0.1` 只适用于协调端与远程设备通过本机隧道共享同一地址的情况。如果协调端也位于 NAT 或私有网络、远程设备无法访问，反向连接本身不够，需要把协调端放在公网、VPS、Tailscale/ZeroTier 可达地址，或使用其他中继。
-4. 连接令牌可随时在节点卡片「连接配置」查看和复制，编辑节点时也可查看；「连接配置」中的协调端地址可以修改为远程设备可访问的地址并复制完整环境变量。如果令牌泄露或需要重新配对，在节点卡片上选择「重新生成连接令牌」；旧令牌会立即失效，远程设备需要更新环境变量并重启。
+1. 在协调端的「设置 → 计算节点」中选择「反向连接」，填写名称并保存。保存后界面会生成并显示协调端地址与连接令牌。
+2. 在远程设备打开 iGPU Draw 网页，登录管理员账号，进入「设置 → 运行设置 → 本机反向连接」，填写协调端地址与连接令牌并保存；保存后本机反向连接客户端立即按新配置连接协调端。
+3. 远程设备会主动连接协调端，协调端无需访问远程设备的任何端口；但协调端默认只监听 `127.0.0.1`，反向连接时必须监听远程设备可访问的地址（例如 `HOST=0.0.0.0` 并通过防火墙限制来源），或放在可访问的反向代理、Tailscale/ZeroTier 地址之后。远程设备把地址写成 `127.0.0.1` 只适用于协调端与远程设备通过本机隧道共享同一地址的情况。如果协调端也位于 NAT 或私有网络、远程设备无法访问，反向连接本身不够，需要把协调端放在公网、VPS、Tailscale/ZeroTier 可达地址，或使用其他中继。
+4. 连接令牌可随时在节点卡片「连接配置」查看和复制，编辑节点时也可查看；「连接配置」中的协调端地址可以修改为远程设备可访问的地址。如果令牌泄露或需要重新配对，在节点卡片上选择「重新生成连接令牌」；旧令牌会立即失效，远程设备需要在「运行设置 → 本机反向连接」中填写新的连接令牌。
 
 刷新后，当前节点上可直接运行或可转发的模型会出现在模型选择器中，保留底层推理引擎通道，并在名称中区分来源节点。
 
@@ -224,7 +218,7 @@ comfy --skip-prompt install --m-series --fast-deps
 comfy --skip-prompt install --cpu --fast-deps
 ```
 
-默认安装到 `~/comfy/ComfyUI`（Windows 为 `%USERPROFILE%\comfy\ComfyUI`），工作台会自动发现这个路径；也可以用 `COMFYUI_DIR` 指定其他位置。后台启动与状态检查：
+默认安装到 `~/comfy/ComfyUI`（Windows 为 `%USERPROFILE%\comfy\ComfyUI`），工作台会自动发现这个路径；也可以在引擎面板中指定其他位置。后台启动与状态检查：
 
 ```bash
 comfy launch --background --listen 127.0.0.1 --port 8188
@@ -244,7 +238,7 @@ node tools/build-dist.mjs --target linux --slim
 node tools/build-dist.mjs --target darwin --slim
 ```
 
-Windows 输出 ZIP，Linux 与 macOS 输出 `.tar.gz`，同时给出 SHA-256。目标系统默认是当前系统；跨平台构建使用 `--target`，并且必须加 `--slim`。便携包的启动脚本使用包内 `node` 或 `node.exe`，模型和引擎通过包内 `models/`、`engines/` 目录管理，也可以用环境变量指向其他位置。模型权重、引擎运行时、配置、结果和下载缓存不会打进分发包。Linux 分发包含工作台代码、浏览器界面与上述引擎的接入，引擎运行时仍需按需从官方发行版安装。
+Windows 输出 ZIP，Linux 与 macOS 输出 `.tar.gz`，同时给出 SHA-256。目标系统默认是当前系统；跨平台构建使用 `--target`，并且必须加 `--slim`。便携包的启动脚本使用包内 `node` 或 `node.exe`，模型和引擎通过包内 `models/`、`engines/` 目录管理，可在设置中心配置其他位置。模型权重、引擎运行时、配置、结果和下载缓存不会打进分发包。Linux 分发包含工作台代码、浏览器界面与上述引擎的接入，引擎运行时仍需按需从官方发行版安装。
 
 Linux 与 macOS 的包解压后执行 `chmod +x start.sh && ./start.sh`。
 
@@ -262,7 +256,7 @@ Linux 与 macOS 的包解压后执行 `chmod +x start.sh && ./start.sh`。
 
 默认工作台模型目录是仓库根目录同级的 `models`（仓库内写作 `../models`，Windows 上等价于 `..\models`）。Linux 与 macOS 的完整路径示例是 `/home/<用户>/models` 或 `/Users/<用户>/models`。
 
-源码启动（`./start.sh` 或 `node server/index.mjs`）默认使用仓库同级的 `models`；分发包默认使用包内的 `models`。`MODEL_DIRS` 可以配置多个模型根目录，使用系统路径分隔符：Windows 为 `;`，Linux 与 macOS 为 `:`。第一项是主目录，模型下载与安装写入这里；其余目录只参与扫描，同名文件按目录顺序取第一项。只配置一个目录时也可以继续使用 `MODEL_DIR`；两种写法都支持绝对路径、相对启动目录的路径和 `~/models` 这类家目录写法。管理员可以在设置中心的「目录」中直接添加、移除和排序模型与 LoRA 目录；保存后立即生效并刷新资源索引，界面保存的配置优先于环境变量，恢复默认会重新使用环境变量或内置路径。引擎与数据目录默认分别是项目（或分发包）内的 `engines`、`data`，可用 `IGPU_DRAW_ENGINES`、`IGPU_DRAW_DATA` 覆盖。目录约定：
+源码启动（`./start.sh` 或 `node server/index.mjs`）默认使用仓库同级的 `models`；分发包默认使用包内的 `models`。管理员可以在设置中心的「目录」中直接添加、移除和排序模型与 LoRA 目录；第一项是主目录，模型下载与安装写入这里；其余目录只参与扫描，同名文件按目录顺序取第一项。保存后立即生效并刷新资源索引，恢复默认会回到内置路径。引擎与数据目录默认分别是项目（或分发包）内的 `engines`、`data`：引擎根目录在「设置 → 运行设置」中配置，数据目录由启动配置 `IGPU_DRAW_DATA` 决定。目录约定：
 
 ```text
 models/
@@ -280,10 +274,10 @@ models/
 
 模型页签的「打开目录」与下载管理器的「打开目录」使用系统命令：Windows 调用 `explorer.exe`，macOS 调用 `open`，Linux 调用 `xdg-open`。命令缺失或启动失败时界面会显示错误与目标路径，不会中断服务；Linux 上需要安装提供 `xdg-open` 的 `xdg-utils`。
 
-LoRA 目录默认来自每个模型目录下的 `loras/`（默认 `../models/loras`）；也可以用 `LORA_DIRS` 单独配置多个目录，使用与模型目录相同的系统路径分隔符。第一项用于本机导入与 Civitai 下载，其余目录参与扫描与运行；文件标识在额外目录前加 `@<序号>/`。管理员可以在设置中心的「目录」中直接管理这些路径。stable-diffusion.cpp 会扫描每个模型目录下的 `loras`；`LORA_DIRS` 指向模型目录外的另一个 `loras` 时，其父目录也会加入该通道的模型搜索根。Civitai 下载放在主目录的 `loras/civitai/<基础模型>/`。本机导入支持绝对路径与 `~/` 家目录写法，空格、Unicode 与符号链接路径按目标文件校验。站点文件名会统一清洗（路径分隔符、控制字符、Windows 保留名、UTF-8 长度上限），Linux 上不会因为超长或冒号等字符失败。文件名匹配按平台处理：Windows 与 macOS 默认不区分大小写，Linux 区分。ComfyUI 没有通过 `extra_model_paths.yaml` 指向工作台 LoRA 目录时，工作台会在其 `models/loras/igpu-draw` 建立目录链接（Linux/macOS 用符号链接，Windows 用目录联接）；已有正确链接不再重复创建，指向其他位置会明确报错而不是覆盖。
+LoRA 目录默认来自每个模型目录下的 `loras/`（默认 `../models/loras`）；管理员可以在设置中心的「目录」中单独添加、移除和排序多个 LoRA 目录。第一项用于本机导入与 Civitai 下载，其余目录参与扫描与运行；文件标识在额外目录前加 `@<序号>/`。stable-diffusion.cpp 会扫描每个模型目录下的 `loras`；LoRA 目录指向模型目录外的另一个 `loras` 时，其父目录也会加入该通道的模型搜索根。Civitai 下载放在主目录的 `loras/civitai/<基础模型>/`。本机导入支持绝对路径与 `~/` 家目录写法，空格、Unicode 与符号链接路径按目标文件校验。站点文件名会统一清洗（路径分隔符、控制字符、Windows 保留名、UTF-8 长度上限），Linux 上不会因为超长或冒号等字符失败。文件名匹配按平台处理：Windows 与 macOS 默认不区分大小写，Linux 区分。ComfyUI 没有通过 `extra_model_paths.yaml` 指向工作台 LoRA 目录时，工作台会在其 `models/loras/igpu-draw` 建立目录链接（Linux/macOS 用符号链接，Windows 用目录联接）；已有正确链接不再重复创建，指向其他位置会明确报错而不是覆盖。
 
-ComfyUI 的 Python 环境需要安装对应厂商的 PyTorch：NVIDIA 使用 CUDA 轮子，AMD 使用 ROCm 轮子，Intel 使用 XPU 轮子，macOS 使用 Metal。工作台启动 ComfyUI 时读取 `torch.version.cuda`、`torch.version.hip`、`torch.xpu` 与 `torch.backends.mps`，按实际后端生成参数；探测不适配时可用 `IGPU_DRAW_COMFYUI_BACKEND` 覆盖。
-OpenVINO GenAI 是 Intel 专用通道。引擎面板会使用 `OPENVINO_PYTHON` 指定的 Python 创建 `engines/openvino` 虚拟环境并安装 `openvino-genai`；请选择 OpenVINO 支持的 Python 版本（例如 3.10–3.13），也可以通过 `IGPU_DRAW_ENGINE_OPENVINO` 指向已有环境。
+ComfyUI 的 Python 环境需要安装对应厂商的 PyTorch：NVIDIA 使用 CUDA 轮子，AMD 使用 ROCm 轮子，Intel 使用 XPU 轮子，macOS 使用 Metal。工作台启动 ComfyUI 时读取 `torch.version.cuda`、`torch.version.hip`、`torch.xpu` 与 `torch.backends.mps`，按实际后端生成参数；探测不适配时可在「运行设置 → ComfyUI」中覆盖后端与启动参数。
+OpenVINO GenAI 是 Intel 专用通道。引擎面板会使用「运行设置 → OpenVINO」指定的 Python 创建 `engines/openvino` 虚拟环境并安装 `openvino-genai`；请选择 OpenVINO 支持的 Python 版本（例如 3.10–3.13），也可以通过引擎面板指定已有环境路径。
 
 OpenVINO GenAI 图像生成覆盖 Stable Diffusion 1.x / 2.x、LCM、SDXL、Stable Diffusion Inpainting、Stable Diffusion 3 / 3.5、FLUX.1、FLUX.2 Klein、Qwen-Image、Qwen-Image-2.1 与 Z-Image。模型管理既提供官方预转换权重，也可以从 Hugging Face Diffusers 模型在线转换。
 
@@ -319,10 +313,10 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
   --task stable-diffusion --weight-format fp16 models/openvino/sdxl-base
 ```
 
-把转换后的目录放到 `models/openvino/<名称>`，工作台会自动发现并把它列为「OpenVINO」运行方式。`OPENVINO_DEVICE` 控制推理设备，默认 `GPU`，可以设为 `NPU`、`CPU` 或 `AUTO`；NPU 更适合固定尺寸、较小分辨率的模型。
+把转换后的目录放到 `models/openvino/<名称>`，工作台会自动发现并把它列为「OpenVINO」运行方式。「运行设置 → OpenVINO」的推理设备默认为 `GPU`，可以设为 `NPU`、`CPU` 或 `AUTO`；NPU 更适合固定尺寸、较小分辨率的模型。
 
 
-`tools/setup_models.py` 可以根据上述目录约定，从 Hugging Face 缓存建立硬链接。默认缓存位于用户目录下的 `.cache/huggingface/hub`，可用 `MODEL_CACHE` 覆盖。
+`tools/setup_models.py` 可以根据上述目录约定，从 Hugging Face 缓存建立硬链接。默认缓存位于用户目录下的 `.cache/huggingface/hub`，可通过 `--models` 与 `--cache` 参数指定其他目录。
 
 ### 推理引擎
 
@@ -337,7 +331,7 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
 
 Linux 引擎的系统依赖：
 
-- stable-diffusion.cpp：Ubuntu 24.04 级 glibc、系统 `libvulkan.so.1` 与 GPU ICD；ROCm / CPU 包用 `SD_CPP_BACKEND=rocm|cpu` 选择。
+- stable-diffusion.cpp：Ubuntu 24.04 级 glibc、系统 `libvulkan.so.1` 与 GPU ICD；在「运行设置 → stable-diffusion.cpp」中选择 Vulkan、ROCm 或 CPU 构建。
 - TheNoise：`libgomp1`、`libatomic1` 与 amdgpu 驱动；CUDA 包另需 NVIDIA 驱动，大包按分片下载。
 - VigenFlow：Ubuntu 24.04 x86_64、AMD XDNA2 NPU、XRT 2.21+；系统库 `libboost-program-options1.83.0`、`libpng16-16t64`、`libjpeg-turbo8`、`libssl3t64`、`libgomp1`、`libstdc++6`、`zlib1g`、`libuuid1`、`curl`、`ca-certificates`；视频模型另需 ffmpeg。
 - OpenVINO GenAI：Intel GPU / NPU 驱动与 Python 3 venv。
@@ -352,47 +346,30 @@ Linux 引擎的系统依赖：
 | Intel | OpenVINO GenAI（GPU/NPU）、ComfyUI（XPU） | stable-diffusion.cpp（Vulkan） |
 | Apple | ComfyUI（Metal） | 浏览器界面、模型与 LoRA 管理 |
 
-未检测到厂商或用户手动覆盖时，工作台按 `IGPU_DRAW_GPU_VENDOR`、`IGPU_DRAW_CPU_VENDOR` 与 ComfyUI 实际 PyTorch 后端选择默认通道；不匹配的引擎会标记为「硬件不匹配」，不显示安装与启动操作。Windows 支持全部引擎；Linux 支持 ComfyUI、OpenVINO、stable-diffusion.cpp、TheNoise 与 VigenFlow；macOS 仅支持 ComfyUI 通道；Ryzen AI 仅支持 Windows。
+未检测到厂商或未在「运行设置 → 硬件覆盖」中手动覆盖时，工作台按硬件探测结果与 ComfyUI 实际 PyTorch 后端选择默认通道；不匹配的引擎会标记为「硬件不匹配」，不显示安装与启动操作。Windows 支持全部引擎；Linux 支持 ComfyUI、OpenVINO、stable-diffusion.cpp、TheNoise 与 VigenFlow；macOS 仅支持 ComfyUI 通道；Ryzen AI 仅支持 Windows。
 
-引擎默认安装在 `engines/<id>`。VigenFlow 的程序包在 `engines/vigenflow/runtime`，权重根在 `engines/vigenflow/all_model_weights`。路径可以在引擎面板中设置，保存在 SQLite 本机设置中；设置 `IGPU_DRAW_ENGINES` 可以改变引擎根目录，`IGPU_DRAW_ENGINE_<ID>` 可以覆盖单个引擎路径，例如 `IGPU_DRAW_ENGINE_COMFYUI`、`IGPU_DRAW_ENGINE_VIGENFLOW`。
+引擎默认安装在 `engines/<id>`。VigenFlow 的程序包在 `engines/vigenflow/runtime`，权重根在 `engines/vigenflow/all_model_weights`。引擎根目录在「设置 → 运行设置」中配置，单个引擎的安装路径在引擎面板中设置；两者都保存在 SQLite 本机设置中。
 
 ### 配置
 
-| 环境变量 | 默认值 | 用途 |
+应用运行参数统一保存在 SQLite，并通过设置中心管理，不依赖环境变量：
+
+- 「目录」：模型目录与 LoRA 目录列表、排序与恢复默认。
+- 「运行设置」：自助注册开关、本机反向连接地址与令牌、引擎根目录、Ryzen AI 模型目录、模型缓存目录、下载并发、Civitai 主机、Hugging Face 端点与镜像、ComfyUI 后端与启动参数、OpenVINO 设备与 Python 命令、stable-diffusion.cpp 构建与缓存参数、TheNoise 目标架构、硬件厂商与显卡名称覆盖。
+- 「助手 → 配置搜索服务」与「联网搜索」：按账号保存的搜索服务地址、开关与 API Key。
+- 「计算节点」：直连节点地址与令牌、反向连接地址与令牌。
+- 引擎面板：单个引擎的安装路径。
+
+启动阶段只读取以下环境变量，可在项目根目录 `.env` 中设置；复制 `.env.example` 为 `.env` 后修改，`.env` 不进入版本库：
+
+| 变量 | 默认值 | 用途 |
 |---|---|---|
 | `PORT` | `8765` | HTTP 服务端口 |
 | `HOST` | `127.0.0.1` | 监听地址；设为 `0.0.0.0` 可供局域网访问 |
-| `MODEL_DIRS` | 未设置 | 多个工作台模型根目录，使用系统路径分隔符；第一项写入下载与安装 |
-| `MODEL_DIR` | 仓库同级 `models`（分发包为包内 `models`） | 单目录写法；`MODEL_DIRS` 未设置时生效 |
-| `LORA_DIRS` | 每个模型目录下的 `loras` | 多个 LoRA 目录，使用系统路径分隔符；第一项写入导入与下载 |
-| `IGPU_DRAW_ENGINES` | `./engines` | 引擎根目录 |
 | `IGPU_DRAW_DATA` | `./data` | 统一数据目录：SQLite、生成结果、临时文件与配方缓存 |
-| `IGPU_DRAW_ALLOW_REGISTRATION` | `true` | 是否允许登录页自助注册账号 |
-| `FIRECRAWL_API_KEY` | 未设置 | 助手联网搜索与网页读取的个人 Firecrawl 配额 |
-| `KEENABLE_API_KEY` | 未设置 | 助手联网搜索与网页读取的个人 Keenable 配额 |
-| `TAVILY_API_KEY` | 未设置 | 助手搜索的个人 Tavily 配额 |
-| `EXA_API_KEY` | 未设置 | 助手搜索的个人 Exa 配额 |
-| `CIVITAI_HOST` | `civitai.red`，回退 `civitai.com` | Civitai 接口首选主机 |
-| `DOWNLOAD_NETWORK_CONCURRENCY` | `2` | 同时进行的网络下载数 |
-| `HF_ENDPOINT` | 未设置 | 显式指定时优先使用的 Hugging Face 端点或镜像 |
-| `HF_MIRROR` | `https://hf-mirror.com` | Hugging Face 备用镜像，模型下载自动回落 |
-| `MODEL_CACHE` | 用户缓存目录 | 模型缓存位置 |
-| `IGPU_DRAW_GPU_VENDOR` | 自动检测 | 覆盖 GPU 厂商：`amd`、`nvidia`、`intel` 或 `apple` |
-| `IGPU_DRAW_CPU_VENDOR` | 自动检测 | 覆盖 CPU 厂商，用于判断 AMD NPU 引擎 |
-| `IGPU_DRAW_COMFYUI_BACKEND` | 自动检测 | 覆盖 ComfyUI 后端：`cuda`、`rocm`、`xpu`、`mps` 或 `cpu` |
-| `OPENVINO_DEVICE` | `GPU` | OpenVINO 设备：`GPU`、`NPU`、`CPU` 或 `AUTO` |
-| `OPENVINO_PYTHON` | `python` / `python3` | 创建 OpenVINO 虚拟环境时使用的 Python |
-| `COMFYUI_DIR` | 自动发现 | ComfyUI 目录；ComfyCLI 默认 `~/comfy/ComfyUI` |
-| `COMFYUI_ATTENTION` | `auto` | 注意力后端：`auto`、`pytorch` 或 AMD ROCm 下的 `ck` |
-| `THENOISE_TARGET` | 自动检测 | 强制 TheNoise 发行包目标，例如 `gfx1152` 或 `cuda` |
-| `SD_CPP_BACKEND` | `vulkan` | Linux stable-diffusion.cpp 构建：`vulkan`、`rocm` 或 `cpu` |
-| `IGPU_DRAW_RYZENAI_MODELS` | `./data/ryzenai-models` | Ryzen AI GenAI-SD 权重缓存 |
+| `IGPU_DRAW_OPEN_BROWSER` | `auto` | 启动脚本是否自动打开浏览器：`0`、`1` 或 `auto` |
 
-项目根目录的 `.env` 会在服务启动时自动读取；复制 `.env.example` 为 `.env` 后修改。`.env` 中的同名值优先于启动脚本默认值与外部环境变量，且不进入版本库。
-
-TheNoise 安装会读取当前显卡的 PCI 标识（Linux 优先读取 KFD 拓扑的 gfx 目标），从 [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases) 选择匹配的 Windows 或 Linux 便携包：NVIDIA 使用 CUDA 包，AMD 使用对应 gfx 包；无法识别时可以设置 `THENOISE_TARGET`。超过约 1.9 GB 的发行包会按分片下载、校验后合并。
-
-高级运行参数包括 `SD_MAX_VRAM`、`SD_CACHE_MODE`、`COMFYUI_ATTENTION`、`COMFYUI_FAST`、`COMFYUI_TRITON`、`COMFYUI_EASY_CACHE` 等，具体含义见对应后端源码。
+TheNoise 安装会读取当前显卡的 PCI 标识（Linux 优先读取 KFD 拓扑的 gfx 目标），从 [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases) 选择匹配的 Windows 或 Linux 便携包：NVIDIA 使用 CUDA 包，AMD 使用对应 gfx 包；无法识别时在「运行设置 → TheNoise」中填写目标架构。超过约 1.9 GB 的发行包会按分片下载、校验后合并。
 
 ### 目录结构
 
@@ -423,7 +400,7 @@ TheNoise 安装会读取当前显卡的 PCI 标识（Linux 优先读取 KFD 拓�
 
 运行时目录 `engines/`、`data/` 和 `tunableop_results*.csv` 不进入版本库。
 
-账号、账号当前计算节点、会话、下载申请、在线模型、网关令牌、联网搜索、自定义模型、用户工作流、生成结果元数据、下载历史、LoRA 元数据、计算节点配置与最近一次读取的节点目录缓存以及模型与 LoRA 文件索引统一保存在 `data/igpu-draw.sqlite`，使用 Node 内置的 SQLite。密码以 scrypt 加盐哈希保存；登录会话只保存 SHA-256 摘要，Cookie 只携带随机令牌。账号保存管理员或成员角色与停用状态，至少保留一个已启用的管理员。首次启动时设置首个账号密码并自动授予管理员角色。下载的 Civitai 模型按类别与基础模型放在 `models/<类别>/civitai/<基础模型>/`，LoRA 放在 `models/loras/civitai/<基础模型>/`；生成结果中的图片与视频保存在 `data/results/users/<账号>/<年>/<月>/<日>/<结果ID>/`，外部配方与 Ryzen AI 权重也在 `data/` 下。设置 `IGPU_DRAW_DATA` 可以改变数据目录；`data/` 不进入版本库。自助注册默认开启，设置 `IGPU_DRAW_ALLOW_REGISTRATION=false` 可以关闭；本机节点由协调端直接合成，不写入节点配置；远程节点的直连令牌与反向连接令牌都不会由 GET 接口返回。服务默认只监听本机回环地址。
+账号、账号当前计算节点、会话、下载申请、在线模型、网关令牌、联网搜索、运行设置、自定义模型、用户工作流、生成结果元数据、下载历史、LoRA 元数据、计算节点配置与最近一次读取的节点目录缓存以及模型与 LoRA 文件索引统一保存在 `data/igpu-draw.sqlite`，使用 Node 内置的 SQLite。密码以 scrypt 加盐哈希保存；登录会话只保存 SHA-256 摘要，Cookie 只携带随机令牌。账号保存管理员或成员角色与停用状态，至少保留一个已启用的管理员。首次启动时设置首个账号密码并自动授予管理员角色。下载的 Civitai 模型按类别与基础模型放在 `models/<类别>/civitai/<基础模型>/`，LoRA 放在 `models/loras/civitai/<基础模型>/`；生成结果中的图片与视频保存在 `data/results/users/<账号>/<年>/<月>/<日>/<结果ID>/`，外部配方与 Ryzen AI 权重也在 `data/` 下。设置 `IGPU_DRAW_DATA` 可以改变数据目录；`data/` 不进入版本库。自助注册默认开启，可在「运行设置」中关闭；本机节点由协调端直接合成，不写入节点配置；远程节点的直连令牌与反向连接令牌由管理员节点管理接口返回，可在节点卡片复制并在编辑表单中查看。服务默认只监听本机回环地址。
 
 ### 主要接口
 
@@ -450,7 +427,10 @@ TheNoise 安装会读取当前显卡的 PCI 标识（Linux 优先读取 KFD 拓�
 | GET | `/api/status` | 后端运行状态与已装载模型 |
 | GET | `/api/directories` | 模型与 LoRA 目录设置 |
 | POST | `/api/directories/save` | 保存模型与 LoRA 目录并刷新索引 |
-| POST | `/api/directories/reset` | 恢复环境变量或内置目录默认值 |
+| POST | `/api/directories/reset` | 恢复内置目录默认值 |
+| GET | `/api/runtime` | 运行设置（管理员） |
+| POST | `/api/runtime/save` | 保存运行设置并重启本机反向连接（管理员） |
+| POST | `/api/runtime/reset` | 恢复默认运行设置（管理员） |
 | GET | `/api/models` | 模型清单、目录与依赖状态 |
 | GET | `/api/models/files` | 按根目录分页搜索模型文件 |
 | GET | `/api/models/ryzenai` | Ryzen AI 官方权重缓存状态 |
@@ -552,9 +532,9 @@ curl http://127.0.0.1:8765/v1/images/generations \
 - MCP 调用同样计入网关路由统计与用量。
 - stdio 桥接：
   ```bash
-  IGPU_DRAW_MCP_TOKEN=igpu_... node server/mcp/stdio.mjs
+  node server/mcp/stdio.mjs --token igpu_...
   ```
-  默认转发到 `http://127.0.0.1:8765/mcp`，可用 `IGPU_DRAW_MCP_URL` 覆盖。
+  默认转发到 `http://127.0.0.1:8765/mcp`，可用 `--url` 指定其他地址。
 - 客户端配置示例：
   ```json
   {
@@ -610,8 +590,8 @@ curl http://127.0.0.1:8765/v1/images/generations \
 - **Compute nodes**: the local machine and remote devices are both compute nodes. Settings → Compute Nodes always lists the built-in local node, which is always available and cannot be edited or deleted; admins can add remote nodes running iGPU Draw. Remote nodes support direct and reverse transports: a direct node is reached at its service URL, while a reverse node connects outbound from a NAT, private network, or firewall and needs no inbound port or `HOST=0.0.0.0`. Runnable models on the active node, including forwardable downstream models it exposes, enter the model picker under their underlying engine channel, and remote models run on demand; generation, LoRA, and gateway dispatch all route by node identity, with progress, live preview, and cancellation, while results are saved to the coordinator account. The local node runs in the coordinator process, direct nodes run through the node HTTP API, and reverse nodes communicate through the coordinator's link endpoints. Node management is admin-only; members use the shared node models.
 - **Node-level forwarding**: configure downstream node B on node A in Settings → Compute Nodes, and add only A to the coordinator. When A's active node is local, A exposes its own runnable models plus forwardable downstream models, and generation, progress/preview, cancellation, LoRA queries, and gateway routes forward through A to downstream nodes. When A's active node is switched to B, A's node info, management proxy, uploads, metrics, and generation/LoRA operations forward fully to B so A behaves like B. Forwarding depth is capped at 3; results stay in the coordinator account under active node A. B must provide its own runnable engines, weights, and LoRA files, and offline or disabled B models disappear from A's forwarding list.
 - **Active compute node**: the topbar switcher selects the active local or enabled remote node per account, for both members and admins. The model picker, generation and LoRA, result library, model files and imports, engines, directories, download manager, workflows, and LoRA management follow the active node, while results stay in the coordinator account and are tagged by node. Node management, online model configuration, AI assistant, and gateway remain coordinator-level.
-- **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions. Hugging Face models benchmark `HF_ENDPOINT`, `HF_MIRROR`, and the official endpoint concurrently, choose the fastest mirror, and fall back automatically without losing partial progress. OpenVINO weight downloads use the same benchmark, while conversion uses the configured Hugging Face mirror endpoint.
-- **AI drawing assistant**: multimodal chat answers in a stream. The assistant model and image model are both chosen manually in assistant settings, and the assistant never switches the image model on its own. The assistant prompt carries no image model information. Prompt format supports automatic, natural language, and tag style; automatic is the default and injects no format instruction, letting the assistant decide. The image model defaults to the current model. The input area combines the image model, format, attachments, and send action in one transparent composer, with image models grouped by channel. Messages follow the selected model's text, image, and video input capabilities, and image attachments can be chosen directly from the content library. When a model returns reasoning, the conversation shows a collapsible thinking block while the final reply and tool calls stay separate. The assistant can call `web_search` for public web results and `fetch_url` to read page text, listing sources in the conversation; networking can be disabled in assistant settings. It uses Firecrawl and Keenable keyless allowances by default, falls back to local page reading, and exposes Firecrawl, Keenable, Tavily, Exa, and SearXNG in the search service settings with custom endpoints and API keys. Personal quotas can also come from `FIRECRAWL_API_KEY`, `KEENABLE_API_KEY`, `TAVILY_API_KEY`, or `EXA_API_KEY`. Conversations are stored locally per account and restored after reload; context is budgeted against the model window, keeps the newest messages, and shows usage in the interface. When creation is needed, it fills English prompts, negative prompts, image parameters, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Attachments fall back to text-only when the endpoint rejects them.
+- **Download manager**: network and process jobs share one queue with pause, resume, cancel, retry, clear, and open-folder actions. Hugging Face models benchmark the configured endpoint, mirror, and official address concurrently, choose the fastest endpoint, and fall back automatically without losing partial progress. OpenVINO weight downloads use the same benchmark, while conversion uses the configured Hugging Face endpoint.
+- **AI drawing assistant**: multimodal chat answers in a stream. The assistant model and image model are both chosen manually in assistant settings, and the assistant never switches the image model on its own. The assistant prompt carries no image model information. Prompt format supports automatic, natural language, and tag style; automatic is the default and injects no format instruction, letting the assistant decide. The image model defaults to the current model. The input area combines the image model, format, attachments, and send action in one transparent composer, with image models grouped by channel. Messages follow the selected model's text, image, and video input capabilities, and image attachments can be chosen directly from the content library. When a model returns reasoning, the conversation shows a collapsible thinking block while the final reply and tool calls stay separate. The assistant can call `web_search` for public web results and `fetch_url` to read page text, listing sources in the conversation; networking can be disabled in assistant settings. It uses Firecrawl and Keenable keyless allowances by default, falls back to local page reading, and exposes Firecrawl, Keenable, Tavily, Exa, and SearXNG in the search service settings with custom endpoints and API keys. Conversations are stored locally per account and restored after reload; context is budgeted against the model window, keeps the newest messages, and shows usage in the interface. When creation is needed, it fills English prompts, negative prompts, image parameters, and references into the canvas through native tools, and chooses whether to draw immediately or only prepare the prompt. Attachments fall back to text-only when the endpoint rejects them.
 - **Content library**: persistent image and video results stored per account by year/month/day, with prompt, model, and channel search; sorting by time, duration, or size; media and channel filters; total counts and pagination; and bulk favorite, private-space, and delete actions. The detail viewer, NSFW flags, and creation canvas share the same media stage. Result details separate total, queue, download, model-load, generation, and save time; older results show the total only.
 - **Engine management**: installation, path resolution, version detection, latest-release checks, updates, status probing, model load and unload, and VigenFlow weight preparation. ComfyUI shows its local version and is updated through ComfyUI Desktop; Ryzen AI detects the AMD installation and runs on demand.
 - **Resource monitoring**: unified memory, dedicated GPU memory, shared GPU memory, and CPU usage.
@@ -632,9 +612,9 @@ The server is split into core, API, backends, engines, models, generation, gatew
 - At least one usable inference backend and its runtime.
 - No `npm install`: the project has no third-party Node.js dependencies.
 
-ComfyUI can be installed independently. On Windows the workbench finds ComfyUI Desktop in its usual locations; on Linux and macOS, point `COMFYUI_DIR` at the installation or place it under `~/ComfyUI` or `~/Documents/ComfyUI`. OpenVINO GenAI is installed from the engine panel into a Python venv; stable-diffusion.cpp, TheNoise, and VigenFlow can also be installed or registered there. Windows uses the official Windows bundles; Linux uses the official Linux / Ubuntu bundles (VigenFlow is Ubuntu XDNA2 only). stable-diffusion.cpp starts on demand instead of at workbench startup.
+ComfyUI can be installed independently. On Windows the workbench finds ComfyUI Desktop in its usual locations; on Linux and macOS, choose the installation directory in the engine panel or place it under `~/ComfyUI` or `~/Documents/ComfyUI`. OpenVINO GenAI is installed from the engine panel into a Python venv; stable-diffusion.cpp, TheNoise, and VigenFlow can also be installed or registered there. Windows uses the official Windows bundles; Linux uses the official Linux / Ubuntu bundles (VigenFlow is Ubuntu XDNA2 only). stable-diffusion.cpp starts on demand instead of at workbench startup.
 
-Ryzen AI is Windows-only: it uses the GenAI-SD project and `ryzen-ai-<version>` Python environment from the official AMD installation. The workbench discovers version directories under `C:\Program Files\RyzenAI`; other platforms show the models as unavailable. Each generation starts a one-shot process and releases NPU memory when it exits. Official weights are cached in `data/ryzenai-models`; set `IGPU_DRAW_RYZENAI_MODELS` to use another directory.
+Ryzen AI is Windows-only: it uses the GenAI-SD project and `ryzen-ai-<version>` Python environment from the official AMD installation. The workbench discovers version directories under `C:\Program Files\RyzenAI`; other platforms show the models as unavailable. Each generation starts a one-shot process and releases NPU memory when it exits. Official weights are cached in `data/ryzenai-models`; change the Ryzen AI models directory in Runtime Settings.
 
 ### Quick start
 
@@ -656,7 +636,7 @@ chmod +x start.sh
 ./start.sh
 ```
 
-`start.sh` and `node server/index.mjs` share the same source defaults: `models` next to the repository, and `engines`/`data` inside the project. A distribution package instead defaults to its bundled `models`, `engines`, and `data`. Both accept `MODEL_DIRS` (or `MODEL_DIR` for a single root), `IGPU_DRAW_ENGINES`, `IGPU_DRAW_DATA`, and `PORT` overrides.
+`start.sh` and `node server/index.mjs` share the same source defaults: `models` next to the repository, and `engines`/`data` inside the project. A distribution package instead defaults to its bundled `models`, `engines`, and `data`. Configure model and LoRA directories in Settings → Directories and engine root or other runtime options in Settings → Runtime; only the listen address, port, and data directory remain startup settings through `HOST`, `PORT`, and `IGPU_DRAW_DATA`.
 
 Open <http://127.0.0.1:8765>.
 
@@ -683,16 +663,10 @@ To add a direct node:
 
 To add a reverse node:
 
-1. On the coordinator's Settings → Compute Nodes, choose Reverse, enter a name, and save.
-2. The UI then shows the link token and configuration. Put these in the remote machine's `.env`, or set them before starting remote iGPU Draw:
-
-   ```bash
-   IGPU_DRAW_NODE_LINK_URL=http://<coordinator-host>:8765
-   IGPU_DRAW_NODE_LINK_TOKEN=igpu_link_...
-   ```
-
-3. Restart remote iGPU Draw. The remote machine connects outbound to the coordinator, so the coordinator needs no inbound access to the remote machine. The coordinator listens on `127.0.0.1` by default, so for a reverse link it must listen on an address the remote machine can reach (for example `HOST=0.0.0.0` with firewall source restrictions), or sit behind a reachable reverse proxy, Tailscale/ZeroTier address, or other relay. Using `127.0.0.1` on the remote side only works when the coordinator and remote machine share that address through a local tunnel. If the coordinator is also behind NAT or a private network and the remote machine cannot reach it, reverse link alone is not enough: expose the coordinator on a public/VPS address, make it reachable through Tailscale/ZeroTier, or use another relay.
-4. The link token can be copied from the node card's Connection Config panel at any time and viewed when editing the node; that panel lets you change the coordinator address to one reachable from the remote machine and copy the full environment variables. If the token leaks or the pairing must change, choose Regenerate Link Token on the node card; the old token stops working immediately and the remote machine must update the environment variable and restart.
+1. On the coordinator's Settings → Compute Nodes, choose Reverse, enter a name, and save. The UI generates and displays the coordinator address and link token.
+2. On the remote machine, open the iGPU Draw web UI, sign in as an administrator, open Settings → Runtime → Local Reverse Connection, enter the coordinator address and link token, and save; the reverse link client reconnects immediately with the new settings.
+3. The remote machine connects outbound to the coordinator, so the coordinator needs no inbound access to the remote machine. The coordinator listens on `127.0.0.1` by default, so for a reverse link it must listen on an address the remote machine can reach (for example `HOST=0.0.0.0` with firewall source restrictions), or sit behind a reachable reverse proxy, Tailscale/ZeroTier address, or other relay. Using `127.0.0.1` on the remote side only works when the coordinator and remote machine share that address through a local tunnel. If the coordinator is also behind NAT or a private network and the remote machine cannot reach it, reverse link alone is not enough: expose the coordinator on a public/VPS address, make it reachable through Tailscale/ZeroTier, or use another relay.
+4. The link token can be copied from the node card's Connection Config panel at any time and viewed when editing the node; that panel lets you change the coordinator address to one reachable from the remote machine. If the token leaks or the pairing must change, choose Regenerate Link Token on the node card; the old token stops working immediately and the remote machine must enter the new token in Settings → Runtime → Local Reverse Connection.
 
 After a refresh, runnable models available on or forwarded through the active node join the model picker under their underlying engine channel, with labels that distinguish the source node.
 
@@ -750,7 +724,7 @@ comfy --skip-prompt install --m-series --fast-deps
 comfy --skip-prompt install --cpu --fast-deps
 ```
 
-The default location is `~/comfy/ComfyUI` (`%USERPROFILE%\comfy\ComfyUI` on Windows), which the workbench detects automatically; set `COMFYUI_DIR` to use another location. Background launch and inspection:
+The default location is `~/comfy/ComfyUI` (`%USERPROFILE%\comfy\ComfyUI` on Windows), which the workbench detects automatically; choose another location in the engine panel. Background launch and inspection:
 
 ```bash
 comfy launch --background --listen 127.0.0.1 --port 8188
@@ -770,7 +744,7 @@ node tools/build-dist.mjs --target linux --slim
 node tools/build-dist.mjs --target darwin --slim
 ```
 
-Windows outputs a ZIP; Linux and macOS output `.tar.gz`; both include a SHA-256 file. The target defaults to the current system. Cross-platform builds use `--target` and require `--slim`. The portable launcher uses its bundled `node` or `node.exe` and local `models/`, `engines/`, and `data/` directories; environment variables can point elsewhere. Model weights, engine runtimes, data, and download caches are excluded. The Linux package contains the workbench and engine integrations; each engine runtime is still installed on demand from its official release.
+Windows outputs a ZIP; Linux and macOS output `.tar.gz`; both include a SHA-256 file. The target defaults to the current system. Cross-platform builds use `--target` and require `--slim`. The portable launcher uses its bundled `node` or `node.exe` and local `models/`, `engines/`, and `data/` directories; other locations can be configured in Settings. Model weights, engine runtimes, data, and download caches are excluded. The Linux package contains the workbench and engine integrations; each engine runtime is still installed on demand from its official release.
 
 On Linux and macOS, extract the package and run `chmod +x start.sh && ./start.sh`.
 
@@ -792,7 +766,7 @@ Default workbench model root (relative to the repository root):
 ../models
 ```
 
-Source runs (`./start.sh` or `node server/index.mjs`) default to `models` next to the repository; a distribution package defaults to its bundled `models`. `MODEL_DIRS` accepts multiple model roots separated by the platform path delimiter (`;` on Windows, `:` on Linux and macOS); the first root receives downloads and installs, and later roots are scanned in order. A single root can use `MODEL_DIR` instead. Both accept absolute paths, paths relative to the working directory, and `~/models`. Administrators manage model and LoRA roots in the Directory settings section: add, remove, and reorder entries, then save to apply immediately and refresh the resource indexes. Saved entries take precedence over environment defaults; Reset returns to the environment or built-in paths. On Windows the default is `..\models`; on Linux it is typically `/home/<user>/models`. Engine and data directories default to `engines` and `data` inside the project or package, overridable with `IGPU_DRAW_ENGINES` and `IGPU_DRAW_DATA`. Directory convention:
+Source runs (`./start.sh` or `node server/index.mjs`) default to `models` next to the repository; a distribution package defaults to its bundled `models`. Administrators manage model and LoRA roots in Settings → Directories: the first root receives downloads and installs, and later roots are scanned in order. Save to apply immediately and refresh the resource indexes; Reset returns to the built-in paths. Engines and data default to `engines` and `data` inside the project or package: configure the engine root in Settings → Runtime, while the data directory remains a startup setting through `IGPU_DRAW_DATA`. Directory convention:
 
 ```text
 models/
@@ -810,11 +784,11 @@ ComfyUI uses its own `models` directory. The workbench discovers the ComfyUI ins
 
 “Open directory” in the model tab and download manager uses the system command: `explorer.exe` on Windows, `open` on macOS, and `xdg-open` on Linux. If the command is missing or fails to launch, the UI shows the error and target path instead of crashing; Linux needs `xdg-utils` for `xdg-open`.
 
-LoRA roots default to `loras/` under each model root (default `../models/loras`). `LORA_DIRS` can configure multiple roots with the same platform path delimiter; the first receives local imports and Civitai downloads, while the others are scanned and usable for generation. Extra roots use an `@<index>/` prefix in file identifiers and are managed in the Directory settings section. stable-diffusion.cpp scans `loras` under each model root; when `LORA_DIRS` names a `loras` directory outside the model roots, its parent directory is added to that channel's model search roots. Civitai downloads go to `loras/civitai/<base-model>/` under the primary root. Local import accepts absolute paths and `~/`, including spaces, Unicode, and symlinked sources. Site filenames are sanitized uniformly (path separators, control characters, Windows reserved names, UTF-8 length limit), so Linux does not fail on long names or characters such as `:`. Name matching follows the platform: Windows and macOS are case-insensitive by default, Linux is case-sensitive. When ComfyUI does not already map the workbench LoRA directory through `extra_model_paths.yaml`, the workbench creates `models/loras/igpu-draw` as a symlink (Linux/macOS) or directory junction (Windows); an existing correct link is reused and a conflicting one raises a clear error instead of being overwritten.
+LoRA roots default to `loras/` under each model root (default `../models/loras`); administrators manage additional LoRA roots in Settings → Directories. The first receives local imports and Civitai downloads, while the others are scanned and usable for generation. Extra roots use an `@<index>/` prefix in file identifiers. stable-diffusion.cpp scans `loras` under each model root; when a LoRA root is a `loras` directory outside the model roots, its parent directory is added to that channel's model search roots. Civitai downloads go to `loras/civitai/<base-model>/` under the primary root. Local import accepts absolute paths and `~/`, including spaces, Unicode, and symlinked sources. Site filenames are sanitized uniformly (path separators, control characters, Windows reserved names, UTF-8 length limit), so Linux does not fail on long names or characters such as `:`. Name matching follows the platform: Windows and macOS are case-insensitive by default, Linux is case-sensitive. When ComfyUI does not already map the workbench LoRA directory through `extra_model_paths.yaml`, the workbench creates `models/loras/igpu-draw` as a symlink (Linux/macOS) or directory junction (Windows); an existing correct link is reused and a conflicting one raises a clear error instead of being overwritten.
 
-ComfyUI needs a PyTorch build for the installed GPU: CUDA for NVIDIA, ROCm for AMD, XPU for Intel, and Metal on macOS. When launching ComfyUI, the workbench reads `torch.version.cuda`, `torch.version.hip`, `torch.xpu`, and `torch.backends.mps` and builds its arguments for the detected backend; set `IGPU_DRAW_COMFYUI_BACKEND` to override.
+ComfyUI needs a PyTorch build for the installed GPU: CUDA for NVIDIA, ROCm for AMD, XPU for Intel, and Metal on macOS. When launching ComfyUI, the workbench reads `torch.version.cuda`, `torch.version.hip`, `torch.xpu`, and `torch.backends.mps` and builds its arguments for the detected backend; override the backend and launch options in Settings → Runtime → ComfyUI.
 
-OpenVINO GenAI is the dedicated Intel channel. The engine panel creates an `engines/openvino` virtual environment with the Python named by `OPENVINO_PYTHON` and installs `openvino-genai`; use a Python version supported by OpenVINO (for example 3.10–3.13), or point `IGPU_DRAW_ENGINE_OPENVINO` at an existing environment.
+OpenVINO GenAI is the dedicated Intel channel. The engine panel creates an `engines/openvino` virtual environment with the Python configured in Settings → Runtime → OpenVINO and installs `openvino-genai`; use a Python version supported by OpenVINO (for example 3.10–3.13), or specify an existing environment path in the engine panel.
 
 OpenVINO GenAI image generation covers Stable Diffusion 1.x / 2.x, LCM, SDXL, Stable Diffusion Inpainting, Stable Diffusion 3 / 3.5, FLUX.1, FLUX.2 Klein, Qwen-Image, Qwen-Image-2.1, and Z-Image. Model management provides official pre-converted weights and can convert Hugging Face Diffusers models online.
 
@@ -850,9 +824,9 @@ optimum-cli export openvino --model stabilityai/stable-diffusion-xl-base-1.0 \
   --task stable-diffusion --weight-format fp16 models/openvino/sdxl-base
 ```
 
-Place the converted directory at `models/openvino/<name>`; it is discovered automatically as an OpenVINO runtime. `OPENVINO_DEVICE` selects `GPU` (default), `NPU`, `CPU`, or `AUTO`; NPU favors fixed, smaller resolutions.
+Place the converted directory at `models/openvino/<name>`; it is discovered automatically as an OpenVINO runtime. Settings → Runtime → OpenVINO selects `GPU` (default), `NPU`, `CPU`, or `AUTO`; NPU favors fixed, smaller resolutions.
 
-`tools/setup_models.py` creates hard links from the Hugging Face cache according to this layout. The default cache is `.cache/huggingface/hub` under the user profile and can be overridden with `MODEL_CACHE`.
+`tools/setup_models.py` creates hard links from the Hugging Face cache according to this layout. The default cache is `.cache/huggingface/hub` under the user profile; use `--models` and `--cache` to choose other directories.
 
 ### Inference engines
 
@@ -867,7 +841,7 @@ Place the converted directory at `models/openvino/<name>`; it is discovered auto
 
 Linux runtime dependencies:
 
-- stable-diffusion.cpp: Ubuntu 24.04-class glibc, system `libvulkan.so.1` and a GPU ICD; select the ROCm or CPU bundle with `SD_CPP_BACKEND=rocm|cpu`.
+- stable-diffusion.cpp: Ubuntu 24.04-class glibc, system `libvulkan.so.1` and a GPU ICD; choose the Vulkan, ROCm, or CPU build in Settings → Runtime → stable-diffusion.cpp.
 - TheNoise: `libgomp1`, `libatomic1`, and the amdgpu driver; CUDA bundles also need the NVIDIA driver, and large bundles are split into parts.
 - VigenFlow: Ubuntu 24.04 x86_64, AMD XDNA2 NPU, and XRT 2.21+; system packages `libboost-program-options1.83.0`, `libpng16-16t64`, `libjpeg-turbo8`, `libssl3t64`, `libgomp1`, `libstdc++6`, `zlib1g`, `libuuid1`, `curl`, and `ca-certificates`; ffmpeg is needed for video models.
 - OpenVINO GenAI: Intel GPU / NPU drivers and a Python 3 venv.
@@ -882,47 +856,30 @@ Linux runtime dependencies:
 | Intel | OpenVINO GenAI (GPU/NPU), ComfyUI (XPU) | stable-diffusion.cpp (Vulkan) |
 | Apple | ComfyUI (Metal) | Browser UI, model and LoRA management |
 
-When no vendor is detected or overridden, the workbench selects the default channel from `IGPU_DRAW_GPU_VENDOR`, `IGPU_DRAW_CPU_VENDOR`, and the actual ComfyUI PyTorch backend. Incompatible engines show as “hardware mismatch” and expose no install or start action. Windows supports every engine; Linux supports ComfyUI, OpenVINO, stable-diffusion.cpp, TheNoise, and VigenFlow; macOS supports the ComfyUI channel only; Ryzen AI is Windows-only.
+When no vendor is detected or configured in Settings → Runtime → Hardware Override, the workbench selects the default channel from the hardware probe and the actual ComfyUI PyTorch backend. Incompatible engines show as “hardware mismatch” and expose no install or start action. Windows supports every engine; Linux supports ComfyUI, OpenVINO, stable-diffusion.cpp, TheNoise, and VigenFlow; macOS supports the ComfyUI channel only; Ryzen AI is Windows-only.
 
-Engines live under `engines/<id>` by default. VigenFlow's package lives in `engines/vigenflow/runtime`, and its weight root is `engines/vigenflow/all_model_weights`. Paths can be set in the engine panel and are stored in SQLite machine settings; `IGPU_DRAW_ENGINES` changes the engine root, and `IGPU_DRAW_ENGINE_<ID>` overrides a single path, such as `IGPU_DRAW_ENGINE_COMFYUI` or `IGPU_DRAW_ENGINE_VIGENFLOW`.
+Engines live under `engines/<id>` by default. VigenFlow's package lives in `engines/vigenflow/runtime`, and its weight root is `engines/vigenflow/all_model_weights`. Configure the engine root in Settings → Runtime and individual engine paths in the engine panel; both are stored in SQLite machine settings.
 
 ### Configuration
+
+Runtime options are stored in SQLite and managed through Settings, without environment variables:
+
+- Directories: model and LoRA root lists, ordering, and reset.
+- Runtime: self-registration, local reverse connection address and token, engine root, Ryzen AI models directory, model cache directory, download concurrency, Civitai host, Hugging Face endpoint and mirror, ComfyUI backend and launch options, OpenVINO device and Python command, stable-diffusion.cpp build and cache options, TheNoise target, and hardware vendor/name overrides.
+- Assistant search services and Web Search: per-account provider addresses, toggles, and API keys.
+- Compute Nodes: direct node addresses and tokens, reverse link addresses and tokens.
+- Engine panel: installation paths for individual engines.
+
+Only startup settings are read from the environment, optionally from a project-root `.env` copied from `.env.example` (excluded from version control):
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `8765` | HTTP port |
 | `HOST` | `127.0.0.1` | Listen address; set `0.0.0.0` for LAN access |
-| `MODEL_DIRS` | unset | Workbench model roots separated by the platform path delimiter; the first receives downloads and installs |
-| `MODEL_DIR` | sibling `models` (bundled `models` in a package) | Single-root form, used when `MODEL_DIRS` is unset |
-| `LORA_DIRS` | `loras` under each model root | Multiple LoRA roots separated by the platform path delimiter; the first receives imports and downloads |
-| `IGPU_DRAW_ENGINES` | `./engines` | Engine root |
 | `IGPU_DRAW_DATA` | `./data` | Unified data directory: SQLite, results, temporary files, and recipe cache |
-| `IGPU_DRAW_ALLOW_REGISTRATION` | `true` | Allow self-registration from the login screen |
-| `FIRECRAWL_API_KEY` | unset | Personal Firecrawl quota for assistant web search and page fetch |
-| `KEENABLE_API_KEY` | unset | Personal Keenable quota for assistant web search and page fetch |
-| `TAVILY_API_KEY` | unset | Personal Tavily quota for assistant web search |
-| `EXA_API_KEY` | unset | Personal Exa quota for assistant web search |
-| `CIVITAI_HOST` | `civitai.red`, then `civitai.com` | Preferred Civitai API host |
-| `DOWNLOAD_NETWORK_CONCURRENCY` | `2` | Concurrent network downloads |
-| `HF_ENDPOINT` | unset | Preferred Hugging Face endpoint or mirror when set |
-| `HF_MIRROR` | `https://hf-mirror.com` | Hugging Face fallback mirror used automatically |
-| `MODEL_CACHE` | user cache directory | Model cache location |
-| `IGPU_DRAW_GPU_VENDOR` | auto-detected | Override the GPU vendor: `amd`, `nvidia`, `intel`, or `apple` |
-| `IGPU_DRAW_CPU_VENDOR` | auto-detected | Override the CPU vendor for AMD NPU engine matching |
-| `IGPU_DRAW_COMFYUI_BACKEND` | auto-detected | Override the ComfyUI backend: `cuda`, `rocm`, `xpu`, `mps`, or `cpu` |
-| `OPENVINO_DEVICE` | `GPU` | OpenVINO device: `GPU`, `NPU`, `CPU`, or `AUTO` |
-| `OPENVINO_PYTHON` | `python` / `python3` | Python used to create the OpenVINO virtual environment |
-| `COMFYUI_DIR` | auto-detected | ComfyUI directory; ComfyCLI defaults to `~/comfy/ComfyUI` |
-| `COMFYUI_ATTENTION` | `auto` | Attention backend: `auto`, `pytorch`, or `ck` on AMD ROCm |
-| `THENOISE_TARGET` | auto-detected | Force the TheNoise bundle target, such as `gfx1152` or `cuda` |
-| `SD_CPP_BACKEND` | `vulkan` | Linux stable-diffusion.cpp bundle: `vulkan`, `rocm`, or `cpu` |
-| `IGPU_DRAW_RYZENAI_MODELS` | `./data/ryzenai-models` | Ryzen AI GenAI-SD weight cache |
+| `IGPU_DRAW_OPEN_BROWSER` | `auto` | Whether launch scripts open the browser: `0`, `1`, or `auto` |
 
-A `.env` file in the project root is loaded automatically at startup. Copy `.env.example` to `.env` and edit it; values in `.env` take precedence over same-named start-script defaults and external environment variables, and `.env` is excluded from version control.
-
-TheNoise installation reads the GPU identity (on Linux it prefers the KFD topology's gfx target) and selects the matching Windows or Linux portable bundle from [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases): CUDA for NVIDIA and the matching gfx bundle for AMD. Set `THENOISE_TARGET` when detection is not possible. Bundles larger than about 1.9 GB are downloaded in parts, verified, and joined before extraction.
-
-Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTENTION`, `COMFYUI_FAST`, `COMFYUI_TRITON`, and `COMFYUI_EASY_CACHE`. See the backend modules for details.
+TheNoise installation reads the GPU identity (on Linux it prefers the KFD topology's gfx target) and selects the matching Windows or Linux portable bundle from [lemonade-sdk/thenoise](https://github.com/lemonade-sdk/thenoise/releases): CUDA for NVIDIA and the matching gfx bundle for AMD. When detection is not possible, enter the target in Settings → Runtime → TheNoise. Bundles larger than about 1.9 GB are downloaded in parts, verified, and joined before extraction.
 
 ### Project layout
 
@@ -953,7 +910,7 @@ Advanced backend settings include `SD_MAX_VRAM`, `SD_CACHE_MODE`, `COMFYUI_ATTEN
 
 `engines/`, `data/`, and `tunableop_results*.csv` are local runtime data and are excluded from version control.
 
-Accounts, per-account active compute nodes, sessions, online models, remote node configuration and last known node catalogs, gateway tokens and route statistics, web search, custom models, user workflows, result metadata, download history, LoRA metadata, and the model/LoRA file index share `data/igpu-draw.sqlite`, backed by Node's built-in SQLite. Passwords are stored as salted scrypt hashes; login sessions keep only SHA-256 digests, with random tokens in cookies. First launch sets the first account password. Civitai models are grouped by category and base model under `models/<category>/civitai/<base-model>/`, while LoRAs live under `models/loras/civitai/<base-model>/`. Generated images and videos live under `data/results/users/<account>/<year>/<month>/<day>/<result-id>/`, and external recipes and Ryzen AI weights also live under `data/`. Set `IGPU_DRAW_DATA` to change the data directory; `data/` is excluded from version control. Self-registration is enabled by default and can be disabled with `IGPU_DRAW_ALLOW_REGISTRATION=false`; the local node is synthesized by the coordinator, admin node views return saved direct-node tokens and reverse link tokens for copy/view management, and reverse link tokens can be regenerated. The server continues to listen only on the loopback address.
+Accounts, per-account active compute nodes, sessions, online models, remote node configuration and last known node catalogs, gateway tokens and route statistics, web search, runtime settings, custom models, user workflows, result metadata, download history, LoRA metadata, and the model/LoRA file index share `data/igpu-draw.sqlite`, backed by Node's built-in SQLite. Passwords are stored as salted scrypt hashes; login sessions keep only SHA-256 digests, with random tokens in cookies. First launch sets the first account password. Civitai models are grouped by category and base model under `models/<category>/civitai/<base-model>/`, while LoRAs live under `models/loras/civitai/<base-model>/`. Generated images and videos live under `data/results/users/<account>/<year>/<month>/<day>/<result-id>/`, and external recipes and Ryzen AI weights also live under `data/`. Set `IGPU_DRAW_DATA` to change the data directory; `data/` is excluded from version control. Self-registration is enabled by default and can be disabled in Runtime Settings; the local node is synthesized by the coordinator, admin node views return saved direct-node tokens and reverse link tokens for copy/view management, and reverse link tokens can be regenerated. The server continues to listen only on the loopback address.
 
 ### Core API
 
@@ -1006,6 +963,9 @@ Accounts, per-account active compute nodes, sessions, online models, remote node
 | GET | `/api/downloads` | Download queue |
 | GET | `/api/engines` | Engine, install, version, and weight state |
 | GET | `/api/engines/versions` | Check latest engine releases |
+| GET | `/api/runtime` | Runtime settings (admin) |
+| POST | `/api/runtime/save` | Save runtime settings and restart the local reverse link (admin) |
+| POST | `/api/runtime/reset` | Restore default runtime settings (admin) |
 | GET | `/metrics` | Memory, CPU, and GPU metrics |
 | GET | `/api/node/info` | Node info with active node and local/forwarded runnable presets (node gateway token) |
 | POST | `/api/node/jobs` | Create a generation job on the node (node gateway token) |
@@ -1059,9 +1019,9 @@ See `server/api/` for the `/api` route table and `server/gateway/` for the exter
 - MCP calls count toward gateway route statistics and usage.
 - stdio bridge:
   ```bash
-  IGPU_DRAW_MCP_TOKEN=igpu_... node server/mcp/stdio.mjs
+  node server/mcp/stdio.mjs --token igpu_...
   ```
-  It forwards to `http://127.0.0.1:8765/mcp` by default; set `IGPU_DRAW_MCP_URL` to override.
+  It forwards to `http://127.0.0.1:8765/mcp` by default; pass `--url` to use another address.
 - Client configuration example:
   ```json
   {

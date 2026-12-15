@@ -1,10 +1,11 @@
 // 反向链路客户端：内网节点主动向协调者轮询并执行请求，不开放入站端口。
 //
-// 由 IGPU_DRAW_NODE_LINK_URL 与 IGPU_DRAW_NODE_LINK_TOKEN 启用；每个请求都在
-// 本机用第一个启用的管理员账号执行，作业与直连节点接口保持同一套语义。
+// 由运行设置中的协调端地址与连接令牌启用；每个请求都在本机用第一个启用的
+// 管理员账号执行，作业与直连节点接口保持同一套语义。
 
 import { withScope } from "../core/scopes.mjs";
 import { db } from "../core/database.mjs";
+import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { nodeAgentRequest } from "./agent.mjs";
 
 const REQUEST_TIMEOUT_MS = 70000;
@@ -58,11 +59,6 @@ function adminScope() {
   return { userId: row.id, key: row.id };
 }
 
-function idleDelay() {
-  const raw = Number(process.env.IGPU_DRAW_NODE_LINK_POLL_MS);
-  return Number.isFinite(raw) ? Math.min(5000, Math.max(0, Math.round(raw))) : DEFAULT_IDLE_MS;
-}
-
 async function coordinatorRequest(baseUrl, token, pathname, body, controller) {
   const response = await fetch(`${baseUrl}${pathname}`, {
     method: "POST",
@@ -92,21 +88,23 @@ async function coordinatorRequest(baseUrl, token, pathname, body, controller) {
   return payload;
 }
 
+let activeClient = null;
+
 export function startNodeLinkClient() {
-  const baseUrl = linkBaseUrl(process.env.IGPU_DRAW_NODE_LINK_URL);
-  const token = typeof process.env.IGPU_DRAW_NODE_LINK_TOKEN === "string"
-    ? process.env.IGPU_DRAW_NODE_LINK_TOKEN.trim()
-    : "";
+  if (activeClient !== null) {
+    activeClient.stop();
+    activeClient = null;
+  }
+  const config = runtimeSettings().nodeLink;
+  const baseUrl = linkBaseUrl(config.url);
+  const token = config.token.trim();
   if (baseUrl === null || token === "") {
-    if (process.env.IGPU_DRAW_NODE_LINK_URL !== undefined || process.env.IGPU_DRAW_NODE_LINK_TOKEN !== undefined) {
-      console.error("计算节点链路环境变量不完整或地址无效，未启动反向链路客户端。");
-    }
     return null;
   }
   const controller = new AbortController();
   let stopped = false;
   let backoff = RECONNECT_MIN_MS;
-  const delay = idleDelay();
+  const delay = DEFAULT_IDLE_MS;
 
   async function execute(request) {
     let status = 200;
@@ -157,10 +155,22 @@ export function startNodeLinkClient() {
   }
 
   void loop();
-  return {
+  const client = {
     stop() {
       stopped = true;
       controller.abort();
+      if (activeClient === client) {
+        activeClient = null;
+      }
     },
   };
+  activeClient = client;
+  return client;
+}
+
+export function stopNodeLinkClient() {
+  if (activeClient !== null) {
+    activeClient.stop();
+    activeClient = null;
+  }
 }

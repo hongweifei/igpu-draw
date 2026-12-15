@@ -3,7 +3,7 @@
 // TheNoise 按 GPU 架构发布便携包：Windows 是 -win-x64.zip，Linux 是
 // -x64.tar.gz（不带宽标记时才是 Linux）。Windows 读取显卡的 PCI 设备标识或
 // 名称，Linux 优先读 KFD 拓扑的 gfx_target_version，再退回 PCI/lspci；
-// 也可以用 THENOISE_TARGET 强制指定 gfx 架构或 cuda。
+// 也可以在运行设置中填写显卡目标强制指定 gfx 架构或 cuda。
 //
 // 大于 2 GB 的资产会拆成多个 part；这里把同一组 part 合并成一个安装规格，
 // 每个 part 的 SHA-256 与大小由下载管理器分别校验。
@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { hardwareProfile } from "../core/hardware.mjs";
+import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { IS_WINDOWS, PLATFORM, platformLabel } from "./platform.mjs";
 import { latestGithubRelease } from "./releases.mjs";
 
@@ -229,7 +230,7 @@ function kfdTargets() {
 
 // 当前显卡对应的发行包目标；无法识别时返回 null。
 export function detectTarget() {
-  const override = normalizeTarget(process.env.THENOISE_TARGET);
+  const override = normalizeTarget(runtimeSettings().thenoise.target);
   if (override !== null) {
     return override;
   }
@@ -288,7 +289,7 @@ function digestOf(asset) {
 }
 
 function assetGroup(assets, target) {
-  // THENOISE_TARGET 与 detectTarget() 都是小写；发行版资产名保留 upstream
+  // 运行设置中的目标与 detectTarget() 都是小写；发行版资产名保留 upstream
   // 的 gfx120X / gfx110X 大小写，所以统一转小写后再匹配。
   const normalized = target.toLowerCase();
   const family = normalized === "cuda"
@@ -351,7 +352,7 @@ export async function resolveThennoiseInstall() {
   }
   const target = detectTarget();
   if (target === null) {
-    throw new Error("无法识别当前显卡架构；设置 THENOISE_TARGET 为 gfx1152、gfx1151 或 cuda 后重试");
+    throw new Error("无法识别当前显卡架构；在运行设置中填写 TheNoise 目标为 gfx1152、gfx1151 或 cuda 后重试");
   }
   const release = await latestGithubRelease("lemonade-sdk/thenoise");
   const assets = assetGroup(release.assets, target);

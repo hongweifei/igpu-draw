@@ -5,6 +5,7 @@ import { applyCurrentModelProfile, applyPresetDefaults, loadCatalog, renderSizeC
 import { el, readPersistedStatus, restoreStatus, setStatus } from "./core/dom.js";
 import { bindEvents } from "./core/events.js";
 import { startDirectories } from "./directories/index.js";
+import { startRuntimeSettings } from "./runtime/index.js";
 import { startNodes } from "./nodes/index.js";
 import { startNodeContext } from "./nodes/context.js";
 import { startDownloads } from "./downloads/index.js";
@@ -106,6 +107,7 @@ async function boot() {
   startSettings();
   if (isAdmin()) {
     startDirectories();
+    startRuntimeSettings();
     startNodes();
   }
   startMembers();

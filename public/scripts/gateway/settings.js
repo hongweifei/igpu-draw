@@ -296,7 +296,7 @@ function mcpCard() {
     },
   }, null, 2);
   card.append(code);
-  card.append(create("p", "hint", "也可以用 IGPU_DRAW_MCP_TOKEN 运行 node server/mcp/stdio.mjs，通过标准输入输出转发到本机 MCP 服务。"));
+  card.append(create("p", "hint", "也可以用 node server/mcp/stdio.mjs --token <网关令牌> 通过标准输入输出转发到本机 MCP 服务。"));
   return card;
 }
 

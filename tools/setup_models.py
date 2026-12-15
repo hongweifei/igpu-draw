@@ -4,11 +4,15 @@
 缓存里没有的文件保留已有副本，只把缺的那些列出来，由使用者自己补齐。
 """
 
-import os
+import argparse
 import pathlib
 
-ROOT = pathlib.Path(os.environ.get("MODEL_DIR", pathlib.Path(__file__).resolve().parents[2] / "models"))
-CACHE = pathlib.Path(os.environ.get("MODEL_CACHE", pathlib.Path.home() / ".cache" / "huggingface" / "hub"))
+parser = argparse.ArgumentParser()
+parser.add_argument("--models", default=str(pathlib.Path(__file__).resolve().parents[2] / "models"))
+parser.add_argument("--cache", default=str(pathlib.Path.home() / ".cache" / "huggingface" / "hub"))
+arguments = parser.parse_args()
+ROOT = pathlib.Path(arguments.models)
+CACHE = pathlib.Path(arguments.cache)
 
 LAYOUT = {
     "diffusion_models": [

@@ -9,6 +9,7 @@ import {
   PLATFORM,
   platformLabel,
 } from "./platform.mjs";
+import { runtimeSettings } from "../core/runtime-settings.mjs";
 
 const CACHE_MS = 10 * 60 * 1000;
 const cache = new Map();
@@ -121,7 +122,7 @@ const SD_CPP_FLAVOR_LABELS = {
 
 // stable-diffusion.cpp 在 Linux 上发布 Vulkan、ROCm 与 CPU 三套 x86_64 构建。
 // 默认选 Vulkan：与 Windows 行为一致，且 AMD、NVIDIA、Intel 通用；
-// 需要 ROCm 或纯 CPU 时设置 SD_CPP_BACKEND=rocm|cpu。
+// 需要 ROCm 或纯 CPU 时在运行设置中切换后端。
 export async function resolveSdCppInstall() {
   if (!IS_WINDOWS && PLATFORM !== "linux") {
     throw unsupported("stable-diffusion.cpp");
@@ -130,7 +131,7 @@ export async function resolveSdCppInstall() {
     throw unsupported("stable-diffusion.cpp");
   }
   const assets = SD_CPP_ASSETS[PLATFORM];
-  const requested = String(process.env.SD_CPP_BACKEND ?? "vulkan").trim().toLowerCase();
+  const requested = runtimeSettings().sdCpp.backend;
   const flavor = Object.hasOwn(assets, requested) ? requested : "vulkan";
   const release = await latestGithubRelease("leejet/stable-diffusion.cpp");
   const version = String(release.tag_name ?? release.name ?? "");
