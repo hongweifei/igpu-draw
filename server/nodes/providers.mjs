@@ -13,7 +13,8 @@ import { catalogView } from "../models/catalog.mjs";
 import { withReadiness } from "../models/readiness.mjs";
 import { cancelNodeJob, fetchNodeInfo, fetchNodeJob, fetchNodeLoras, submitNodeJob } from "./client.mjs";
 import { nodeIdentity } from "./identity.mjs";
-import { presetSummary, remoteNodeViews, requireEnabledNode } from "./registry.mjs";
+import { presetSummary, refreshNodes, remoteNodeViews, requireEnabledNode } from "./registry.mjs";
+import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
 
 export const LOCAL_NODE_ID = "local";
 const POLL_MS = 500;
@@ -27,6 +28,27 @@ export async function localNodeInfo() {
       && preset.nodeLocal !== false
       && preset.usable === true
       && preset.channel !== "online",
+  );
+  return {
+    node: nodeIdentity(),
+    hardware: view.hardware,
+    presets,
+    backend: view.backend,
+  };
+}
+
+// 转发节点信息：节点对外暴露所有可执行的非在线预设，包括本机与启用子节点转发预设。
+// refreshDepth 限制向下刷新层数，深度为 0 时只使用已有缓存，避免节点环路递归。
+export async function forwardingNodeInfo({ refreshDepth = MAX_NODE_FORWARD_DEPTH } = {}) {
+  const depth = clampForwardDepth(refreshDepth);
+  if (depth > 0) {
+    await refreshNodes(null, { refreshDepth: depth - 1 });
+  }
+  const view = await withReadiness(catalogView(sdPaths()));
+  const presets = view.presets.filter(
+    (preset) => preset.channel !== "online"
+      && preset.usable === true
+      && (Number.isInteger(preset.forwardDepth) ? preset.forwardDepth : 0) <= MAX_NODE_FORWARD_DEPTH,
   );
   return {
     node: nodeIdentity(),

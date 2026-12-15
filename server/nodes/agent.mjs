@@ -13,14 +13,15 @@ import { currentScope } from "../core/scopes.mjs";
 import { cancelJob, jobView } from "../generation/jobs.mjs";
 import { submit } from "../generation/index.mjs";
 import { findPreset } from "../models/catalog.mjs";
-import { localNodeInfo, localProvider } from "./providers.mjs";
+import { forwardingNodeInfo, nodeProvider } from "./providers.mjs";
+import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
 import { isNodeProxyPath } from "./proxy-policy.mjs";
 
 const UPLOAD_SESSION_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
 const uploadSessions = new Map();
 
-function localPreset(id) {
+function runnablePreset(id) {
   if (typeof id !== "string" || id.trim() === "") {
     throw new HttpError(400, "缺少模型标识");
   }
@@ -30,11 +31,11 @@ function localPreset(id) {
   } catch (error) {
     throw new HttpError(400, error.message);
   }
-  if (preset.nodeId !== "local" || preset.nodeLocal === false) {
-    throw new HttpError(400, "节点只能运行本机预设");
-  }
   if (preset.channel === "online") {
     throw new HttpError(400, "节点不能运行在线模型");
+  }
+  if ((Number.isInteger(preset.forwardDepth) ? preset.forwardDepth : 0) > MAX_NODE_FORWARD_DEPTH) {
+    throw new HttpError(400, "模型转发层级超出限制");
   }
   return preset;
 }
@@ -470,13 +471,15 @@ export async function nodeAgentRequest(method, pathname, searchParams = new URLS
     return handleProxyRpc(body);
   }
   if (method === "GET" && pathname === "/api/node/info") {
-    return localNodeInfo();
+    return forwardingNodeInfo({
+      refreshDepth: clampForwardDepth(searchParams.get("refreshDepth")),
+    });
   }
   if (method === "POST" && pathname === "/api/node/jobs") {
     if (body === null || typeof body !== "object" || Array.isArray(body)) {
       throw new HttpError(400, "请求参数格式不正确");
     }
-    const preset = localPreset(body.preset);
+    const preset = runnablePreset(body.preset);
     const options = body.options;
     if (options === null || typeof options !== "object" || Array.isArray(options)) {
       throw new HttpError(400, "options 需要是对象");
@@ -504,10 +507,13 @@ export async function nodeAgentRequest(method, pathname, searchParams = new URLS
     }
   }
   if (method === "GET" && pathname === "/api/node/loras") {
-    const preset = localPreset(searchParams.get("preset") ?? "");
-    return localProvider.loras(preset, loraOptions(searchParams), {
-      model: searchParams.get("model") ?? "",
-    });
+    const preset = runnablePreset(searchParams.get("preset") ?? "");
+    const model = searchParams.get("model") ?? "";
+    const options = loraOptions(searchParams);
+    if (model !== "") {
+      options.model = model;
+    }
+    return nodeProvider(preset.nodeId).loras(preset, options, { model });
   }
   throw new HttpError(404, "未知节点接口");
 }

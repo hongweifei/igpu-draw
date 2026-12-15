@@ -117,6 +117,7 @@ function buildRow(preset, model, loaded) {
     channelMatchesVariant(name, preset.channelLabel) ? "" : preset.channelLabel,
     preset.online === null || preset.online === undefined ? `${preset.steps} 步` : `在线${preset.online.output === "video" ? "视频" : "图片"}`,
     `${preset.width}×${preset.height}`,
+    (preset.forwardDepth ?? 0) > 1 ? "转发" : "",
     preset.custom === true ? "自定义" : "",
   ].filter((value) => value !== "");
   copy.append(create("span", "model-picker-meta", details.join(" · ")));

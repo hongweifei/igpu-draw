@@ -24,6 +24,7 @@ function localPreset(preset) {
     nodeName: "本机",
     nodeLocal: true,
     local: true,
+    forwardDepth: 0,
   };
 }
 
@@ -267,6 +268,9 @@ export function catalogView(backend) {
   return {
     presets: presets.map((preset) => ({
       id: preset.id,
+      forwardDepth: Number.isInteger(preset.forwardDepth) && preset.forwardDepth > 0
+        ? preset.forwardDepth
+        : 0,
       label: preset.label,
       note: preset.note,
       recipe: preset.recipe,

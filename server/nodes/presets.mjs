@@ -6,13 +6,14 @@
 
 import { channelLabel } from "../models/channels.mjs";
 import { nodeCatalogEntries } from "./registry.mjs";
+import { MAX_NODE_FORWARD_DEPTH } from "./forward-depth.mjs";
 
 function cachedCount(value) {
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? number : 0;
 }
 
-function presetView(source, node, online) {
+function presetView(source, node, online, forwardDepth) {
   const referenceLimit = cachedCount(source.referenceLimit);
   const referenceTokenLimit = cachedCount(source.referenceTokenLimit);
   const loraLimit = cachedCount(source.loraLimit);
@@ -31,6 +32,7 @@ function presetView(source, node, online) {
     loraLimit,
     variant,
     modelId: source.modelId ?? null,
+    forwardDepth,
   };
   const note = typeof source.note === "string" && source.note !== ""
     ? `${source.note} · 远程节点：${node.name}`
@@ -42,6 +44,7 @@ function presetView(source, node, online) {
     nodeLocal: false,
     local: false,
     nodePresetId: source.id,
+    forwardDepth,
     label: `${source.label ?? source.id}（${node.name}）`,
     note,
     recipe: typeof source.recipe === "string" && source.recipe !== "" ? source.recipe : source.id,
@@ -104,12 +107,19 @@ export function remotePresets() {
       if (typeof source.channel !== "string" || source.channel === "") {
         continue;
       }
+      const sourceDepth = Number.isInteger(source.forwardDepth) && source.forwardDepth > 0
+        ? source.forwardDepth
+        : 0;
+      const forwardDepth = sourceDepth + 1;
+      if (forwardDepth > MAX_NODE_FORWARD_DEPTH) {
+        continue;
+      }
       const id = `node:${node.id}:${source.id}`;
       if (seen.has(id)) {
         continue;
       }
       seen.add(id);
-      presets.push(presetView(source, node, online));
+      presets.push(presetView(source, node, online, forwardDepth));
     }
   }
   return presets;

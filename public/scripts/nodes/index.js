@@ -428,7 +428,9 @@ function buildNodeCard(node) {
     for (const preset of node.presets) {
       const chip = create("span", "nodes-preset");
       const label = preset.label ?? preset.id ?? "未命名模型";
-      chip.textContent = preset.channelLabel ? `${label} · ${preset.channelLabel}` : label;
+      const details = [label, preset.channelLabel ?? "", (preset.forwardDepth ?? 0) > 0 ? "转发" : ""]
+        .filter((value) => value !== "");
+      chip.textContent = details.join(" · ");
       chip.title = label;
       presets.append(chip);
     }

@@ -5,6 +5,7 @@
 // 透明选择实际通道，失败统一转换成本地可读错误并携带状态码。
 
 import { enqueueLinkRequest } from "./link-broker.mjs";
+import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
 
 export class NodeClientError extends Error {
   constructor(message, status = 502) {
@@ -147,8 +148,9 @@ async function requestNode(node, pathname, options = {}) {
 }
 
 // 读取节点信息：节点标识、硬件与可用本地预设。
-export async function fetchNodeInfo(node, { timeoutMs = 5000, signal } = {}) {
-  const info = await requestNode(node, "/api/node/info", { timeoutMs, signal });
+export async function fetchNodeInfo(node, { timeoutMs = 5000, signal, refreshDepth = MAX_NODE_FORWARD_DEPTH } = {}) {
+  const depth = clampForwardDepth(refreshDepth);
+  const info = await requestNode(node, `/api/node/info?refreshDepth=${depth}`, { timeoutMs, signal });
   if (
     info.node === null
     || typeof info.node !== "object"

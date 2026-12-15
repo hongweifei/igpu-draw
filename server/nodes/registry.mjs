@@ -8,6 +8,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import { HttpError } from "../core/http.mjs";
 import { readMachineSetting, writeMachineSetting } from "../core/machine-settings.mjs";
 import { fetchNodeInfo } from "./client.mjs";
+import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
 
 const CONFIG_KEY = "compute-nodes";
 const CACHE_KEY = "compute-node-catalog";
@@ -304,13 +305,16 @@ export function requireEnabledNode(id) {
 }
 
 // 刷新结果落盘：成功覆盖信息，失败保留旧信息并记录错误时间。
-async function refreshNodeList(nodes) {
+async function refreshNodeList(nodes, refreshDepth = MAX_NODE_FORWARD_DEPTH) {
   if (nodes.length === 0) {
     return;
   }
   const results = await Promise.all(nodes.map(async (node) => {
     try {
-      const info = await fetchNodeInfo(node, { timeoutMs: INFO_TIMEOUT_MS });
+      const info = await fetchNodeInfo(node, {
+        timeoutMs: INFO_TIMEOUT_MS,
+        refreshDepth: clampForwardDepth(refreshDepth),
+      });
       return { id: node.id, ok: true, info };
     } catch (error) {
       return { id: node.id, ok: false, error };
@@ -352,7 +356,7 @@ async function refreshNodeList(nodes) {
 }
 
 // 刷新指定节点（ids 为空时刷新全部启用节点），失败写入缓存而不抛出。
-export async function refreshNodes(ids = null) {
+export async function refreshNodes(ids = null, { refreshDepth = MAX_NODE_FORWARD_DEPTH } = {}) {
   const config = readConfig();
   let targets = config.nodes;
   if (Array.isArray(ids)) {
@@ -364,12 +368,15 @@ export async function refreshNodes(ids = null) {
     }
     targets = config.nodes.filter((node) => wanted.has(node.id));
   }
-  await refreshNodeList(targets.filter((node) => node.enabled === true));
+  await refreshNodeList(
+    targets.filter((node) => node.enabled === true),
+    clampForwardDepth(refreshDepth),
+  );
 }
 
 // 只刷新超过 TTL 的启用节点；离线节点记下 lastErrorAt 后同样受 TTL 约束。
 // 链路节点的探测请求进入内存队列并有超时，不会无限阻塞目录与网关。
-export async function refreshStaleNodes({ force = false } = {}) {
+export async function refreshStaleNodes({ force = false, refreshDepth = MAX_NODE_FORWARD_DEPTH } = {}) {
   const config = readConfig();
   const cache = readCache();
   const now = Date.now();
@@ -384,7 +391,7 @@ export async function refreshStaleNodes({ force = false } = {}) {
     const stamp = Math.max(Number(entry?.fetchedAt) || 0, Number(entry?.lastErrorAt) || 0);
     return stamp === 0 || now - stamp >= CACHE_TTL_MS;
   });
-  await refreshNodeList(targets);
+  await refreshNodeList(targets, clampForwardDepth(refreshDepth));
 }
 
 // 预设合成与当前节点目录使用：返回指定节点最近一次缓存条目。
@@ -402,6 +409,9 @@ export function nodeCatalogEntries() {
 export function presetSummary(preset) {
   return {
     id: preset.id,
+    forwardDepth: Number.isInteger(preset.forwardDepth) && preset.forwardDepth > 0
+      ? preset.forwardDepth
+      : 0,
     label: preset.label ?? preset.id,
     channel: preset.channel ?? "",
     channelLabel: preset.channelLabel ?? preset.channel ?? "",
