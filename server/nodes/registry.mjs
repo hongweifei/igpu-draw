@@ -1,9 +1,10 @@
 // 计算节点配置与在线信息缓存。
 //
-// 节点配置（含网关令牌）和最近一次探测结果都保存在机器设置中，服务重启后
-// 继续有效。对外视图绝不返回令牌；刷新失败时保留上次缓存并标记离线。
+// 节点配置包含直连地址与网关令牌，或链路节点的令牌摘要；最近一次探测结果
+// 都保存在机器设置中，服务重启后继续有效。对外视图绝不返回原始令牌；
+// 刷新失败时保留上次缓存并标记离线。
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { HttpError } from "../core/http.mjs";
 import { readMachineSetting, writeMachineSetting } from "../core/machine-settings.mjs";
 import { fetchNodeInfo } from "./client.mjs";
@@ -13,6 +14,27 @@ const CACHE_KEY = "compute-node-catalog";
 const MAX_NODES = 32;
 const CACHE_TTL_MS = 20000;
 const INFO_TIMEOUT_MS = 5000;
+const LINK_TOKEN_PREFIX = "igpu_link_";
+const LINK_SEEN_WRITE_MS = 5000;
+
+function linkTokenHash(token) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function createLinkToken() {
+  return `${LINK_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
+}
+
+function sameLinkHash(left, right) {
+  if (typeof left !== "string" || typeof right !== "string" || left.length !== right.length) {
+    return false;
+  }
+  try {
+    return timingSafeEqual(Buffer.from(left, "hex"), Buffer.from(right, "hex"));
+  } catch {
+    return false;
+  }
+}
 
 function readConfig() {
   const raw = readMachineSetting(CONFIG_KEY, null);
@@ -23,8 +45,10 @@ function readConfig() {
       .map((node) => ({
         id: node.id,
         name: typeof node.name === "string" ? node.name : node.id,
+        transport: node.transport === "link" ? "link" : "direct",
         baseUrl: typeof node.baseUrl === "string" ? node.baseUrl : "",
         token: typeof node.token === "string" ? node.token : "",
+        linkTokenHash: typeof node.linkTokenHash === "string" ? node.linkTokenHash : "",
         enabled: node.enabled !== false,
       })),
   };
@@ -97,7 +121,7 @@ export function nodeConfig(id) {
   return readConfig().nodes.find((node) => node.id === id) ?? null;
 }
 
-// 生成或更新节点配置，返回保存后的配置（含令牌）。
+// 生成或更新节点配置；链路节点同时生成一次性返回的原始令牌。
 export function saveNode(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
     throw new HttpError(400, "请求参数格式不正确");
@@ -115,31 +139,133 @@ export function saveNode(body) {
   if (existing === null && config.nodes.length >= MAX_NODES) {
     throw new HttpError(400, `最多配置 ${MAX_NODES} 个计算节点`);
   }
+  const requested = body.transport === undefined ? (existing?.transport ?? "direct") : body.transport;
+  if (requested !== "direct" && requested !== "link") {
+    throw new HttpError(400, "节点传输方式需要是 direct 或 link");
+  }
+  const transport = requested;
   const name = cleanName(body.name);
-  const baseUrl = cleanBaseUrl(body.baseUrl);
-  const token = cleanToken(body.token, existing === null, existing?.token ?? "");
   const enabled = typeof body.enabled === "boolean" ? body.enabled : (existing?.enabled ?? true);
+  let baseUrl = "";
+  let token = existing?.token ?? "";
+  let nextLinkHash = "";
+  let linkToken = null;
+  if (transport === "link") {
+    if (existing === null || existing.transport !== "link" || existing.linkTokenHash === "") {
+      linkToken = createLinkToken();
+      nextLinkHash = linkTokenHash(linkToken);
+    } else {
+      nextLinkHash = existing.linkTokenHash;
+    }
+  } else {
+    baseUrl = cleanBaseUrl(body.baseUrl ?? existing?.baseUrl);
+    token = cleanToken(body.token, token === "", token);
+  }
   let node;
   if (existing === null) {
     let id;
     do {
       id = `node-${randomUUID().slice(0, 8)}`;
     } while (config.nodes.some((item) => item.id === id));
-    node = { id, name, baseUrl, token, enabled };
+    node = { id, name, transport, baseUrl, token, linkTokenHash: nextLinkHash, enabled };
     config.nodes.push(node);
   } else {
-    node = { ...existing, name, baseUrl, token, enabled };
+    node = { ...existing, name, transport, baseUrl, token, linkTokenHash: nextLinkHash, enabled };
     config.nodes[index] = node;
   }
   writeConfig(config);
-  if (existing === null || existing.baseUrl !== baseUrl || existing.token !== token) {
+  if (
+    existing === null
+    || existing.transport !== transport
+    || existing.baseUrl !== baseUrl
+    || existing.token !== token
+    || existing.linkTokenHash !== nextLinkHash
+  ) {
     const cache = readCache();
     if (Object.hasOwn(cache, node.id)) {
       delete cache[node.id];
       writeCache(cache);
     }
   }
-  return node;
+  return { node, linkToken };
+}
+
+// 轮换链路令牌；旧令牌立即失效，缓存信息保留但标记离线。
+export function rotateLinkToken(id) {
+  const nodeId = typeof id === "string" ? id.trim() : "";
+  if (nodeId === "") {
+    throw new HttpError(400, "缺少节点标识");
+  }
+  const config = readConfig();
+  const index = config.nodes.findIndex((node) => node.id === nodeId);
+  if (index === -1) {
+    throw new HttpError(404, "节点不存在");
+  }
+  const existing = config.nodes[index];
+  if (existing.transport !== "link") {
+    throw new HttpError(400, "只有链路节点可以轮换链路令牌");
+  }
+  const linkToken = createLinkToken();
+  const node = { ...existing, linkTokenHash: linkTokenHash(linkToken) };
+  config.nodes[index] = node;
+  writeConfig(config);
+  markLinkOffline(nodeId, "链路令牌已轮换，等待节点重新连接");
+  return { node, linkToken };
+}
+
+// 链路令牌反查启用或停用的链路节点；无效令牌返回 null。
+export function linkNodeFromToken(token) {
+  if (typeof token !== "string" || !token.startsWith(LINK_TOKEN_PREFIX)) {
+    return null;
+  }
+  const hash = linkTokenHash(token);
+  return readConfig().nodes.find(
+    (node) => node.transport === "link" && sameLinkHash(node.linkTokenHash, hash),
+  ) ?? null;
+}
+
+function updateCacheEntry(nodeId, operation) {
+  const cache = readCache();
+  const previous = cache[nodeId] ?? null;
+  cache[nodeId] = operation(previous);
+  writeCache(cache);
+}
+
+// 节点每次轮询都刷新在线状态与最后可见时间；已在线时最多每 5 秒落盘一次，
+// 避免默认 200ms 轮询造成持续的 SQLite 写入。
+export function markNodeSeen(nodeId) {
+  const node = nodeConfig(nodeId);
+  if (node === null || node.transport !== "link" || node.enabled !== true) {
+    return;
+  }
+  const cache = readCache();
+  const previous = cache[nodeId] ?? null;
+  const now = Date.now();
+  const lastSeen = Number(previous?.lastSeenAt) || 0;
+  if (previous?.online === true && lastSeen > 0 && now - lastSeen < LINK_SEEN_WRITE_MS) {
+    return;
+  }
+  cache[nodeId] = {
+    info: previous?.info ?? null,
+    fetchedAt: previous?.fetchedAt ?? null,
+    online: true,
+    error: typeof previous?.error === "string" ? previous.error : "",
+    lastErrorAt: previous?.lastErrorAt ?? null,
+    lastSeenAt: now,
+  };
+  writeCache(cache);
+}
+
+// 标记链路离线（令牌轮换等），保留上次节点信息与预设缓存。
+export function markLinkOffline(nodeId, message) {
+  updateCacheEntry(nodeId, (previous) => ({
+    info: previous?.info ?? null,
+    fetchedAt: previous?.fetchedAt ?? null,
+    online: false,
+    error: String(message ?? ""),
+    lastErrorAt: Date.now(),
+    lastSeenAt: previous?.lastSeenAt ?? null,
+  }));
 }
 
 export function deleteNode(id) {
@@ -206,6 +332,7 @@ async function refreshNodeList(nodes) {
         online: true,
         error: "",
         lastErrorAt: previous?.lastErrorAt ?? null,
+        lastSeenAt: previous?.lastSeenAt ?? null,
       };
     } else {
       cache[result.id] = {
@@ -214,6 +341,7 @@ async function refreshNodeList(nodes) {
         online: false,
         error: result.error?.message ?? String(result.error),
         lastErrorAt: now,
+        lastSeenAt: previous?.lastSeenAt ?? null,
       };
     }
     changed = true;
@@ -240,6 +368,7 @@ export async function refreshNodes(ids = null) {
 }
 
 // 只刷新超过 TTL 的启用节点；离线节点记下 lastErrorAt 后同样受 TTL 约束。
+// 链路节点的探测请求进入内存队列并有超时，不会无限阻塞目录与网关。
 export async function refreshStaleNodes({ force = false } = {}) {
   const config = readConfig();
   const cache = readCache();
@@ -288,14 +417,18 @@ export function remoteNodeViews() {
       id: node.id,
       local: false,
       name: node.name,
+      transport: node.transport,
       baseUrl: node.baseUrl,
       enabled: node.enabled === true,
-      hasToken: typeof node.token === "string" && node.token !== "",
+      hasToken: node.transport === "link"
+        ? node.linkTokenHash !== ""
+        : typeof node.token === "string" && node.token !== "",
       status: {
         online: entry?.online === true,
         error: typeof entry?.error === "string" ? entry.error : "",
         fetchedAt: Number.isFinite(entry?.fetchedAt) ? entry.fetchedAt : null,
         lastErrorAt: Number.isFinite(entry?.lastErrorAt) ? entry.lastErrorAt : null,
+        lastSeenAt: Number.isFinite(entry?.lastSeenAt) ? entry.lastSeenAt : null,
       },
       node: info?.node ?? null,
       hardware: info?.hardware ?? null,
@@ -304,7 +437,7 @@ export function remoteNodeViews() {
   });
 }
 
-// 测试连接：传入已保存节点 id（令牌留空沿用旧值）或直接传地址与令牌。
+// 测试连接：直连节点实际请求；链路节点只返回当前轮询与缓存状态。
 export async function testNode(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
     throw new HttpError(400, "请求参数格式不正确");
@@ -321,6 +454,24 @@ export async function testNode(body) {
     if (stored === null) {
       throw new HttpError(400, "节点不存在");
     }
+    if (stored.transport === "link") {
+      const entry = readCache()[stored.id] ?? null;
+      const info = entry?.info ?? null;
+      return {
+        ok: entry?.online === true,
+        transport: "link",
+        node: info?.node ?? null,
+        hardware: info?.hardware ?? null,
+        presetCount: Array.isArray(info?.presets) ? info.presets.length : 0,
+        status: {
+          online: entry?.online === true,
+          error: typeof entry?.error === "string" ? entry.error : "",
+          fetchedAt: Number.isFinite(entry?.fetchedAt) ? entry.fetchedAt : null,
+          lastErrorAt: Number.isFinite(entry?.lastErrorAt) ? entry.lastErrorAt : null,
+          lastSeenAt: Number.isFinite(entry?.lastSeenAt) ? entry.lastSeenAt : null,
+        },
+      };
+    }
     name = stored.name;
     baseUrl = typeof body.baseUrl === "string" && body.baseUrl.trim() !== ""
       ? cleanBaseUrl(body.baseUrl)
@@ -331,6 +482,9 @@ export async function testNode(body) {
       throw new HttpError(400, "请填写节点令牌");
     }
   } else {
+    if (body.transport === "link") {
+      throw new HttpError(400, "链路节点需要通过已保存节点查看连接状态");
+    }
     baseUrl = cleanBaseUrl(body.baseUrl);
     token = typeof body.token === "string" ? body.token.trim() : "";
     if (token === "") {

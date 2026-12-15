@@ -49,7 +49,7 @@ export function submit(preset, options, { persist = true } = {}) {
   if (rejection !== "") {
     throw new Error(`${preset.label} 走 ${channelLabel(preset.channel)} 时${rejection}`);
   }
-  const allowedSteps = preset.stepsOptions;
+  const allowedSteps = Array.isArray(preset.stepsOptions) ? preset.stepsOptions : undefined;
   if (allowedSteps !== undefined && !allowedSteps.includes(options.steps)) {
     throw new Error(`${preset.label} 只接受 ${allowedSteps.join(" 或 ")} 步，当前是 ${options.steps} 步`);
   }

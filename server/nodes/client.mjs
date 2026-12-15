@@ -1,7 +1,9 @@
-// 计算节点 HTTP 客户端：所有远程节点请求在这里统一鉴权、超时与错误解析。
+// 计算节点客户端：直连节点走 HTTP，链路节点走协调者内的请求代理。
 //
-// 节点接口使用网关密钥作为 Bearer 令牌，错误响应保持 { error } 结构；
-// 失败统一转换成本地可读错误并携带状态码，调用方自行决定如何呈现。
+// 节点接口使用网关密钥（直连）或链路令牌（节点轮询）鉴权，错误响应保持
+// { error } 结构；失败统一转换成本地可读错误并携带状态码。
+
+import { enqueueLinkRequest } from "./link-broker.mjs";
 
 export class NodeClientError extends Error {
   constructor(message, status = 502) {
@@ -101,9 +103,51 @@ async function requestJson(node, pathname, { method = "GET", body, timeoutMs, si
   return payload;
 }
 
+async function requestViaLink(node, pathname, { method = "GET", body, timeoutMs = 15000, signal } = {}) {
+  if (signal?.aborted) {
+    throw new NodeClientError("请求已取消", 499);
+  }
+  let reply;
+  try {
+    reply = await enqueueLinkRequest(node.id, { method, path: pathname, body }, { timeoutMs, signal });
+  } catch (error) {
+    if (signal?.aborted) {
+      throw new NodeClientError("请求已取消", 499);
+    }
+    const status = Number(error.status) || 502;
+    throw new NodeClientError(`计算节点 ${nodeName(node)} 链路请求失败：${error.message}`, status);
+  }
+  const status = Number(reply.status) || 200;
+  const payload = reply.body ?? null;
+  if (reply.error !== "") {
+    throw new NodeClientError(
+      `计算节点 ${nodeName(node)} 返回错误（${status}）：${reply.error}`,
+      status,
+    );
+  }
+  if (status < 200 || status >= 300) {
+    const detail = errorMessage(payload, "");
+    throw new NodeClientError(
+      `计算节点 ${nodeName(node)} 返回错误（${status}）${detail === "" ? "" : `：${detail}`}`,
+      status,
+    );
+  }
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new NodeClientError(`计算节点 ${nodeName(node)} 返回了无效的 JSON`, 502);
+  }
+  return payload;
+}
+
+async function requestNode(node, pathname, options = {}) {
+  if (node?.transport === "link") {
+    return requestViaLink(node, pathname, options);
+  }
+  return requestJson(node, pathname, options);
+}
+
 // 读取节点信息：节点标识、硬件与可用本地预设。
 export async function fetchNodeInfo(node, { timeoutMs = 5000, signal } = {}) {
-  const info = await requestJson(node, "/api/node/info", { timeoutMs, signal });
+  const info = await requestNode(node, "/api/node/info", { timeoutMs, signal });
   if (
     info.node === null
     || typeof info.node !== "object"
@@ -116,7 +160,7 @@ export async function fetchNodeInfo(node, { timeoutMs = 5000, signal } = {}) {
 
 // 提交远程生成作业，返回远程作业标识。
 export async function submitNodeJob(node, preset, options, { signal } = {}) {
-  const payload = await requestJson(node, "/api/node/jobs", {
+  const payload = await requestNode(node, "/api/node/jobs", {
     method: "POST",
     body: { preset, options },
     timeoutMs: 30000,
@@ -133,7 +177,7 @@ export async function fetchNodeJob(node, jobId, previewVersion = null, { signal 
   const query = previewVersion === null || previewVersion === undefined || previewVersion === ""
     ? ""
     : `?preview=${encodeURIComponent(String(previewVersion))}`;
-  return requestJson(node, `/api/node/jobs/${encodeURIComponent(jobId)}${query}`, {
+  return requestNode(node, `/api/node/jobs/${encodeURIComponent(jobId)}${query}`, {
     timeoutMs: 15000,
     signal,
   });
@@ -141,7 +185,7 @@ export async function fetchNodeJob(node, jobId, previewVersion = null, { signal 
 
 // 取消远程作业。
 export async function cancelNodeJob(node, jobId, { signal } = {}) {
-  return requestJson(node, `/api/node/jobs/${encodeURIComponent(jobId)}/cancel`, {
+  return requestNode(node, `/api/node/jobs/${encodeURIComponent(jobId)}/cancel`, {
     method: "POST",
     timeoutMs: 10000,
     signal,
@@ -169,7 +213,7 @@ export async function fetchNodeLoras(node, preset, options = {}, { signal } = {}
   if (options.refresh === true || options.refresh === "1") {
     query.set("refresh", "1");
   }
-  return requestJson(node, `/api/node/loras?${query.toString()}`, {
+  return requestNode(node, `/api/node/loras?${query.toString()}`, {
     timeoutMs: 20000,
     signal,
   });

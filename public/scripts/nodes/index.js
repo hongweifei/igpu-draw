@@ -21,14 +21,35 @@ let formTitle;
 let formHint;
 let form;
 let nameInput;
+let transportSelect;
+let transportField;
 let baseUrlInput;
+let baseUrlField;
 let tokenInput;
+let tokenField;
 let tokenToggle;
+let linkHint;
 let enabledInput;
 let saveButton;
 let testButton;
 let cancelButton;
+let linkTokenSection;
 let listSection;
+let editTransport = "";
+let pendingLink = null;
+
+const TRANSPORT_LABELS = {
+  direct: "直连",
+  link: "反向连接",
+  local: "本机",
+};
+
+function nodeTransport(node) {
+  if (node.local === true || node.transport === "local") {
+    return "local";
+  }
+  return node.transport === "link" ? "link" : "direct";
+}
 
 function setStatus(text) {
   status.textContent = text;
@@ -99,6 +120,23 @@ function buildForm() {
   tokenInput.placeholder = "节点网关令牌";
   tokenInput.autocomplete = "off";
 
+  transportSelect = create("select");
+  transportSelect.name = "transport";
+  for (const [value, label] of [["direct", TRANSPORT_LABELS.direct], ["link", TRANSPORT_LABELS.link]]) {
+    const option = create("option", "", label);
+    option.value = value;
+    transportSelect.append(option);
+  }
+  transportSelect.value = "direct";
+  transportSelect.addEventListener("change", renderFormState);
+
+  linkHint = create(
+    "p",
+    "hint nodes-link-hint",
+    "保存后会生成一次性连接令牌。远程设备使用该令牌主动连接协调端，无需开放入站端口。",
+  );
+  linkHint.hidden = true;
+
   enabledInput = create("input");
   enabledInput.type = "checkbox";
   enabledInput.checked = true;
@@ -112,10 +150,20 @@ function buildForm() {
   const enabledRow = create("div", "nodes-enabled-row");
   enabledRow.append(enabledField);
 
+  transportField = field(
+    "连接方式",
+    transportSelect,
+    "直连需要协调端能访问节点；反向连接由节点主动连出，适合 NAT 或私有网络。",
+  );
+  baseUrlField = field("服务地址", baseUrlInput);
+  tokenField = field("节点令牌", secretField(tokenInput));
+
   form.append(
     field("名称", nameInput),
-    field("服务地址", baseUrlInput),
-    field("节点令牌", secretField(tokenInput)),
+    transportField,
+    baseUrlField,
+    tokenField,
+    linkHint,
     enabledRow,
   );
 
@@ -139,18 +187,22 @@ function buildForm() {
   });
 
   card.append(form);
+  linkTokenSection = create("section", "nodes-link-card");
+  linkTokenSection.hidden = true;
   listSection = create("section", "nodes-list-section");
-  body.append(card, listSection);
+  body.append(card, linkTokenSection, listSection);
 }
 
 function resetForm() {
   editingId = null;
+  editTransport = "";
+  transportSelect.value = "direct";
   nameInput.value = "";
   baseUrlInput.value = "";
   tokenInput.value = "";
   tokenInput.type = "password";
   tokenInput.placeholder = "节点网关令牌";
-  tokenInput.required = true;
+  tokenInput.required = false;
   tokenToggle.textContent = "显示";
   enabledInput.checked = true;
   nameInput.removeAttribute("aria-invalid");
@@ -162,7 +214,10 @@ function startEdit(node) {
   if (node.local === true) {
     return;
   }
+  const transport = nodeTransport(node);
   editingId = node.id;
+  editTransport = transport;
+  transportSelect.value = transport;
   nameInput.value = node.name ?? "";
   baseUrlInput.value = node.baseUrl ?? "";
   tokenInput.value = "";
@@ -181,13 +236,37 @@ function startEdit(node) {
 
 function renderFormState() {
   const editing = editingId !== null;
+  const link = transportSelect.value === "link";
   formTitle.textContent = editing ? "编辑节点" : "添加节点";
-  formHint.textContent = editing
-    ? "留空节点令牌会保留已保存的令牌；保存或刷新后同步远程模型。"
-    : "填写运行 iGPU Draw 的另一台设备地址与网关令牌。";
+  if (link) {
+    formHint.textContent = editing
+      ? "反向连接节点由远程设备主动连出；保存不会重新生成连接令牌。"
+      : "反向连接适合位于私有网络、无法被协调端直接访问的设备。";
+    linkHint.textContent = editing && editTransport === "link"
+      ? "该节点由远程设备主动连接协调端；需要更换令牌时使用节点卡片上的「重新生成连接令牌」。"
+      : "保存后会生成一次性连接令牌；远程设备需要更新环境变量并重启。";
+  } else {
+    formHint.textContent = editing
+      ? "留空节点令牌会保留已保存的令牌；保存或刷新后同步远程模型。"
+      : "填写运行 iGPU Draw 的另一台设备地址与网关令牌。";
+  }
+  baseUrlField.hidden = link;
+  tokenField.hidden = link;
+  linkHint.hidden = !link;
+  testButton.hidden = link;
   tokenInput.placeholder = editing ? "留空保留当前令牌" : "节点网关令牌";
-  tokenInput.required = !editing;
+  tokenInput.required = !link && !editing;
   cancelButton.hidden = !editing;
+}
+
+function transportBadge(transport) {
+  if (transport === "local") {
+    return create("span", "nodes-badge local", "本机");
+  }
+  if (transport === "link") {
+    return create("span", "nodes-badge transport link", "反向连接");
+  }
+  return create("span", "nodes-badge transport direct", "直连");
 }
 
 function statusBadge(node) {
@@ -233,7 +312,9 @@ function hardwareLine(node) {
 }
 
 function buildNodeCard(node) {
-  const local = node.local === true;
+  const transport = nodeTransport(node);
+  const local = transport === "local";
+  const link = transport === "link";
   const card = create("article", "nodes-card");
   if (local) {
     card.classList.add("local");
@@ -246,9 +327,7 @@ function buildNodeCard(node) {
   const title = create("div", "nodes-card-title");
   title.append(create("strong", "", node.name ?? "未命名节点"));
   const badges = create("div", "nodes-card-badges");
-  if (local) {
-    badges.append(create("span", "nodes-badge local", "本机"));
-  }
+  badges.append(transportBadge(transport));
   badges.append(statusBadge(node));
   if (node.enabled === false) {
     badges.append(create("span", "nodes-badge muted", "未启用"));
@@ -264,19 +343,33 @@ function buildNodeCard(node) {
     const refresh = makeButton("刷新", "ghost tiny", () => {
       void refreshOne(node);
     });
+    edit.disabled = busy;
+    refresh.disabled = busy;
+    actions.append(edit, refresh);
+    if (link) {
+      const rotate = makeButton("重新生成连接令牌", "ghost tiny", () => {
+        void rotateLinkToken(node);
+      });
+      rotate.disabled = busy;
+      actions.append(rotate);
+    }
     const remove = makeButton("删除", "ghost tiny danger-text", () => {
       void removeNode(node);
     });
-    edit.disabled = busy;
-    refresh.disabled = busy;
     remove.disabled = busy;
-    actions.append(edit, refresh, remove);
+    actions.append(remove);
     head.append(actions);
   }
   card.append(head);
 
   const url = create("div", "nodes-card-url");
-  url.append(create("span", "field-label", "服务地址"), create("code", "", node.baseUrl ?? ""));
+  if (link) {
+    url.append(create("span", "field-label", "连接方式"), create("span", "nodes-connection", "由节点主动连接协调端"));
+  } else if (local) {
+    url.append(create("span", "field-label", "连接方式"), create("span", "nodes-connection", "本机"));
+  } else {
+    url.append(create("span", "field-label", "服务地址"), create("code", "", node.baseUrl ?? ""));
+  }
   card.append(url);
 
   const details = create("div", "nodes-card-details");
@@ -293,7 +386,7 @@ function buildNodeCard(node) {
 
   const fetchedAt = formatTime(node.status?.fetchedAt);
   if (fetchedAt !== "") {
-    details.append(create("p", "nodes-meta", `最近检测：${fetchedAt}`));
+    details.append(create("p", "nodes-meta", `${link ? "最近连接" : "最近检测"}：${fetchedAt}`));
   }
   if (node.enabled !== false && node.status?.online !== true && node.status?.error) {
     details.append(create("p", "nodes-error", `最近错误：${node.status.error}`));
@@ -317,6 +410,82 @@ function buildNodeCard(node) {
     card.append(presets);
   }
   return card;
+}
+
+function copyText(text, label) {
+  void navigator.clipboard.writeText(text)
+    .then(() => setStatus(`${label}已复制`))
+    .catch((error) => setStatus(`复制失败：${error.message}`));
+}
+
+function linkEnvText(token) {
+  return `IGPU_DRAW_NODE_LINK_URL=${window.location.origin}\nIGPU_DRAW_NODE_LINK_TOKEN=${token}`;
+}
+
+function renderLinkToken() {
+  if (linkTokenSection === null) {
+    return;
+  }
+  linkTokenSection.replaceChildren();
+  if (pendingLink === null) {
+    linkTokenSection.hidden = true;
+    return;
+  }
+  linkTokenSection.hidden = false;
+
+  const head = create("div", "nodes-link-head");
+  const title = create("div", "nodes-link-title");
+  title.append(create("strong", "", "反向连接令牌"));
+  title.append(create("span", "nodes-badge link-once", "仅显示一次"));
+  head.append(title);
+  linkTokenSection.append(head);
+
+  linkTokenSection.append(create(
+    "p",
+    "hint",
+    `节点「${pendingLink.name}」已生成连接令牌。把下面的环境变量写入远程 iGPU Draw 的 .env，或在启动前设置，然后重启远程服务。`,
+  ));
+  linkTokenSection.append(create(
+    "p",
+    "hint",
+    "远程设备必须能访问这个地址；如果当前页面通过 localhost 打开，请把地址改成远程可访问的主机名或 IP。",
+  ));
+  linkTokenSection.append(create(
+    "p",
+    "nodes-link-warning",
+    "令牌只显示这一次，关闭后无法再次查看。节点卡片上的「重新生成连接令牌」可以生成新令牌，旧令牌会立即失效。",
+  ));
+
+  const rows = create("div", "nodes-link-env");
+  const addressRow = create("div", "nodes-link-row");
+  addressRow.append(
+    create("span", "field-label", "协调端地址"),
+    create("code", "", window.location.origin),
+    makeButton("复制地址", "ghost tiny", () => copyText(window.location.origin, "协调端地址")),
+  );
+  const tokenRow = create("div", "nodes-link-row");
+  tokenRow.append(
+    create("span", "field-label", "连接令牌"),
+    create("code", "nodes-link-token", pendingLink.token),
+    makeButton("复制令牌", "ghost tiny", () => copyText(pendingLink.token, "连接令牌")),
+  );
+  rows.append(addressRow, tokenRow);
+  linkTokenSection.append(rows);
+
+  const setup = create("pre", "nodes-link-setup");
+  setup.textContent = linkEnvText(pendingLink.token);
+  linkTokenSection.append(setup);
+
+  const actions = create("div", "nodes-link-actions");
+  actions.append(
+    makeButton("复制全部", "primary small", () => copyText(linkEnvText(pendingLink.token), "连接配置")),
+    makeButton("我已保存令牌", "ghost small", () => {
+      pendingLink = null;
+      renderLinkToken();
+      setStatus("已收起连接令牌");
+    }),
+  );
+  linkTokenSection.append(actions);
 }
 
 function renderList() {
@@ -357,6 +526,7 @@ function updateBusy() {
 
 function render() {
   renderFormState();
+  renderLinkToken();
   renderList();
   updateBusy();
 }
@@ -440,7 +610,8 @@ async function refreshOne(node) {
     setStatus(`节点「${node.name}」已刷新 · ${summaryText()}`);
     document.dispatchEvent(new CustomEvent("model-catalog-changed"));
   } catch (error) {
-    setStatus(`刷新失败：${error.message}`);
+    const suffix = nodeTransport(node) === "link" ? "（反向连接节点可能尚未连接协调端）" : "";
+    setStatus(`刷新失败：${error.message}${suffix}`);
   } finally {
     busy = false;
     render();
@@ -461,6 +632,10 @@ function testPayload() {
 
 async function testConnection() {
   if (busy) {
+    return;
+  }
+  if (transportSelect.value !== "direct") {
+    setStatus("反向连接节点由远程设备主动连接，无需测试入站地址");
     return;
   }
   const baseUrl = baseUrlInput.value.trim();
@@ -499,21 +674,23 @@ async function saveNode() {
     return;
   }
   const name = nameInput.value.trim();
-  const baseUrl = baseUrlInput.value.trim();
-  const token = tokenInput.value.trim();
+  const transport = transportSelect.value === "link" ? "link" : "direct";
+  const direct = transport === "direct";
+  const baseUrl = direct ? baseUrlInput.value.trim() : "";
+  const token = direct ? tokenInput.value.trim() : "";
   if (name === "") {
     nameInput.setAttribute("aria-invalid", "true");
     setStatus("请填写节点名称");
     nameInput.focus();
     return;
   }
-  if (baseUrl === "") {
+  if (direct && baseUrl === "") {
     baseUrlInput.setAttribute("aria-invalid", "true");
     setStatus("请填写服务地址");
     baseUrlInput.focus();
     return;
   }
-  if (editingId === null && token === "") {
+  if (direct && (editingId === null || editTransport !== "direct") && token === "") {
     tokenInput.setAttribute("aria-invalid", "true");
     setStatus("请填写节点令牌");
     tokenInput.focus();
@@ -525,14 +702,17 @@ async function saveNode() {
 
   const payload = {
     name,
-    baseUrl,
+    transport,
     enabled: enabledInput.checked,
   };
+  if (direct) {
+    payload.baseUrl = baseUrl;
+    if (token !== "") {
+      payload.token = token;
+    }
+  }
   if (editingId !== null) {
     payload.id = editingId;
-  }
-  if (token !== "") {
-    payload.token = token;
   }
 
   busy = true;
@@ -543,13 +723,54 @@ async function saveNode() {
     loaded = true;
     loadError = "";
     const savedName = name;
+    const generated = typeof result.linkToken === "string" && result.linkToken !== "";
+    const savedNode = generated && Array.isArray(result.nodes)
+      ? result.nodes.find((node) => nodeTransport(node) === "link" && node.name === savedName)
+      : null;
     resetForm();
     applyNodes(result);
+    if (generated) {
+      pendingLink = { token: result.linkToken, name: savedName, id: savedNode?.id ?? null };
+    }
     render();
-    setStatus(`节点「${savedName}」已保存 · ${summaryText()}`);
+    setStatus(generated
+      ? `节点「${savedName}」已保存，连接令牌已生成 · ${summaryText()}`
+      : `节点「${savedName}」已保存 · ${summaryText()}`);
     document.dispatchEvent(new CustomEvent("model-catalog-changed"));
   } catch (error) {
     setStatus(`保存失败：${error.message}`);
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+async function rotateLinkToken(node) {
+  if (busy) {
+    return;
+  }
+  if (!window.confirm(`重新生成「${node.name}」的连接令牌？旧令牌会立即失效，远程设备需要更新环境变量并重启。`)) {
+    return;
+  }
+  busy = true;
+  updateBusy();
+  setStatus(`正在重新生成「${node.name}」的连接令牌…`);
+  try {
+    const result = await postJson("/api/nodes/link-token", { id: node.id });
+    loaded = true;
+    loadError = "";
+    applyNodes(result);
+    const token = typeof result.linkToken === "string" ? result.linkToken : "";
+    if (token !== "") {
+      pendingLink = { token, name: node.name, id: node.id };
+    }
+    render();
+    setStatus(token === ""
+      ? `节点「${node.name}」的连接令牌已重新生成`
+      : `节点「${node.name}」的连接令牌已重新生成，旧令牌已失效`);
+    document.dispatchEvent(new CustomEvent("model-catalog-changed"));
+  } catch (error) {
+    setStatus(`重新生成连接令牌失败：${error.message}`);
   } finally {
     busy = false;
     render();
@@ -572,6 +793,9 @@ async function removeNode(node) {
     loadError = "";
     if (editingId === node.id) {
       resetForm();
+    }
+    if (pendingLink !== null && pendingLink.id === node.id) {
+      pendingLink = null;
     }
     applyNodes(result);
     render();

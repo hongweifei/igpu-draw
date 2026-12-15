@@ -1,4 +1,4 @@
-// 计算节点提供者：本机节点在进程内执行，远程节点通过 HTTP 节点接口执行。
+// 计算节点提供者：本机节点在进程内执行，远程节点通过直连 HTTP 或反向链路执行。
 //
 // 生成派发按预设的 nodeId 选择提供者；本机节点直接调用现有后端，远程节点
 // 提交远程作业并轮询进度。两者的接口保持一致，便于生成与 LoRA 走同一路径。
@@ -41,6 +41,7 @@ export async function localNodeView() {
     id: LOCAL_NODE_ID,
     local: true,
     name: "本机节点",
+    transport: "local",
     baseUrl: `http://127.0.0.1:${PORT}`,
     enabled: true,
     hasToken: false,

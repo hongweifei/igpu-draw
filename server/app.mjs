@@ -13,6 +13,7 @@ import { handleGateway } from "./gateway/http.mjs";
 import { handleMcp } from "./mcp/http.mjs";
 import { collectMetrics, readCpu } from "./core/metrics.mjs";
 import { loadDirectorySettings } from "./core/directories.mjs";
+import { startNodeLinkClient } from "./nodes/link-client.mjs";
 import { HOST, LORA_DIRS, MODEL_DIRS, PORT, PUBLIC_DIR } from "./core/paths.mjs";
 
 loadDirectorySettings();
@@ -83,4 +84,9 @@ server.listen(PORT, HOST, () => {
   console.log(`LoRA 目录：${LORA_DIRS.join("，")}`);
 });
 
-process.on("exit", stopAll);
+const nodeLinkClient = startNodeLinkClient();
+
+process.on("exit", () => {
+  nodeLinkClient?.stop();
+  stopAll();
+});

@@ -23,6 +23,7 @@ import { routes as modelRoutes } from "./models.mjs";
 import { routes as resultRoutes } from "./results.mjs";
 import { routes as workflowRoutes } from "./workflows.mjs";
 import { routes as nodeRoutes } from "./node.mjs";
+import { routes as nodeLinkRoutes } from "./node-link.mjs";
 import { routes as nodeManagementRoutes } from "./nodes.mjs";
 
 const routes = [
@@ -43,6 +44,7 @@ const routes = [
   ...workflowRoutes,
   ...jobRoutes,
   ...nodeRoutes,
+  ...nodeLinkRoutes,
   ...nodeManagementRoutes,
 ];
 

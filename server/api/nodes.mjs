@@ -1,9 +1,18 @@
 // 计算节点管理接口：本机节点固定排在第一项，远程节点由管理员配置。
 //
-// 列表只在远程缓存过期时探测；保存后立即尝试连接新节点，离线节点不会让接口失败。
+// 列表只在远程缓存过期时探测；直连节点保存后立即尝试连接，链路节点等待
+// 节点主动轮询。离线节点不会让接口失败，链路令牌只在创建/轮换时返回一次。
 
 import { allNodeViews, localNodeInfo } from "../nodes/providers.mjs";
-import { deleteNode, refreshNodes, refreshStaleNodes, saveNode, testNode } from "../nodes/registry.mjs";
+import { invalidateLinkNode } from "../nodes/link-broker.mjs";
+import {
+  deleteNode,
+  refreshNodes,
+  refreshStaleNodes,
+  rotateLinkToken,
+  saveNode,
+  testNode,
+} from "../nodes/registry.mjs";
 import { get, postJson } from "./define.mjs";
 
 const ADMIN = { admin: true };
@@ -14,12 +23,26 @@ export const routes = [
     return { nodes: await allNodeViews() };
   }, ADMIN),
   postJson(/^\/api\/nodes\/save$/, async (body) => {
-    const saved = saveNode(body);
-    await refreshNodes([saved.id]);
-    return { nodes: await allNodeViews() };
+    const { node: saved, linkToken } = saveNode(body);
+    if (linkToken !== null || saved.transport === "direct") {
+      invalidateLinkNode(saved.id, "节点传输方式已更新");
+    }
+    if (saved.enabled !== true) {
+      invalidateLinkNode(saved.id, "计算节点已停用");
+    }
+    if (linkToken === null) {
+      await refreshNodes([saved.id]);
+    }
+    return { nodes: await allNodeViews(), linkToken };
+  }, ADMIN),
+  postJson(/^\/api\/nodes\/link-token$/, async (body) => {
+    const { node, linkToken } = rotateLinkToken(body?.id);
+    invalidateLinkNode(node.id, "链路令牌已轮换");
+    return { nodes: await allNodeViews(), linkToken };
   }, ADMIN),
   postJson(/^\/api\/nodes\/delete$/, async (body) => {
-    deleteNode(body?.id);
+    const id = deleteNode(body?.id);
+    invalidateLinkNode(id, "计算节点已删除");
     return { nodes: await allNodeViews() };
   }, ADMIN),
   postJson(/^\/api\/nodes\/refresh$/, async (body) => {
