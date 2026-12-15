@@ -18,12 +18,14 @@ import { attachModelFile } from "./attach.js";
 import { openCustomEditor } from "./custom.js";
 import { buildPresetCard } from "./preset-card.js";
 import { buildRyzenModelCard, setRyzenModelView, stopRyzenAiPolling } from "./ryzenai.js";
+import { buildComfyuiSection } from "./comfyui.js";
 import { openModelSettings } from "./settings.js";
 import {
   badge,
   formatBytes,
   groupModels,
   roots,
+  sectionHeader,
   sectionTitle,
   statusText,
   summary,
@@ -424,21 +426,21 @@ function buildModelSection(models, sources) {
   const fragment = document.createDocumentFragment();
   const engineView = modelState.libraryFilter.startsWith("channel:");
   const comfyView = modelState.libraryFilter === "channel:comfyui";
-  const toolbar = create("div", "resource-toolbar");
+  const actions = [];
   const createModel = makeButton(comfyView ? "组合组件模型" : "新建模型", "ghost small", () => {
     void openCustomEditor();
   });
   if (comfyView) {
     createModel.title = "选择 UNet、CLIP、VAE 与工作流，接入 ComfyUI 组件模型";
   }
-  toolbar.append(createModel);
-  toolbar.append(makeButton("运行参数", "ghost small", () => {
+  actions.push(createModel);
+  actions.push(makeButton("运行参数", "ghost small", () => {
     openModelSettings();
   }));
   if (isAdmin()) {
     const add = makeButton("添加模型", "ghost small", () => focusInstall("import"));
     add.title = "本地导入、直链下载或从仓库安装";
-    toolbar.append(add);
+    actions.push(add);
     const syncRecipes = makeButton("更新 TheNoise 配方", "ghost small", async (event) => {
       const button = event.currentTarget;
       button.disabled = true;
@@ -456,16 +458,16 @@ function buildModelSection(models, sources) {
       }
     });
     syncRecipes.title = "从 TheNoise 官方仓库下载最新图像配方";
-    toolbar.append(syncRecipes);
+    actions.push(syncRecipes);
   } else {
     const importModel = makeButton("导入模型", "ghost small", () => focusInstall("import"));
     importModel.title = "从浏览器上传或本机路径导入模型文件";
-    toolbar.append(importModel);
+    actions.push(importModel);
   }
-  fragment.append(toolbar);
-  fragment.append(sectionTitle(
+  fragment.append(sectionHeader(
     "模型库",
     engineView ? "按推理引擎列出全部运行方式" : "按模型系列分组；同一系列的不同运行方式放在一起",
+    actions,
   ));
 
   if (!roots().some((root) => root.id === "comfyui")) {
@@ -474,7 +476,7 @@ function buildModelSection(models, sources) {
       create(
         "p",
         "",
-        "ComfyUI 的模型由本地文件决定。配置安装目录后会自动发现检查点；组件式模型与 GGUF 文件可在模型文件中组合。",
+        "配置 ComfyUI 安装目录后，工作台会自动发现检查点，并在「ComfyUI 模型」分区提供 ComfyUI Manager 模型目录下载；组件式模型可以在模型管理中组合。",
       ),
     );
     if (isAdmin()) {
@@ -595,8 +597,15 @@ function renderBase() {
   const rootLabels = allRoots.map((root) => root.label).join(" · ");
   const sections = [
     { id: "library", label: "模型库", count: libraryGroups.length },
-    { id: "files", label: "模型文件", count },
   ];
+  if (allRoots.some((root) => root.id === "comfyui")) {
+    sections.push({
+      id: "comfy",
+      label: "ComfyUI 模型",
+      count: modelState.comfyView?.entries?.length ?? null,
+    });
+  }
+  sections.push({ id: "files", label: "模型文件", count });
   sections.push({
     id: "install",
     label: isAdmin() ? "导入与安装" : "导入模型",
@@ -624,6 +633,8 @@ function renderBase() {
     el.modelBody.append(buildFilesSection(allRoots));
   } else if (modelState.baseSection === "install") {
     el.modelBody.append(buildInstallSection(allRoots));
+  } else if (modelState.baseSection === "comfy") {
+    el.modelBody.append(buildComfyuiSection());
   } else {
     el.modelBody.append(buildModelSection(libraryGroups, sources));
   }
@@ -655,6 +666,36 @@ export async function loadBase(refresh = false) {
       return;
     }
     modelState.baseView = payload;
+    if (payload.roots.some((root) => root.id === "comfyui")) {
+      try {
+        const comfyView = await getJson("/api/models/comfyui");
+        if (ticket !== modelState.baseRequest) {
+          return;
+        }
+        modelState.comfyView = comfyView;
+      } catch (error) {
+        if (ticket !== modelState.baseRequest) {
+          return;
+        }
+        modelState.comfyView = {
+          root: null,
+          manager: {
+            available: false,
+            source: "ComfyUI Manager",
+            updatedAt: 0,
+            total: 0,
+            catalogCount: 0,
+            skippedLoras: 0,
+            skippedOthers: 0,
+          },
+          entries: [],
+          packages: [],
+          error: error.message,
+        };
+      }
+    } else {
+      modelState.comfyView = null;
+    }
     if (modelState.activeTab === "base") {
       renderBase();
       statusText("模型清单已更新");

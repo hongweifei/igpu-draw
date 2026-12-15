@@ -286,6 +286,60 @@ export function installCustomModel(body) {
   );
 }
 
+// 通用多地址模型安装：ComfyUI Manager 目录里的条目直接给出文件地址，
+// 同一文件可以有多个镜像；这里与仓库安装共用下载、暂停、重试与校验流程。
+export function installUrlModel(body) {
+  const root = rootById(typeof body.root === "string" && body.root !== "" ? body.root : "workbench");
+  const { target, relative } = safeModelPath(root, body.path);
+  if (existsSync(target)) {
+    throw new Error(`模型文件已存在：${relative}`);
+  }
+  ensureNotShadowed(root, relative);
+  const rawUrls = Array.isArray(body.urls) ? body.urls : (body.url === undefined ? [] : [body.url]);
+  if (rawUrls.length === 0) {
+    throw new Error("缺少模型下载地址");
+  }
+  const urls = [...new Set(rawUrls.map(cleanUrl))];
+  const bytes = cleanBytes(body.bytes);
+  const label = typeof body.label === "string" && body.label.trim() !== ""
+    ? body.label.trim().slice(0, 200)
+    : `${root.label} · ${path.basename(relative)}`;
+  const source = typeof body.source === "string" && body.source.trim() !== ""
+    ? body.source.trim().slice(0, 80)
+    : "模型地址";
+  const meta = body.meta !== null && typeof body.meta === "object" && !Array.isArray(body.meta)
+    ? body.meta
+    : {};
+  return taskFor(
+    root,
+    relative,
+    target,
+    label,
+    source,
+    meta,
+    async (ctx) => {
+      ctx.setPausable(true);
+      ctx.report({ phase: "下载模型", detail: source });
+      await downloadModel(ctx, {
+        urls,
+        target,
+        expectedSha256: null,
+        expectedBytes: bytes,
+      });
+      return { root: root.id, path: relative, source };
+    },
+    true,
+    {
+      kind: "download",
+      url: urls[0],
+      urls,
+      sha256: "",
+      bytes,
+      result: { root: root.id, path: relative, source },
+    },
+  );
+}
+
 export function installRepositoryModel(body) {
   const root = rootById(typeof body.root === "string" ? body.root : "workbench");
   const provider = cleanProvider(body.provider);

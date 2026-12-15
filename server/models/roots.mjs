@@ -12,7 +12,7 @@ import { expandHome } from "../core/platform.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { openvinoModelRoot } from "./openvino/paths.mjs";
 
-export const MODEL_EXTENSIONS = new Set([".safetensors", ".ckpt", ".pt", ".pth", ".gguf", ".bin"]);
+export const MODEL_EXTENSIONS = new Set([".safetensors", ".ckpt", ".pt", ".pth", ".gguf", ".bin", ".onnx", ".jit"]);
 
 const CATEGORY_ALIASES = {
   diffusion_models: ["diffusion_models", "unet"],

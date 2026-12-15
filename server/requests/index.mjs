@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { db, transaction } from "../core/database.mjs";
 import { currentScope, scopeKey } from "../core/scopes.mjs";
 import { cleanText } from "../core/util.mjs";
+import { comfyuiDownloadTarget, installComfyuiModel } from "../models/comfyui-models.mjs";
 import { installKnownModel } from "../models/install.mjs";
 import { installOpenvinoModel } from "../models/openvino-install.mjs";
 import { rootById } from "../models/roots.mjs";
@@ -140,6 +141,21 @@ function normalizeOpenvino(raw) {
   };
 }
 
+function normalizeComfyui(raw) {
+  const payload = payloadObject(raw);
+  const id = cleanText(payload.id, 80);
+  const packageId = cleanText(payload.packageId, 80);
+  const target = comfyuiDownloadTarget({ id, packageId });
+  if (target === null) {
+    throw new RequestError("未知的 ComfyUI 模型");
+  }
+  return {
+    title: target.title,
+    detail: target.detail,
+    data: target.kind === "package" ? { packageId: target.id } : { id: target.id },
+  };
+}
+
 function normalizeRyzenai(raw) {
   const payload = payloadObject(raw);
   const id = cleanText(payload.id, 120);
@@ -158,6 +174,7 @@ const ACTIONS = {
   "model-install": { kind: "model", normalize: normalizeModelInstall },
   openvino: { kind: "model", normalize: normalizeOpenvino },
   ryzenai: { kind: "model", normalize: normalizeRyzenai },
+  comfyui: { kind: "model", normalize: normalizeComfyui },
   "lora-site": { kind: "lora", normalize: normalizeLoraSite },
   "lora-vigenflow": { kind: "lora", normalize: normalizeVigenflowLora },
 };
@@ -313,6 +330,15 @@ async function execute(row) {
   if (row.action === "ryzenai") {
     const state = installRyzenAiModel(payload.id, false);
     return { taskId: state.id ?? null };
+  }
+  if (row.action === "comfyui") {
+    const result = installComfyuiModel(payload);
+    return {
+      taskId: result.tasks
+        .map((task) => task.id)
+        .filter((id) => typeof id === "string")
+        .join(",") || null,
+    };
   }
   throw new RequestError("下载申请动作不受支持");
 }

@@ -4,7 +4,7 @@
 // 同名子目录里，找不到时依次看本机设置与已知的外部安装目录。
 // 引擎路径保存在 SQLite 的本机设置中，由设置界面维护。
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { enginesRoot } from "../core/runtime-settings.mjs";
@@ -24,9 +24,50 @@ import { ryzenAiInstallDirs } from "./ryzenai.mjs";
 const LOCAL_APP_DATA = process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local");
 const APP_DATA = process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming");
 
+// ComfyCLI 把最近工作区写入 config.ini；默认工作区之外也要能自动发现。
+function comfyCliWorkspace() {
+  const home = os.homedir();
+  const configs = [
+    path.join(home, ".config", "comfy-cli", "config.ini"),
+    path.join(APP_DATA, "comfy-cli", "config.ini"),
+    path.join(APP_DATA, "ComfyCLI", "config.ini"),
+    path.join(home, "Library", "Application Support", "comfy-cli", "config.ini"),
+  ];
+  for (const file of configs) {
+    if (!existsSync(file)) {
+      continue;
+    }
+    let text;
+    try {
+      text = readFileSync(file, "utf8").replace(/^\uFEFF/, "");
+    } catch {
+      continue;
+    }
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (line === "" || line.startsWith("#") || line.startsWith(";")) {
+        continue;
+      }
+      const match = /^recent_workspace\s*=\s*(.+)$/i.exec(line);
+      if (match === null) {
+        continue;
+      }
+      const value = match[1].trim().replace(/^["']|["']$/g, "");
+      if (value === "") {
+        continue;
+      }
+      const expanded = expandHome(value);
+      return path.normalize(path.isAbsolute(expanded) ? expanded : path.resolve(home, expanded));
+    }
+  }
+  return null;
+}
+
 function comfyuiExternalDirs() {
   const home = os.homedir();
+  const recent = comfyCliWorkspace();
   const candidates = [
+    ...(recent === null ? [] : [recent]),
     // ComfyCLI 的默认工作区是 ~/comfy，ComfyUI 仓库位于 ~/comfy/ComfyUI。
     path.join(home, "comfy", "ComfyUI"),
     ...(process.platform === "win32"

@@ -70,6 +70,28 @@
   font-weight: 700;
 }
 
+.resource-heading-bar {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.resource-heading-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.resource-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
 .model-groups {
   display: flex;
   flex-direction: column;
@@ -1111,6 +1133,7 @@
 
 .resource-file-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -1118,6 +1141,27 @@
 .resource-file-toolbar .search {
   flex: 1;
   min-width: 0;
+}
+
+.resource-file-toolbar select {
+  flex: 0 1 180px;
+  width: auto;
+  min-width: 140px;
+}
+
+.resource-file-toolbar > label {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.comfy-model-description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .resource-file-list {
@@ -1128,4 +1172,30 @@
 
 #loraMore {
   margin-top: 8px;
+}
+
+@media (max-width: 640px) {
+  .resource-heading-bar {
+    align-items: flex-start;
+  }
+
+  .resource-heading-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .resource-file {
+    flex-wrap: wrap;
+  }
+
+  .resource-file .resource-row-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
+  .resource-file-toolbar select {
+    flex: 1 1 100%;
+    width: 100%;
+  }
 }

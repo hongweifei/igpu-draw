@@ -196,6 +196,25 @@ export function sectionTitle(text, note = "") {
   return row;
 }
 
+// 分区标题与分区级操作使用同一条头部；各页签的按钮位置保持一致。
+export function sectionHeader(text, note = "", actions = []) {
+  const row = create("div", "resource-heading resource-heading-bar");
+  const copy = create("div", "resource-heading-copy");
+  copy.append(create("h3", "", text));
+  if (note !== "") {
+    copy.append(create("span", "hint", note));
+  }
+  row.append(copy);
+  if (actions.length > 0) {
+    const toolbar = create("div", "resource-heading-actions");
+    for (const action of actions) {
+      toolbar.append(action);
+    }
+    row.append(toolbar);
+  }
+  return row;
+}
+
 
 export function inputField(label, name, {
   type = "text",

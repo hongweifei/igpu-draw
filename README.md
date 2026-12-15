@@ -33,6 +33,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **TheNoise 官方配方**：配方不随代码分发；模型管理里的「更新 TheNoise 配方」通过统一下载管理器从官方仓库同步最新清单到数据目录，并复用已安装的文本编码器、VAE 与同名主模型。首次使用 TheNoise 模型前同步一次。
 - **工作区导航**：创作、内容库与工作流集中在顶栏，模型选择放在创作页内；模型与 LoRA、引擎、助手、联网搜索和下载统一收在顶栏的单一设置弹窗，分类切换不改变窗口尺寸。
 - **内置模型**：Anima Turbo、FLUX.2 Klein 4B、FLUX.1 schnell、FLUX.3 Image Klein、Z-Image Turbo、Qwen Image 2.1 Turbo、Krea 2 Turbo、MOSS Image SFT 与 SeedVR2 3B 放大。其中 VigenFlow 与 Ryzen AI 条目是 AMD NPU 专用；其他平台通过 ComfyUI 检查点、自定义模型、TheNoise（NVIDIA / AMD）或 stable-diffusion.cpp（Vulkan）接入。安装了 Ryzen AI 后，模型选择器还会列出 SD 1.5、SD Turbo、SDXL、Playground 2.5、SSD-1B、DreamShaper XL、Segmind Vega、SD3.5 与 FLUX 系列官方 NPU 权重。
+- **ComfyUI 模型库**：读取 ComfyUI Manager 自带的模型目录，按类型、基础模型与安装状态浏览，直接下载到 ComfyUI 的模型搜索路径，并显示安装状态、文件位置与下载任务；已安装文件可以直接删除。Anima Turbo 与 FLUX.2 Klein 4B 以组合模型卡片一次安装缺失的扩散模型、文本编码器与 VAE。LoRA 条目仍在 LoRA 管理中处理。
 - **U-Net 检查点**：ComfyUI `checkpoints` 目录中的 SDXL、Pony、Illustrious、NoobAI 等检查点会自动发现并接入，使用通用文生图、图生图与局部重绘工作流；检查点默认参数按 SD1.5、SDXL、SD3 与 FLUX 自动调整。`extra_model_paths.yaml` 中的共享模型同样进入文件列表与自定义模型候选。组件式 UNet / CLIP / VAE 与 GGUF 文件可以在「组合组件模型」中选择工作流后接入；Anima Turbo 与 FLUX.2 Klein 4B 的组件文件齐全时会自动生成 ComfyUI 运行方式，不预先展示无法运行的固定条目。
 - **ComfyUI 工作流库**：在「工作流」页面导入、查看、搜索、下载、复制、替换与删除 ComfyUI 的 API 格式工作流；常见 KSampler、提示词、尺寸、模型加载、参考图与蒙版节点会自动绑定，供自定义模型选择。
 - **VigenFlow 权重**：在引擎面板按模型准备权重；模型选择器、模型管理与生成按钮会显示权重是否就绪。
@@ -45,8 +46,8 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **LoRA 管理**：支持通过浏览器上传或本机路径导入 safetensors 文件，导入后进入本地清单；本地 LoRA 清单、触发词、详情、按通道筛选、VigenFlow 清单注册；每个已选 LoRA 可单独设置 −2.00 到 2.00 的强度，支持滑杆与精确数值输入，强度按通道记住并在复用参数时恢复。切换模型或通道时按当前模型清单核对已选 LoRA，不支持的条目自动移除并提示，核对完成前保持生成按钮禁用；同一 LoRA 文件在本地通道之间切换时按文件路径沿用。VigenFlow 的强度由服务端清单决定，工作台不发送强度。
 - **模型与 LoRA 站点**：搜索 Civitai、查看详情、选择版本与文件，下载进入统一下载管理器；完成的模型可以直接接入为运行方式。
 - **模型接入**：下载、浏览器上传与本地导入完成后，可以从模型站点、模型文件或下载管理器直接接入为运行方式；ComfyUI 检查点一键接入，其他文件打开预填路径的接入表单。
-- **模型管理**：模型页签分为模型库、模型文件与导入安装三个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。模型与 LoRA 文件由统一资源索引扫描并保存在 SQLite，模型文件按类别分组并提供分类筛选，列表支持服务端搜索与分页，适合大量文件。
-- **账号与权限**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、在线模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时设置的首个账号自动成为管理员；管理员可以创建账号、调整角色、停用账号、重置密码与删除账号，新注册账号默认为成员。引擎安装、模型下载、模型文件删除、下载管理器、模型装载与卸载只允许管理员执行；成员可以导入本地模型与 LoRA 文件并接入使用，也可以在模型站点与 LoRA 站点提交下载申请，由管理员审批后进入下载队列。成员使用已就绪的模型生成并管理自己的内容；相同的待审批申请只保留一条，后提交者会收到已有申请的提示。自助注册可以在设置中心的「运行设置」中开启或关闭。
+- **模型管理**：模型页签分为模型库、ComfyUI 模型、模型文件与导入安装四个分区；模型库按全部、本地、各推理引擎与自定义筛选，同一系列的运行方式放在一起，权重下载与本地文件管理各自独立。模型与 LoRA 文件由统一资源索引扫描并保存在 SQLite，模型文件按类别分组并提供分类筛选，列表支持服务端搜索与分页，适合大量文件。
+- **账号与权限**：使用密码登录，每个账号拥有独立的内容范围。内容库、账号工作流、自定义模型、在线模型配置和界面设置按账号隔离，模型权重、推理引擎与下载管理器共享。首次启动时设置的首个账号自动成为管理员；管理员可以创建账号、调整角色、停用账号、重置密码与删除账号，新注册账号默认为成员。引擎安装、模型下载、模型文件删除、下载管理器、模型装载与卸载只允许管理员执行；成员可以导入本地模型与 LoRA 文件并接入使用，也可以在模型站点、LoRA 站点与 ComfyUI 模型库提交下载申请，由管理员审批后进入下载队列。成员使用已就绪的模型生成并管理自己的内容；相同的待审批申请只保留一条，后提交者会收到已有申请的提示。自助注册可以在设置中心的「运行设置」中开启或关闭。
 - **MCP 服务**：在 `/mcp` 提供 MCP Streamable HTTP 服务，使用网关令牌认证；提供模型查询、文本对话、图片生成、图片编辑、视频生成、结果查询与本地 LoRA 查询工具。也可以通过 `node server/mcp/stdio.mjs` 把标准输入输出桥接到本机 MCP 端点。
 - **在线模型**：在一个配置里维护多个供应商与模型，为每个模型声明文本、图片、视频的输入与输出能力，并设置图片生成的参考图上限；OpenAI 兼容的图片编辑按 `image[]` 发送多张参考图，Gemini 按多个内联图片发送。供应商可选择 OpenAI 兼容、Anthropic Messages 或 Google Gemini 协议，文本模型可以设置思考强度、思考参数（OpenAI `reasoning_effort` 或 OpenRouter `reasoning`）与上下文窗口；响应中的 `reasoning_content`、`reasoning`、`thinking` 等内容会单独显示。配置按账号保存。在线图片与视频模型会进入模型选择器，与其他模型共用创作、作业、结果与内容库结构。
 - **网关**：对外提供 OpenAI 兼容接口（`/v1/models`、`/v1/chat/completions`、`/v1/images/generations`、`/v1/images/edits` 与 `/v1/videos/generations`）。路由自动来自当前账号的在线模型配置与各计算节点上可直接运行的模型预设，不需要手动维护；`/v1/models` 列出全部自动路由，`model` 使用自动标识，省略时图片优先本机节点模型、其次远程节点模型，文本优先在线模型。节点模型上的图片生成支持 `loras` 数组（文件、强度、触发词；额外 LoRA 目录的文件标识带 `@<序号>/` 前缀），在线模型不接受 LoRA。网关始终启用；令牌按账号创建、查看、重新生成、撤销并显示最近使用时间，完整 Bearer 令牌保存在本机数据库中，可以随时查看和复制。设置页同时按路由显示请求量、成功率、平均耗时、令牌用量、媒体用量与最近使用时间，并提供每条路由的启用开关；关闭的路由不出现在 `/v1/models`，也不参与请求解析与自动回退。管理员可以设置全局开放范围，账号可以再单独关闭自己的路由；只有全局与个人开关都开启时路由才生效。
@@ -218,7 +219,7 @@ comfy --skip-prompt install --m-series --fast-deps
 comfy --skip-prompt install --cpu --fast-deps
 ```
 
-默认安装到 `~/comfy/ComfyUI`（Windows 为 `%USERPROFILE%\comfy\ComfyUI`），工作台会自动发现这个路径；也可以在引擎面板中指定其他位置。后台启动与状态检查：
+默认安装到 `~/comfy/ComfyUI`（Windows 为 `%USERPROFILE%\comfy\ComfyUI`），工作台会自动发现这个路径，也会读取 ComfyCLI 配置中的最近工作区；也可以在引擎面板中指定其他位置。后台启动与状态检查：
 
 ```bash
 comfy launch --background --listen 127.0.0.1 --port 8188
@@ -432,6 +433,8 @@ TheNoise 安装会读取当前显卡的 PCI 标识（Linux 优先读取 KFD 拓�
 | POST | `/api/runtime/save` | 保存运行设置并重启本机反向连接（管理员） |
 | POST | `/api/runtime/reset` | 恢复默认运行设置（管理员） |
 | GET | `/api/models` | 模型清单、目录与依赖状态 |
+| GET | `/api/models/comfyui` | ComfyUI Manager 模型目录、组合模型与下载状态 |
+| POST | `/api/models/comfyui/install` | 安装 ComfyUI 目录条目或组合模型（管理员） |
 | GET | `/api/models/files` | 按根目录分页搜索模型文件 |
 | GET | `/api/models/ryzenai` | Ryzen AI 官方权重缓存状态 |
 | POST | `/api/models/ryzenai/install` | 下载、续传或校验官方权重 |
@@ -571,7 +574,7 @@ curl http://127.0.0.1:8765/v1/images/generations \
 - **TheNoise recipes**: recipes are not shipped with the code. “Update TheNoise recipes” in model management syncs the latest catalog through the unified download manager into the data directory and reuses installed text encoders, VAEs, and matching main weights. Sync once before the first TheNoise model run.
 - **Workspace navigation**: creation, content library, and workflows share the top bar; model selection lives on the creation page, while models and LoRAs, engines, assistant settings, web search, and downloads share one fixed-size settings dialog opened from the top bar.
 - **Built-in models**: Anima Turbo, FLUX.2 Klein 4B, FLUX.1 schnell, FLUX.3 Image Klein, Z-Image Turbo, Qwen Image 2.1 Turbo, Krea 2 Turbo, MOSS Image SFT, and SeedVR2 3B upscaling. VigenFlow and Ryzen AI entries are AMD NPU only; other platforms use ComfyUI checkpoints, custom models, TheNoise (NVIDIA / AMD), or stable-diffusion.cpp (Vulkan). With Ryzen AI installed, the picker also lists official NPU weights for SD 1.5, SD Turbo, SDXL, Playground 2.5, SSD-1B, DreamShaper XL, Segmind Vega, SD3.5, and the FLUX family.
-- **U-Net checkpoints**: SDXL, Pony, Illustrious, NoobAI, and similar checkpoints in the ComfyUI `checkpoints` directory are discovered automatically and use the generic text-to-image, image-to-image, and inpainting workflows; defaults follow SD1.5, SDXL, SD3, and FLUX naming. Shared models from `extra_model_paths.yaml` also appear in the file list and custom model choices. Component UNet / CLIP / VAE sets and GGUF files can be combined with a workflow through "compose component model"; Anima Turbo and FLUX.2 Klein 4B gain a ComfyUI runtime automatically once all component files exist, without showing fixed entries that cannot run.
+- **U-Net checkpoints**: SDXL, Pony, Illustrious, NoobAI, and similar checkpoints in the ComfyUI `checkpoints` directory are discovered automatically and use the generic text-to-image, image-to-image, and inpainting workflows; defaults follow SD1.5, SDXL, SD3, and FLUX naming. Shared models from `extra_model_paths.yaml` also appear in the file list and custom model choices. Component UNet / CLIP / VAE sets and GGUF files can be combined with a workflow through "compose component model"; Anima Turbo and FLUX.2 Klein 4B gain a ComfyUI runtime automatically once all component files exist, without showing fixed entries that cannot run. The ComfyUI model library reads the catalog shipped with ComfyUI Manager, lets administrators download catalog entries and whole component sets into the ComfyUI model search paths, shows installed files and active tasks, and deletes installed files; LoRAs remain in LoRA management.
 - **ComfyUI workflow library**: import, inspect, search, download, copy, replace, and delete ComfyUI API-format workflows in the model manager; common KSampler, prompt, size, model loader, reference image, and mask nodes are bound automatically for custom models.
 - **VigenFlow weights**: prepare per-model weights in the engine panel; the picker, model manager, and generate button reflect weight readiness.
 - **Ryzen AI NPU**: detects AMD Ryzen AI Software, starts the official GenAI-SD process on demand, and generates on the NPU. The Models tab lists official weights, parameters, cache path, and disk usage, and supports download, cancel, resume, verify, open-folder, and delete; downloaded weights enter the model picker. Text-to-image, FLUX.2 Klein multi-reference editing, and Segmind Vega image-to-image are supported.
@@ -582,7 +585,7 @@ curl http://127.0.0.1:8765/v1/images/generations \
 - **Live preview**: channels that expose preview frames stream the first frame and later progress during generation.
 - **LoRA management**: local LoRA inventory, trigger words, details, channel filtering, and VigenFlow manifest registration; each selected LoRA has its own strength from −2.00 to 2.00 with a slider and precise numeric entry, remembered per channel and restored when reusing parameters. Switching models or channels checks the selected LoRAs against the current model catalog, removes unsupported entries with a notice, keeps generation disabled until the check completes, and preserves a LoRA across local channels by file path. VigenFlow applies the strength from its own manifest, and the workbench does not send one.
 - **Model and LoRA sites**: search Civitai, inspect details, choose versions and files, and send downloads to the unified download manager.
-- **Model management**: the Models tab is split into the model library, model files, and import/install sections; the library filters by all, local, each inference engine, and custom models, runtimes in the same family stay together, and weight downloads and local files remain separate. Model and LoRA files are indexed in SQLite; model files are grouped by category with category filters, and lists use server-side search and pagination for large collections.
+- **Model management**: the Models tab is split into the model library, ComfyUI catalog, model files, and import/install sections; the library filters by all, local, each inference engine, and custom models, runtimes in the same family stay together, and weight downloads and local files remain separate. Model and LoRA files are indexed in SQLite; model files are grouped by category with category filters, and lists use server-side search and pagination for large collections.
 - **Accounts**: password login, with an independent content scope per account. The content library, account workflows, custom models, online model configuration, and UI settings are isolated per account; model weights, inference engines, and the download manager are shared. First launch sets the first account password; additional accounts can register, or self-registration can be turned off.
 - **Online models**: one configuration holds multiple providers and models, each declaring text, image, and video input and output capabilities, plus a reference-image limit for image generation; OpenAI-compatible image edits send multiple references as `image[]`, while Gemini sends multiple inline images. Providers choose OpenAI-compatible, Anthropic Messages, or Google Gemini protocols; text models can choose a reasoning effort, parameter style (OpenAI `reasoning_effort` or OpenRouter `reasoning`), and context window; `reasoning_content`, `reasoning`, and `thinking` fields are shown separately. The configuration is stored per account. Online image and video models join the model picker and share the creation, job, result, and library structure with node-backed models.
 - **MCP service**: exposes an MCP Streamable HTTP endpoint at `/mcp`, authenticated with gateway tokens. Tools cover model discovery, text chat, image generation, image editing, video generation, result lookup, and local LoRA lookup. `node server/mcp/stdio.mjs` bridges stdio JSON-RPC to the local MCP endpoint.
@@ -724,7 +727,7 @@ comfy --skip-prompt install --m-series --fast-deps
 comfy --skip-prompt install --cpu --fast-deps
 ```
 
-The default location is `~/comfy/ComfyUI` (`%USERPROFILE%\comfy\ComfyUI` on Windows), which the workbench detects automatically; choose another location in the engine panel. Background launch and inspection:
+The default location is `~/comfy/ComfyUI` (`%USERPROFILE%\comfy\ComfyUI` on Windows), which the workbench detects automatically together with the recent workspace in the ComfyCLI configuration; choose another location in the engine panel. Background launch and inspection:
 
 ```bash
 comfy launch --background --listen 127.0.0.1 --port 8188
@@ -924,6 +927,8 @@ Accounts, per-account active compute nodes, sessions, online models, remote node
 | GET | `/api/catalog` | Presets and channel capabilities |
 | GET | `/api/status` | Backend state and loaded models |
 | GET | `/api/models` | Model inventory and dependency state |
+| GET | `/api/models/comfyui` | ComfyUI Manager catalog, component sets, and download state |
+| POST | `/api/models/comfyui/install` | Install a ComfyUI catalog entry or component set (admin) |
 | GET | `/api/models/files` | Paginated, searchable model files by root |
 | GET | `/api/models/ryzenai` | Ryzen AI official weight cache status |
 | POST | `/api/models/ryzenai/install` | Download, resume, or verify official weights |

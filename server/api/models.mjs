@@ -2,6 +2,7 @@ import { runtimeStatus } from "../backends/status.mjs";
 import { bearerToken } from "../core/http.mjs";
 import { attachModelFile } from "../models/attach.mjs";
 import { customPresets, deleteCustomPreset, saveCustomPreset } from "../models/custom.mjs";
+import { comfyuiModelView, installComfyuiModel } from "../models/comfyui-models.mjs";
 import { importUpload } from "../models/import-upload.mjs";
 import {
   importModelFromPath,
@@ -38,6 +39,8 @@ export const routes = [
       engines: runtime.engines,
     };
   }),
+  get(/^\/api\/models\/comfyui$/, () => comfyuiModelView()),
+  postJson(/^\/api\/models\/comfyui\/install$/, (body) => installComfyuiModel(body), ADMIN),
   get(/^\/api\/models\/files$/, (match, request, url) => modelFilesView({
     rootId: url.searchParams.get("root") ?? "workbench",
     offset: url.searchParams.get("offset") ?? "0",
