@@ -118,7 +118,7 @@ async function probe() {
   }
 }
 
-function pythonExecutable(home) {
+export function pythonExecutable(home) {
   const candidates = IS_WINDOWS
     ? [venvLayout(path.join(home, ".venv")).python, path.join(home, "python_embeded", "python.exe")]
     : [venvLayout(path.join(home, ".venv")).python, venvLayout(path.join(home, "venv")).python];

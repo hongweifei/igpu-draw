@@ -4,6 +4,7 @@ import { el } from "../core/dom.js";
 import { state } from "../core/store.js";
 import { create } from "../core/ui.js";
 import { buildWorkflowLibrary, loadWorkflowItems } from "../models/workflows.js";
+import { buildNunchakuInstallCard } from "../models/nunchaku-install.js";
 
 let rendering = false;
 
@@ -26,7 +27,7 @@ export async function renderWorkflowPage() {
   }
   try {
     const workflows = await loadWorkflowItems();
-    container.replaceChildren(header(workflows.length), buildWorkflowLibrary());
+    container.replaceChildren(header(workflows.length), buildNunchakuInstallCard(), buildWorkflowLibrary());
   } catch (error) {
     container.replaceChildren(
       header(0),

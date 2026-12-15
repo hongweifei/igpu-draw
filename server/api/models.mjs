@@ -3,6 +3,7 @@ import { bearerToken } from "../core/http.mjs";
 import { attachModelFile } from "../models/attach.mjs";
 import { customPresets, deleteCustomPreset, saveCustomPreset } from "../models/custom.mjs";
 import { comfyuiCompanions, comfyuiModelView, installComfyuiModel } from "../models/comfyui-models.mjs";
+import { nunchakuStatus, startNunchakuInstall } from "../models/nunchaku.mjs";
 import { importUpload } from "../models/import-upload.mjs";
 import {
   importModelFromPath,
@@ -44,6 +45,8 @@ export const routes = [
     url.searchParams.get("path") ?? "",
   )),
   postJson(/^\/api\/models\/comfyui\/install$/, (body) => installComfyuiModel(body), ADMIN),
+  get(/^\/api\/models\/comfyui\/nunchaku$/, () => nunchakuStatus()),
+  postJson(/^\/api\/models\/comfyui\/nunchaku\/install$/, () => startNunchakuInstall(), ADMIN),
   get(/^\/api\/models\/files$/, (match, request, url) => modelFilesView({
     rootId: url.searchParams.get("root") ?? "workbench",
     offset: url.searchParams.get("offset") ?? "0",

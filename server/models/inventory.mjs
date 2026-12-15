@@ -118,6 +118,9 @@ function presetRequirements(preset, roots) {
     return requirements;
   }
   if (preset.channel === "comfyui") {
+    if (config.workflowOnly === true) {
+      return [];
+    }
     if (config.checkpoint !== undefined) {
       return [requirement("检查点", `checkpoints/${config.checkpoint}`, root)];
     }
@@ -154,7 +157,11 @@ function presetView(preset, roots) {
       }
     }
   }
-  const ready = npu ? npuReady : requirements.length > 0 && requirements.every((item) => item.present);
+  const ready = npu
+    ? npuReady
+    : preset.config.workflowOnly === true
+      ? true
+      : requirements.length > 0 && requirements.every((item) => item.present);
   const engineId = channelEngineId(preset.channel);
   const engine = engineId === null ? null : findEngine(engineId);
   const platformSupported = engine === null || engineSupported(engine);

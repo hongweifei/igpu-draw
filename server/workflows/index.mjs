@@ -155,51 +155,131 @@ function findNode(workflow, predicate) {
   return null;
 }
 
+function linkedNode(workflow, value) {
+  const id = sourceId(value);
+  if (id === null || workflow[id] === undefined) {
+    return null;
+  }
+  return [id, workflow[id]];
+}
+
+function textNodeFor(workflow, nodeId, visited = new Set()) {
+  if (nodeId === null || nodeId === undefined || visited.has(nodeId)) {
+    return null;
+  }
+  const node = workflow[nodeId];
+  if (node === undefined || node.inputs === undefined) {
+    return null;
+  }
+  if (node.class_type === "CLIPTextEncode" && node.inputs.text !== undefined) {
+    return nodeId;
+  }
+  if (node.class_type === "ConditioningZeroOut") {
+    return null;
+  }
+  visited.add(nodeId);
+  for (const value of Object.values(node.inputs)) {
+    const linked = sourceId(value);
+    if (linked === null) {
+      continue;
+    }
+    const found = textNodeFor(workflow, linked, visited);
+    if (found !== null) {
+      return found;
+    }
+  }
+  return null;
+}
+
 function derivedMeta(workflow) {
-  const sampler = findNode(workflow, (node) => node.class_type === "KSampler" || node.class_type === "KSamplerAdvanced");
+  const sampler = findNode(workflow, (node) =>
+    node.class_type === "KSampler"
+    || node.class_type === "KSamplerAdvanced"
+    || node.class_type === "SamplerCustomAdvanced");
   if (sampler === null) {
-    throw new Error("无法识别 KSampler 节点，请使用带 meta 的工作流或在 ComfyUI 中导出 API 格式");
+    throw new Error("无法识别采样节点，请使用带 meta 的工作流或在 ComfyUI 中导出 API 格式");
   }
   const [samplerId, samplerNode] = sampler;
-  const positive = sourceId(samplerNode.inputs.positive);
-  const negative = sourceId(samplerNode.inputs.negative);
-  if (positive === null) {
-    throw new Error("无法识别正向提示词节点");
-  }
-  const meta = {
-    positive,
-    inputs: {},
-  };
-  if (negative !== null) {
-    meta.negative = negative;
+  const meta = { positive: "", inputs: {} };
+  let image = null;
+  if (samplerNode.class_type === "SamplerCustomAdvanced") {
+    const guider = linkedNode(workflow, samplerNode.inputs.guider);
+    if (guider === null) {
+      throw new Error("无法识别自定义采样器的引导节点");
+    }
+    const [guiderId, guiderNode] = guider;
+    const positiveSource = guiderNode.class_type === "CFGGuider"
+      ? sourceId(guiderNode.inputs.positive)
+      : sourceId(guiderNode.inputs.conditioning) ?? sourceId(guiderNode.inputs.positive);
+    const positive = textNodeFor(workflow, positiveSource);
+    if (positive === null) {
+      throw new Error("无法识别正向提示词节点");
+    }
+    meta.positive = positive;
+    if (guiderNode.class_type === "CFGGuider") {
+      const negative = textNodeFor(workflow, sourceId(guiderNode.inputs.negative));
+      if (negative !== null) {
+        meta.negative = negative;
+      }
+      if (guiderNode.inputs.cfg !== undefined) {
+        meta.inputs.cfgScale = [guiderId, "cfg"];
+      }
+    }
+    const scheduler = linkedNode(workflow, samplerNode.inputs.sigmas);
+    if (scheduler !== null && scheduler[1].inputs?.steps !== undefined) {
+      meta.inputs.steps = [scheduler[0], "steps"];
+    }
+    const noise = linkedNode(workflow, samplerNode.inputs.noise);
+    if (noise !== null) {
+      if (noise[1].inputs?.noise_seed !== undefined) {
+        meta.inputs.seed = [noise[0], "noise_seed"];
+      } else if (noise[1].inputs?.seed !== undefined) {
+        meta.inputs.seed = [noise[0], "seed"];
+      }
+    }
+  } else {
+    meta.positive = sourceId(samplerNode.inputs.positive);
+    if (meta.positive === null) {
+      throw new Error("无法识别正向提示词节点");
+    }
+    const negative = sourceId(samplerNode.inputs.negative);
+    if (negative !== null) {
+      meta.negative = negative;
+    }
+    image = findNode(workflow, (node) => node.class_type === "LoadImage");
+    const mappings = [
+      ["cfgScale", samplerNode.inputs.cfg],
+      ["seed", samplerNode.inputs.seed ?? samplerNode.inputs.noise_seed],
+      ["steps", samplerNode.inputs.steps],
+      ["denoise", image === null ? undefined : samplerNode.inputs.denoise],
+    ];
+    for (const [name, present] of mappings) {
+      if (present !== undefined && present !== null) {
+        const key = name === "seed" && samplerNode.inputs.noise_seed !== undefined
+          ? "noise_seed"
+          : name === "seed"
+            ? "seed"
+            : name === "cfgScale"
+              ? "cfg"
+              : name;
+        meta.inputs[name] = [samplerId, key];
+      }
+    }
   }
   const prefix = findNode(workflow, (node) => node.class_type === "SaveImage" && typeof node.inputs.images !== "undefined");
   if (prefix !== null) {
     meta.prefix = prefix[0];
   }
-  const image = findNode(workflow, (node) => node.class_type === "LoadImage");
-  const mappings = [
-    ["cfgScale", samplerNode.inputs.cfg],
-    ["seed", samplerNode.inputs.seed ?? samplerNode.inputs.noise_seed],
-    ["steps", samplerNode.inputs.steps],
-    ["denoise", image === null ? undefined : samplerNode.inputs.denoise],
-  ];
-  for (const [name, present] of mappings) {
-    if (present !== undefined && present !== null) {
-      const key = name === "seed" && samplerNode.inputs.noise_seed !== undefined ? "noise_seed" : name === "seed" ? "seed" : name === "cfgScale" ? "cfg" : name;
-      meta.inputs[name] = [samplerId, key];
-    }
-  }
-  const latentId = sourceId(samplerNode.inputs.latent_image);
-  const latent = latentId === null ? null : workflow[latentId];
-  if (latent !== undefined && latent !== null) {
-    if (latent.inputs?.width !== undefined) {
+  const latent = linkedNode(workflow, samplerNode.inputs.latent_image);
+  if (latent !== null) {
+    const [latentId, latentNode] = latent;
+    if (latentNode.inputs?.width !== undefined) {
       meta.inputs.width = [latentId, "width"];
     }
-    if (latent.inputs?.height !== undefined) {
+    if (latentNode.inputs?.height !== undefined) {
       meta.inputs.height = [latentId, "height"];
     }
-    if (latent.inputs?.batch_size !== undefined) {
+    if (latentNode.inputs?.batch_size !== undefined) {
       meta.inputs.batchSize = [latentId, "batch_size"];
     }
   }
@@ -218,6 +298,9 @@ function derivedMeta(workflow) {
   const vae = findNode(workflow, (node) => node.class_type === "VAELoader");
   if (vae !== null) {
     meta.vae = [vae[0], "vae_name"];
+  }
+  if (image === null) {
+    image = findNode(workflow, (node) => node.class_type === "LoadImage");
   }
   if (image !== null) {
     meta.image = image[0];

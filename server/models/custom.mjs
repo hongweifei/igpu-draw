@@ -69,6 +69,22 @@ function workflowName(value, label) {
 function channelConfig(channel, raw) {
   const source = raw.config !== null && typeof raw.config === "object" ? raw.config : raw;
   if (channel === "comfyui") {
+    if (source.workflowOnly === true) {
+      const textToImage = workflowName(source.textToImage, "文生图工作流");
+      if (textToImage === "") {
+        throw new Error("工作流模式需要指定 API 工作流");
+      }
+      const config = { workflowOnly: true, textToImage };
+      const reference = workflowName(source.referenceEdit, "参考图工作流");
+      if (reference !== "") {
+        config.referenceEdit = reference;
+      }
+      const inpaint = workflowName(source.inpaint, "局部重绘工作流");
+      if (inpaint !== "") {
+        config.inpaint = inpaint;
+      }
+      return config;
+    }
     const checkpoint = cleanText(source.checkpoint, 500).replace(/\\/g, "/");
     if (checkpoint !== "") {
       const config = {

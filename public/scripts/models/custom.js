@@ -22,6 +22,7 @@ import {
   textareaField,
 } from "./shared.js";
 import { modelState } from "./state.js";
+import { buildNunchakuInstallCard } from "./nunchaku-install.js";
 
 async function ensureCustomData() {
   const [payload, workflowPayload, models] = await Promise.all([
@@ -69,6 +70,7 @@ function buildCustomForm() {
   ];
   const componentMode = source?.channel === "comfyui"
     && (config.unet !== undefined || config.clip !== undefined || config.vae !== undefined);
+  const workflowMode = source?.channel === "comfyui" && config.workflowOnly === true;
   const form = create("form", "custom-model-form");
   form.addEventListener("invalid", () => {
     const advanced = form.querySelector(".custom-advanced");
@@ -76,19 +78,21 @@ function buildCustomForm() {
       advanced.open = true;
     }
   }, true);
-  if (componentMode) {
+  if (componentMode || workflowMode) {
     const guide = create("section", "comfy-attach-guide");
-    guide.append(create("strong", "", "ComfyUI 组件模型说明"));
+    guide.append(create("strong", "", workflowMode ? "ComfyUI API 工作流说明" : "ComfyUI 组件模型说明"));
     guide.append(create(
       "p",
       "hint",
-      "文件已经下载到 ComfyUI，ComfyUI Desktop 的工作流模板可以直接使用。这里只为 iGPU Draw 创建运行方式：需要同一模板的 CLIP、VAE 和一个 API 格式工作流；参数可以在高级参数中调整。",
+      workflowMode
+        ? "直接运行一个完整的 API 工作流，工作流内的模型加载器保持原样；适合 Nunchaku 等使用专用加载节点的加速工作流。"
+        : "文件已经下载到 ComfyUI，ComfyUI Desktop 的工作流模板可以直接使用。这里只为 iGPU Draw 创建运行方式：需要同一模板的 CLIP、VAE 和一个 API 格式工作流；参数可以在高级参数中调整。",
     ));
     form.append(guide);
   }
   const basicGrid = create("div", "custom-model-grid");
   const channelField = customSelect("通道", "channel", source?.channel ?? "comfyui", channelOptions);
-  if (componentMode) {
+  if (componentMode || workflowMode) {
     channelField.hidden = true;
   }
   basicGrid.append(
@@ -179,11 +183,15 @@ function buildCustomForm() {
     const bindings = item.bindings?.bindings ?? [];
     return bindings.includes("参考图") && !bindings.includes("蒙版");
   }));
-  const mode = customSelect("接入方式", "comfyMode", config.checkpoint !== undefined || source?.channel !== "comfyui" ? "checkpoint" : "components", [
+  const initialMode = config.workflowOnly === true
+    ? "workflow"
+    : config.checkpoint !== undefined || source?.channel !== "comfyui" ? "checkpoint" : "components";
+  const mode = customSelect("接入方式", "comfyMode", initialMode, [
     ["checkpoint", "检查点 · 使用通用工作流"],
     ["components", "组件 · UNet / CLIP / VAE + 工作流"],
+    ["workflow", "工作流 · 直接运行完整 API 工作流"],
   ]);
-  if (componentMode) {
+  if (componentMode || workflowMode) {
     mode.hidden = true;
   }
   comfy.append(mode);
@@ -258,6 +266,47 @@ function buildCustomForm() {
     })()
     : create("p", "hint", "工作流只接受 ComfyUI 导出的 API 格式 JSON；这里列出包含 UNet、CLIP、VAE 绑定的工作流。");
   comfy.append(checkpoints, inpaint, components, workflowHint);
+  const allWorkflowOptions = workflowItems.map((item) => ({ value: item.name, label: item.name }));
+  const workflowOnlyFields = create("div", "custom-channel-grid");
+  workflowOnlyFields.append(
+    fileField(
+      "API 工作流",
+      "workflowOnlyText",
+      config.textToImage ?? "",
+      allWorkflowOptions,
+      "选择完整的 ComfyUI API 工作流；工作流内的模型加载器保持原样",
+    ),
+    fileField(
+      "参考图工作流",
+      "workflowOnlyReference",
+      config.referenceEdit ?? "",
+      allWorkflowOptions,
+      "可选",
+    ),
+    fileField(
+      "局部重绘工作流",
+      "workflowOnlyInpaint",
+      config.inpaint ?? "",
+      allWorkflowOptions,
+      "可选",
+    ),
+  );
+  const workflowOnlyNote = create(
+    "p",
+    "hint",
+    workflowItems.length === 0
+      ? "还没有可用的 API 工作流。先在「工作流」页面导入 ComfyUI 导出的 API 格式 JSON。"
+      : "工作流模式不会改写加载器节点；Nunchaku 需在 ComfyUI 安装 ComfyUI-nunchaku 与匹配的 wheel，官方仅支持 NVIDIA CUDA。",
+  );
+  workflowOnlyFields.append(workflowOnlyNote);
+  if (workflowItems.length === 0) {
+    workflowOnlyFields.append(makeButton("打开工作流页面", "ghost tiny", () => {
+      closeModelEditor();
+      closeSettings();
+      setView("workflows");
+    }));
+  }
+  comfy.append(workflowOnlyFields, buildNunchakuInstallCard());
   const clipInput = components.querySelector("input[name=comfyClip]");
   const vaeInput = components.querySelector("input[name=comfyVae]");
   const applyTemplate = (title) => {
@@ -319,12 +368,15 @@ function buildCustomForm() {
     applyTemplate(templateSelect?.querySelector("select").value ?? companionGroups[0].title);
   }
   const syncMode = () => {
-    const checkpoint = mode.querySelector("select").value === "checkpoint";
+    const value = mode.querySelector("select").value;
+    const checkpoint = value === "checkpoint";
+    const workflow = value === "workflow";
     checkpoints.hidden = !checkpoint;
-    inpaint.hidden = false;
-    matchSection.hidden = checkpoint;
-    components.hidden = checkpoint;
-    workflowHint.hidden = checkpoint;
+    inpaint.hidden = workflow;
+    matchSection.hidden = checkpoint || workflow;
+    components.hidden = checkpoint || workflow;
+    workflowHint.hidden = checkpoint || workflow;
+    workflowOnlyFields.hidden = !workflow;
   };
   mode.querySelector("select").addEventListener("change", syncMode);
   syncMode();
@@ -376,14 +428,14 @@ function buildCustomForm() {
     editing !== null
       ? `正在编辑：${editing.label}`
       : draft !== null
-        ? (componentMode ? "配置 ComfyUI 运行方式" : "从模型文件接入")
+        ? (componentMode || workflowMode ? "配置 ComfyUI 运行方式" : "从模型文件接入")
         : "新建自定义模型",
   );
   const save = create(
     "button",
     "primary small",
     editing === null
-      ? (componentMode ? "加入 iGPU Draw" : "添加模型")
+      ? (componentMode || workflowMode ? "加入 iGPU Draw" : "添加模型")
       : "保存修改",
   );
   save.type = "submit";
@@ -413,7 +465,13 @@ function buildCustomForm() {
       maxSize: form.elements.maxSize.value,
     };
     if (channel === "comfyui") {
-      if (form.elements.comfyMode.value === "checkpoint") {
+      const accessMode = form.elements.comfyMode.value;
+      if (accessMode === "workflow") {
+        body.workflowOnly = true;
+        body.textToImage = form.elements.workflowOnlyText.value;
+        body.referenceEdit = form.elements.workflowOnlyReference.value;
+        body.inpaint = form.elements.workflowOnlyInpaint.value;
+      } else if (accessMode === "checkpoint") {
         body.checkpoint = form.elements.checkpoint.value;
         body.inpaint = form.elements.inpaint.value;
       } else {
