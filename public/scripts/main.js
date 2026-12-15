@@ -1,6 +1,7 @@
 // 启动流程：读取本地设置，拉取目录，绑定事件、面板与布局。
 
 import { startAuth } from "./auth/index.js";
+import { finishBoot, showBoot, updateBoot } from "./core/boot.js";
 import { applyCurrentModelProfile, applyPresetDefaults, loadCatalog, renderSizeChips, syncChannel, syncControls } from "./generation/catalog.js";
 import { el, readPersistedStatus, restoreStatus, setStatus } from "./core/dom.js";
 import { bindEvents } from "./core/events.js";
@@ -84,6 +85,15 @@ async function boot() {
   if (account === null) {
     return;
   }
+  showBoot();
+  try {
+    await initialize(account);
+  } finally {
+    await finishBoot();
+  }
+}
+
+async function initialize(account) {
   const previousStatus = readPersistedStatus();
   setSessionUser(account.user);
   startAccount(account.user);
@@ -123,7 +133,15 @@ async function boot() {
   startPreview();
   startMetrics();
 
+  updateBoot("正在检测硬件", "正在读取 GPU、驱动与本地推理引擎…");
   const presetChanged = await loadCatalog();
+  const hardware = state.catalog.hardware;
+  updateBoot(
+    "正在准备推理通道",
+    hardware === undefined || hardware === null
+      ? "正在读取本地引擎状态…"
+      : `${hardware.vendorLabel ?? "硬件"} · ${hardware.name || "当前 GPU"} · 正在选择推理通道…`,
+  );
   if (presetChanged) {
     applyPresetDefaults();
   } else {

@@ -26,12 +26,23 @@
 <link rel="stylesheet" href="styles/components/settings.css">
 <link rel="stylesheet" href="styles/components/runtime.css">
 <link rel="stylesheet" href="styles/components/nodes.css">
+<link rel="stylesheet" href="styles/components/boot.css">
 <link rel="stylesheet" href="styles/responsive.css">
 </head>
 <body class="auth-locked">
 
 <div class="auth-overlay" id="authOverlay" hidden>
   <div class="auth-card" id="authCard" role="dialog" aria-modal="true" aria-labelledby="authTitle"></div>
+</div>
+
+<div class="boot-overlay" id="bootOverlay" hidden>
+  <div class="boot-card" role="status" aria-live="polite">
+    <span class="boot-spinner" aria-hidden="true"></span>
+    <div class="boot-copy">
+      <strong id="bootTitle">正在初始化硬件…</strong>
+      <span id="bootDetail">正在检测 GPU、驱动与推理引擎…</span>
+    </div>
+  </div>
 </div>
 
 <div class="app-shell">
