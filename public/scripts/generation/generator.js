@@ -5,6 +5,7 @@ import { delay } from "../core/async.js";
 import { formatBytes } from "../core/format.js";
 import { syncControls } from "./catalog.js";
 import { el, setStatus } from "../core/dom.js";
+import { showToast } from "../core/toast.js";
 import { addSavedResult } from "../results/gallery.js";
 import { buildRequest } from "./params.js";
 import { MODES, currentPreset, state } from "../core/store.js";
@@ -168,7 +169,9 @@ async function finishLoad(jobId, label = "") {
 
 function handleGenerationError(error, jobId) {
   const timeout = error.name === "AbortError" || error.name === "TimeoutError";
-  setStatus("生成失败", timeout ? "请求超过十五分钟，已终止" : error.message);
+  const detail = timeout ? "请求超过十五分钟，已终止" : String(error.message || "后端生成失败");
+  setStatus("生成失败", detail);
+  showToast("生成失败", { detail, kind: "error", timeout: 12000 });
   if (jobId !== null) {
     void postJson(`/api/cancel/${jobId}`, {}).catch(() => {});
   }
@@ -187,7 +190,9 @@ export async function generate() {
   try {
     payload = await buildRequest();
   } catch (error) {
-    setStatus("参数不完整", error.message);
+    const detail = String(error.message || "参数不完整");
+    setStatus("参数不完整", detail);
+    showToast("无法开始生成", { detail, kind: "error", timeout: 12000 });
     return;
   }
 
@@ -266,7 +271,9 @@ export async function loadPresetModel(preset, channel) {
     syncControls();
     await finishLoad(jobId, preset.label);
   } catch (error) {
-    setStatus("装载失败", error.message);
+    const detail = String(error.message || "模型装载失败");
+    setStatus("装载失败", detail);
+    showToast("模型装载失败", { detail, kind: "error", timeout: 12000 });
     if (jobId !== null) {
       void postJson(`/api/cancel/${jobId}`, {}).catch(() => {});
     }
