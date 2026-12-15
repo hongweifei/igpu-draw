@@ -152,9 +152,10 @@ function buildForm() {
   const enabledRow = create("div", "nodes-enabled-row");
   enabledRow.append(enabledField);
 
-  transportField = field(
-    "连接方式",
-    transportSelect,
+  transportField = field("连接方式", transportSelect);
+  const transportHint = create(
+    "p",
+    "hint nodes-form-hint",
     "直连需要协调端能访问节点；反向连接由节点主动连出，适合 NAT 或私有网络。",
   );
   baseUrlField = field("服务地址", baseUrlInput);
@@ -163,6 +164,7 @@ function buildForm() {
   form.append(
     field("名称", nameInput),
     transportField,
+    transportHint,
     baseUrlField,
     tokenField,
     linkHint,

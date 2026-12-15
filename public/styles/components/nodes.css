@@ -238,11 +238,16 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  align-items: end;
+  align-items: start;
 }
 
 .nodes-form .field {
   min-width: 0;
+}
+
+.nodes-form-hint {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .nodes-form .secret-field input {
