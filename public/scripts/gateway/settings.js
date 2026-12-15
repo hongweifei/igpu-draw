@@ -13,6 +13,47 @@ const LABELS = { text: "文本", image: "图片", video: "视频" };
 let view = null;
 const revealed = new Set();
 
+function legacyCopy(text) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.inset = "0 auto auto -9999px";
+  document.body.append(area);
+  area.focus();
+  area.select();
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } finally {
+    area.remove();
+  }
+  if (!copied) {
+    throw new Error("浏览器禁止写入剪贴板");
+  }
+}
+
+async function copyText(text) {
+  if (window.isSecureContext && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // 权限被拒绝时退回选区复制。
+    }
+  }
+  legacyCopy(text);
+}
+
+async function copyValue(text, message) {
+  try {
+    await copyText(text);
+    el.gatewayStatus.textContent = message;
+  } catch (error) {
+    el.gatewayStatus.textContent = `复制失败：${error.message}`;
+  }
+}
+
 function formatDuration(ms) {
   const value = Math.max(0, Number(ms) || 0);
   return value < 1000 ? `${Math.round(value)} 毫秒` : `${(value / 1000).toFixed(1)} 秒`;
@@ -95,9 +136,8 @@ function keyCard() {
         }
         render();
       });
-      const copyToken = makeButton("复制", "ghost tiny", async () => {
-        await navigator.clipboard.writeText(key.token);
-        el.gatewayStatus.textContent = "令牌已复制";
+      const copyToken = makeButton("复制", "ghost tiny", () => {
+        void copyValue(key.token, "令牌已复制");
       });
       actions.append(reveal, copyToken);
       const rotate = makeButton("重新生成", "ghost tiny", async () => {
@@ -264,9 +304,8 @@ function modelRow(model) {
   }
   row.append(switches);
 
-  const copyId = makeButton("复制标识", "ghost tiny", async () => {
-    await navigator.clipboard.writeText(model.id);
-    el.gatewayStatus.textContent = `已复制：${model.id}`;
+  const copyId = makeButton("复制标识", "ghost tiny", () => {
+    void copyValue(model.id, `已复制：${model.id}`);
   });
   row.append(copyId);
   return row;
@@ -280,9 +319,8 @@ function mcpCard() {
   card.append(head);
   const base = create("p", "gateway-base");
   base.append(create("span", "field-label", "MCP 地址"), create("code", "", `${window.location.origin}/mcp`));
-  base.append(makeButton("复制", "ghost tiny", async () => {
-    await navigator.clipboard.writeText(`${window.location.origin}/mcp`);
-    el.gatewayStatus.textContent = "MCP 地址已复制";
+  base.append(makeButton("复制", "ghost tiny", () => {
+    void copyValue(`${window.location.origin}/mcp`, "MCP 地址已复制");
   }));
   card.append(base);
   const code = create("pre", "gateway-code");
