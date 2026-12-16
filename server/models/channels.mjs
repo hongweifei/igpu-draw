@@ -8,7 +8,7 @@ export const CHANNELS = [
     references: 10,
     mask: false,
     loras: 8,
-    preview: false,
+    preview: true,
   },
   {
     id: "ryzenai",

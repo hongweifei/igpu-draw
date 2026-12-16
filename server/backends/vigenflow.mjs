@@ -11,6 +11,7 @@ import { engineHome, engineWeights, findEngine, requireEngine } from "../engines
 import { IS_WINDOWS } from "../engines/platform.mjs";
 import { killTree, portOwnerPid, waitPortReleased } from "../engines/processes.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
+import { consumeImageResponse } from "./vigenflow-stream.mjs";
 
 export const channel = "npu";
 export const engineId = "vigenflow";
@@ -42,6 +43,7 @@ const WEIGHTS_DIRECTORIES = {
 let serverProcess = null;
 let activeModel = null;
 let loadedPresetId = null;
+const modelCapabilities = new Map();
 
 // 模型对应的权重目录名。
 export function weightsDirectory(model) {
@@ -85,45 +87,79 @@ async function probe() {
   }
 }
 
-async function request(route, body, timeoutMs = REQUEST_TIMEOUT_MS, signal = null) {
+async function responseError(response) {
+  const text = await response.text();
+  let payload = {};
+  try {
+    payload = text === "" ? {} : JSON.parse(text);
+  } catch {
+    payload = { error: text };
+  }
+  const message = payload.error ?? payload.detail ?? payload.message ?? `VigenFlow 返回 ${response.status}`;
+  throw new Error(typeof message === "string" ? message : JSON.stringify(message));
+}
+
+async function request(route, body, timeoutMs = REQUEST_TIMEOUT_MS, signal = null, onPreview = null) {
   const timeout = AbortSignal.timeout(timeoutMs);
+  const headers = {};
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (onPreview !== null) {
+    headers.Accept = "text/event-stream";
+  }
   const response = await fetch(BASE + route, {
     method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: signal === null ? timeout : AbortSignal.any([timeout, signal]),
   });
-  const text = await response.text();
-  const payload = text === "" ? {} : JSON.parse(text);
   if (!response.ok) {
-    const message = payload.error ?? payload.detail ?? payload.message ?? `VigenFlow 返回 ${response.status}`;
-    throw new Error(typeof message === "string" ? message : JSON.stringify(message));
+    return responseError(response);
   }
-  return payload;
+  if (onPreview !== null) {
+    return consumeImageResponse(response, onPreview);
+  }
+  const text = await response.text();
+  return text === "" ? {} : JSON.parse(text);
+}
+
+function formValue(value) {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "boolean") {
+    return value ? "true" : "false";
+  }
+  if (value !== null && typeof value === "object") {
+    return JSON.stringify(value);
+  }
+  return String(value);
 }
 
 // 编辑接口用 multipart 传递参考图，每张图一个 image 字段。
-async function edit(route, fields, images, timeoutMs = REQUEST_TIMEOUT_MS, signal = null) {
+async function edit(route, fields, images, timeoutMs = REQUEST_TIMEOUT_MS, signal = null, onPreview = null) {
   const form = new FormData();
   for (const [key, value] of Object.entries(fields)) {
-    form.append(key, String(value));
+    form.append(key, formValue(value));
   }
   for (const [index, image] of images.entries()) {
     form.append("image", new Blob([image], { type: "image/png" }), `reference-${index}.png`);
   }
   const response = await fetch(BASE + route, {
     method: "POST",
-    headers: { Accept: "application/json" },
+    headers: { Accept: onPreview === null ? "application/json" : "text/event-stream" },
     body: form,
     signal: signal === null ? AbortSignal.timeout(timeoutMs) : AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]),
   });
-  const text = await response.text();
-  const payload = text === "" ? {} : JSON.parse(text);
   if (!response.ok) {
-    const message = payload.error ?? payload.detail ?? payload.message ?? `VigenFlow 返回 ${response.status}`;
-    throw new Error(typeof message === "string" ? message : JSON.stringify(message));
+    return responseError(response);
   }
-  return payload;
+  if (onPreview !== null) {
+    return consumeImageResponse(response, onPreview);
+  }
+  const text = await response.text();
+  return text === "" ? {} : JSON.parse(text);
 }
 
 // 服务端公布的模型能力：可用尺寸、步数、参考图上限与 LoRA 清单。
@@ -133,9 +169,17 @@ export async function models() {
     return null;
   }
   const result = {};
+  modelCapabilities.clear();
   for (const item of payload.data ?? []) {
+    const capabilities = {
+      supportsPreview: item.supports_preview === true,
+      supportsCancel: item.supports_cancel === true,
+      keepDenoising: typeof item.keep_denoising === "boolean" ? item.keep_denoising : null,
+    };
+    modelCapabilities.set(item.id, capabilities);
     result[item.id] = {
       id: item.id,
+      ...capabilities,
       steps: item.supported_steps ?? [],
       defaultSteps: item.default_steps ?? null,
       sizes: item.supported_sizes ?? [],
@@ -163,6 +207,13 @@ export async function models() {
   return result;
 }
 
+async function capabilitiesFor(model) {
+  if (!modelCapabilities.has(model)) {
+    await models();
+  }
+  return modelCapabilities.get(model) ?? null;
+}
+
 // 服务端启动命令：Windows 走官方批处理，Linux 直接运行包内 ELF 服务端。
 // 两者接受同一组参数（--model/-p/--weights-path）。
 export function launchCommand(directory, model, port, weights) {
@@ -179,6 +230,7 @@ export function stop() {
   }
   activeModel = null;
   loadedPresetId = null;
+  modelCapabilities.clear();
   const owner = portOwnerPid(PORT, "vgf-serve");
   if (owner !== null) {
     killTree(owner);
@@ -268,11 +320,19 @@ export async function generate(preset, options, context) {
 
   context.progress({ stage: "loading", completed: 0, total: options.steps, detail: "启动 VigenFlow" });
   const controller = new AbortController();
-  // VigenFlow 没有公开的取消接口：中止连接并结束服务端进程，确保 NPU 停止工作。
+  let cancelSupported = false;
+  // 支持取消接口的服务端可以在保留权重的情况下停止当前图片；旧版本直接结束进程。
   context.external("vigenflow", () => {
+    if (cancelSupported) {
+      void request("/v1/cancel", {}, 5000)
+        .catch(() => stop())
+        .finally(() => controller.abort());
+      return;
+    }
     controller.abort();
     stop();
   });
+  let capabilities = null;
   try {
     await ensure(model, context);
     loadedPresetId = preset.id;
@@ -285,6 +345,8 @@ export async function generate(preset, options, context) {
   if (context.cancelled) {
     throw new Error("作业已取消");
   }
+  capabilities = await capabilitiesFor(model);
+  cancelSupported = capabilities?.supportsCancel === true;
 
   const { hasMissingDefaultLoras } = await import("./vigenflow-loras.mjs");
   const defaultLorasMissing = preset.upscale !== true
@@ -302,8 +364,15 @@ export async function generate(preset, options, context) {
     seed: options.seed,
     // keep_denoising 是布尔开关：保持去噪权重常驻，后续生成不必重新装载。
     // 它与重绘强度无关，重绘强度由 VigenFlow 自身的采样过程决定。
-    keep_denoising: true,
   };
+  if (capabilities?.keepDenoising !== false) {
+    body.keep_denoising = true;
+  }
+  const streamPreview = options.preview === true && capabilities?.supportsPreview === true;
+  if (streamPreview) {
+    body.stream = true;
+    body.preview = { interval: 1, size: 512 };
+  }
   if (promptRequired) {
     body.prompt = options.prompt;
     body.negative_prompt = options.negativePrompt ?? "";
@@ -327,13 +396,28 @@ export async function generate(preset, options, context) {
     total: options.steps,
     detail: defaultLorasMissing ? "默认 LoRA 未下载，使用无 LoRA 模式" : preset.upscale === true ? "等待放大" : "等待采样",
   });
+  const onPreview = streamPreview
+    ? (image, mime, frame) => {
+      context.preview(image, mime);
+      const step = Number(frame.step);
+      const steps = Number(frame.steps);
+      if (Number.isFinite(step) && Number.isFinite(steps) && steps > 0) {
+        context.progress({
+          stage: "sampling",
+          completed: Math.min(Math.max(step, 0), steps),
+          total: steps,
+          detail: `采样 ${step}/${steps}`,
+        });
+      }
+    }
+    : null;
   let payload;
   try {
     if (references.length > 0) {
       const images = references.map((reference) => Buffer.from(reference, "base64"));
-      payload = await edit("/v1/images/edits", body, images, REQUEST_TIMEOUT_MS, controller.signal);
+      payload = await edit("/v1/images/edits", body, images, REQUEST_TIMEOUT_MS, controller.signal, onPreview);
     } else {
-      payload = await request("/v1/images/generations", body, REQUEST_TIMEOUT_MS, controller.signal);
+      payload = await request("/v1/images/generations", body, REQUEST_TIMEOUT_MS, controller.signal, onPreview);
     }
   } catch (error) {
     if (context.cancelled || error.name === "AbortError") {
