@@ -31,10 +31,13 @@ function setTab(tab) {
   }
 }
 
-export function openModelManager(tab = "base", focus = null) {
+export function openModelManager(tab = "base", focus = null, options = {}) {
   modelState.pendingFocus = focus;
   if (tab === "base" && focus === null) {
-    modelState.baseSection = "library";
+    modelState.baseSection = options.section ?? "library";
+    if (typeof options.filter === "string") {
+      modelState.libraryFilter = options.filter;
+    }
   }
   if (tab === "loras") {
     modelState.loraScope = "all";
@@ -84,6 +87,11 @@ export function startModels() {
     openLoraSite();
   });
   document.addEventListener("model-manager-close", closeModelManager);
+  document.addEventListener("open-comfy-library", () => {
+    closeModelEditor();
+    closeSettings();
+    openModelManager("base", null, { section: "comfy" });
+  });
   el.modelDownloads.addEventListener("click", () => {
     document.dispatchEvent(new CustomEvent("open-downloads"));
   });

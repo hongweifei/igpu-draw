@@ -513,6 +513,7 @@ export async function generate(preset, options, context) {
     checkpoint: config.checkpoint,
     unet: config.unet,
     clip: config.clip,
+    clip2: config.clip2,
     vae: config.vae,
     clipType: config.clipType,
     denoise: options.strength,

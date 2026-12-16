@@ -202,6 +202,7 @@ export function buildCustomForm() {
   save.type = "submit";
   const cancel = makeButton("取消", "ghost small", () => {
     modelState.customEditing = null;
+    modelState.customIntent = null;
     closeModelEditor();
   });
   actions.append(status, cancel, save);
@@ -243,6 +244,7 @@ export function buildCustomForm() {
         } else {
           body.unet = form.elements.comfyUnet.value;
           body.clip = form.elements.comfyClip.value;
+          body.clip2 = form.elements.comfyClip2?.value.trim() ?? "";
           body.vae = form.elements.comfyVae.value;
           body.clipType = form.elements.comfyClipType.value.trim();
           body.textToImage = form.elements.textToImage.value;
@@ -268,12 +270,25 @@ export function buildCustomForm() {
     status.textContent = "正在保存…";
     try {
       const saved = await postJson("/api/models/custom/save", body);
+      const intent = modelState.customIntent;
       modelState.customEditing = null;
       modelState.customDraft = null;
+      modelState.customIntent = null;
       closeModelEditor();
       await reloadAfterCustomChange(saved.id);
       setStatus("自定义模型已保存", saved.label);
       showToast("自定义模型已保存", { detail: `${saved.label} 已加入模型列表`, kind: "success" });
+      if (intent !== null && intent !== undefined) {
+        document.dispatchEvent(new CustomEvent("template-model-created", {
+          detail: {
+            templateId: intent.templateId ?? "",
+            title: intent.title ?? saved.label,
+            presetId: saved.id,
+            mode: intent.mode ?? "generations",
+            defaults: intent.defaults ?? {},
+          },
+        }));
+      }
     } catch (error) {
       save.disabled = false;
       status.textContent = error.message;

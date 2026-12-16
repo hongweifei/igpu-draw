@@ -9,7 +9,7 @@ import { ensureCustomData, reloadAfterCustomChange } from "./data.js";
 import { buildCustomForm } from "./form.js";
 import { buildQuickCheckpoints } from "./quick-add.js";
 
-export async function openCustomEditor(presetId = null, draft = null) {
+export async function openCustomEditor(presetId = null, draft = null, options = {}) {
 
   try {
     await ensureCustomData();
@@ -26,6 +26,7 @@ export async function openCustomEditor(presetId = null, draft = null) {
   }
   modelState.customEditing = editing;
   modelState.customDraft = editing === null ? draft : null;
+  modelState.customIntent = editing === null && draft !== null ? (options.intent ?? null) : null;
   const content = create("div", "model-editor-content");
   if (editing === null && draft === null) {
     const quick = buildQuickCheckpoints();
@@ -37,18 +38,23 @@ export async function openCustomEditor(presetId = null, draft = null) {
   const componentDraft = draft !== null
     && draft.channel === "comfyui"
     && (draft.config?.unet !== undefined || draft.config?.clip !== undefined || draft.config?.vae !== undefined);
+  const intent = modelState.customIntent;
   const title = editing !== null
     ? "编辑模型"
-    : draft !== null
-      ? (componentDraft ? "配置 ComfyUI 运行方式" : "从模型文件接入")
-      : "新建模型";
+    : intent !== null
+      ? "配置模板模型"
+      : draft !== null
+        ? (componentDraft ? "配置 ComfyUI 运行方式" : "从模型文件接入")
+        : "新建模型";
   const hint = editing !== null
     ? editing.label
-    : draft !== null
-      ? (componentDraft
-        ? "文件已就位；确认自动匹配的 CLIP、VAE 与 API 工作流后加入 iGPU Draw。"
-        : "确认模型名称、系列、运行方式与预填路径后保存。")
-      : "把已安装的权重接入为模型的一种运行方式。";
+    : intent !== null
+      ? `按模板「${intent.title ?? draft?.label ?? "模型模板"}」确认模型文件、工作流与默认参数后保存。`
+      : draft !== null
+        ? (componentDraft
+          ? "文件已就位；确认自动匹配的 CLIP、VAE 与 API 工作流后加入 iGPU Draw。"
+          : "确认模型名称、系列、运行方式与预填路径后保存。")
+        : "把已安装的权重接入为模型的一种运行方式。";
   openModelEditor(title, hint, content);
 }
 

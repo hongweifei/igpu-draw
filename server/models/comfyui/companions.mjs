@@ -41,6 +41,7 @@ function profileGroups(root, target) {
       tutorialUrl: profile.tutorialUrl ?? null,
       models,
       clip: roleView("CLIP"),
+      clip2: roleView("CLIP2"),
       vae: roleView("VAE"),
       loras: [],
       defaults: profile.defaults,
@@ -72,12 +73,14 @@ export function comfyuiCompanions(relative) {
     const vaes = models.filter((model) => model.directory === "vae");
     const loras = models.filter((model) => model.directory === "loras");
     const clip = clips[0] ?? null;
+    const clip2 = clips[1] ?? null;
     const vae = vaes[0] ?? null;
     groups.push({
       title: template.title,
       tutorialUrl: template.tutorialUrl,
       models,
       clip,
+      clip2,
       vae,
       loras,
       defaults: template.defaults ?? {},

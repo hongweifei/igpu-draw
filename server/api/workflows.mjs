@@ -1,4 +1,5 @@
 import { copyWorkflow, deleteUserWorkflow, importWorkflow, listWorkflows, workflowDetail } from "../workflows/index.mjs";
+import { applyWorkflowTemplate, listModelTemplates, modelTemplateDetail } from "../workflows/templates.mjs";
 import { get, postJson } from "./define.mjs";
 
 function importPayload(body) {
@@ -16,7 +17,16 @@ function importPayload(body) {
 }
 
 export const routes = [
-  get(/^\/api\/workflows$/, () => ({ items: listWorkflows() })),
+  get(/^\/api\/workflows$/, async () => ({
+    items: listWorkflows(),
+    templates: await listModelTemplates(),
+  })),
+  get(/^\/api\/workflows\/templates$/, async () => ({ items: await listModelTemplates() })),
+  get(/^\/api\/workflows\/templates\/([^/]+)$/, (match) => modelTemplateDetail(decodeURIComponent(match[1]))),
+  postJson(/^\/api\/workflows\/templates\/apply$/, (body) => applyWorkflowTemplate(
+    typeof body.id === "string" ? body.id : "",
+    typeof body.mode === "string" && body.mode !== "" ? body.mode : null,
+  )),
   get(/^\/api\/workflows\/([^/]+)$/, (match) => workflowDetail(decodeURIComponent(match[1]))),
   postJson(/^\/api\/workflows\/copy$/, (body) => copyWorkflow(body.name)),
   postJson(/^\/api\/workflows\/import$/, (body) => importWorkflow(importPayload(body))),

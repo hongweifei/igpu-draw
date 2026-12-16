@@ -1,4 +1,4 @@
-/* 工作流主视图：工作流页面的布局与标题。 */
+/* 工作流与模板主视图：模板画廊、筛选、我的工作流与详情。 */
 
 .workflow-page {
   display: none;
@@ -15,16 +15,13 @@
   gap: 14px;
 }
 
-.workflow-page .workflow-library {
-  padding: 0;
-}
-
 .view-head {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   flex: 0 0 auto;
   padding-bottom: 2px;
+  min-width: 0;
 }
 
 .view-head-copy {
@@ -47,4 +44,461 @@
 .view-head .counter {
   margin-left: auto;
   flex: 0 0 auto;
+}
+
+.workflow-view-head,
+.workflow-section {
+  min-width: 0;
+}
+
+.workflow-page .workflow-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.workflow-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.workflow-section-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.workflow-section-heading h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.workflow-section-heading .hint {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.workflow-filter-count {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+/* 筛选 ------------------------------------------------------------------ */
+
+.workflow-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-1);
+  min-width: 0;
+}
+
+.workflow-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.workflow-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.workflow-filter-field .field-label {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: 650;
+}
+
+.workflow-filter-field select {
+  width: 100%;
+  min-height: var(--control-h-sm);
+  padding: 5px 9px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.workflow-filter-search {
+  flex: 1 1 260px;
+}
+
+.workflow-filter-search .search {
+  width: 100%;
+  min-width: 0;
+}
+
+.workflow-filter-selects .workflow-filter-field {
+  flex: 0 1 190px;
+}
+
+.workflow-filter-chips {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workflow-filter-chip {
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 0 10px;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.workflow-filter-reset {
+  margin-left: auto;
+}
+
+/* 模板卡片 -------------------------------------------------------------- */
+
+.workflow-template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 10px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.workflow-template-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-1);
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-1) ease;
+}
+
+.workflow-template-card[hidden] {
+  display: none;
+}
+
+@media (hover: hover) {
+  .workflow-template-card:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-2);
+  }
+}
+
+.workflow-template-title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.workflow-template-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.workflow-template-badges .resource-badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.workflow-template-desc {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.workflow-template-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.workflow-mode-chip {
+  min-height: 28px;
+  padding: 0 9px;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+}
+
+.workflow-template-modes.single .workflow-mode-chip {
+  cursor: default;
+}
+
+.workflow-template-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.workflow-template-missing {
+  margin: 0;
+  padding: 6px 8px;
+  background: var(--warn-soft);
+  border-radius: var(--radius-xs);
+  color: var(--text);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.workflow-template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 2px;
+  min-width: 0;
+}
+
+.workflow-template-action-note {
+  flex: 1 1 120px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.workflow-template-empty,
+.workflow-library-empty {
+  margin: 0;
+  padding: 14px;
+  text-align: center;
+}
+
+.workflow-template-empty[hidden],
+.workflow-library-empty[hidden] {
+  display: none;
+}
+
+/* 提示条 ---------------------------------------------------------------- */
+
+.workflow-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+
+.workflow-feedback.warn {
+  background: var(--warn-soft);
+  border-color: color-mix(in srgb, var(--warn) 30%, transparent);
+}
+
+.workflow-feedback.error {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}
+
+.workflow-feedback[hidden] {
+  display: none;
+}
+
+.workflow-feedback-copy {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.workflow-feedback-copy strong {
+  display: block;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.workflow-feedback-copy p {
+  margin: 3px 0 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.workflow-feedback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 我的工作流 ------------------------------------------------------------ */
+
+.workflow-library-section .workflow-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-1);
+  min-width: 0;
+}
+
+.workflow-library-section .workflow-toolbar .search {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.workflow-library-section .workflow-toolbar .workflow-filter-chips {
+  flex: 1 1 auto;
+}
+
+.workflow-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workflow-group[hidden] {
+  display: none;
+}
+
+.workflow-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.workflow-group-head h4 {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.workflow-group-head .counter {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.workflow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workflow-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.workflow-entry[hidden] {
+  display: none;
+}
+
+.workflow-page .workflow-item {
+  align-items: center;
+  min-width: 0;
+}
+
+.workflow-page .workflow-item .resource-file-copy {
+  min-width: 0;
+}
+
+.workflow-filename {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.workflow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workflow-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+
+.workflow-detail[hidden] {
+  display: none;
+}
+
+.workflow-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.workflow-json {
+  max-width: 100%;
+  max-height: 360px;
+  margin: 0;
+  overflow: auto;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.workflow-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
 }

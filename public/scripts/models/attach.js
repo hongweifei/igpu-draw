@@ -118,6 +118,9 @@ export async function attachModelFile({ root, path, label, family }) {
         if (group.clip !== null) {
           draft.config.clip = group.clip.loader;
         }
+        if (group.clip2 !== null && group.clip2 !== undefined) {
+          draft.config.clip2 = group.clip2.loader;
+        }
         if (group.vae !== null) {
           draft.config.vae = group.vae.loader;
         }

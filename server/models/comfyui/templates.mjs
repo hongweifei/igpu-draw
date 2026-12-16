@@ -20,6 +20,11 @@ const TEMPLATE_TEXT_WORKFLOWS = new Map([
   ["image_z_image_turbo", "template-z-image-turbo-text-to-image.json"],
   ["image_z_image_turbo_int8", "template-z-image-turbo-text-to-image.json"],
   ["image_flux2_klein_text_to_image", "template-flux2-klein-text-to-image.json"],
+  ["image_flux1_dev", "component-flux1-text-to-image.json"],
+  ["image_flux1_schnell", "component-flux1-text-to-image.json"],
+  ["image_flux_dev", "component-flux1-text-to-image.json"],
+  ["image_flux_schnell", "component-flux1-text-to-image.json"],
+  ["image_qwen_image", "component-qwen-image-text-to-image.json"],
 ]);
 
 let templateCache = null;

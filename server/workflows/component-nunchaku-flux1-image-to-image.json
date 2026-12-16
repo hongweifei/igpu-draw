@@ -1,0 +1,90 @@
+{
+  "meta": {
+    "unet": ["1", "model_path"],
+    "clip": ["2", "clip_name1"],
+    "clip2": ["2", "clip_name2"],
+    "vae": ["3", "vae_name"],
+    "positive": "5",
+    "negative": "6",
+    "prefix": "11",
+    "image": "4",
+    "inputs": {
+      "clipType": ["2", "type"],
+      "cfgScale": ["9", "cfg"],
+      "seed": ["9", "seed"],
+      "steps": ["9", "steps"],
+      "denoise": ["9", "denoise"]
+    },
+    "loraModel": "1",
+    "loraClip": "2",
+    "loraClipOutput": 0
+  },
+  "workflow": {
+    "1": {
+      "class_type": "NunchakuFluxDiTLoader",
+      "inputs": { "model_path": "svdq-fp4_r32-flux.1-kontext-dev.safetensors" }
+    },
+    "2": {
+      "class_type": "DualCLIPLoader",
+      "inputs": {
+        "clip_name1": "t5xxl_fp16.safetensors",
+        "clip_name2": "clip_l.safetensors",
+        "type": "flux",
+        "device": "default"
+      }
+    },
+    "3": {
+      "class_type": "VAELoader",
+      "inputs": { "vae_name": "ae.safetensors" }
+    },
+    "4": {
+      "class_type": "LoadImage",
+      "inputs": { "image": "reference.png" }
+    },
+    "5": {
+      "class_type": "CLIPTextEncode",
+      "inputs": { "clip": ["2", 0], "text": "" }
+    },
+    "6": {
+      "class_type": "CLIPTextEncode",
+      "inputs": { "clip": ["2", 0], "text": "" }
+    },
+    "7": {
+      "class_type": "VAEEncode",
+      "inputs": { "pixels": ["4", 0], "vae": ["3", 0] }
+    },
+    "8": {
+      "class_type": "ModelSamplingFlux",
+      "inputs": {
+        "max_shift": 1.15,
+        "base_shift": 0.5,
+        "width": 1024,
+        "height": 1024,
+        "model": ["1", 0]
+      }
+    },
+    "9": {
+      "class_type": "KSampler",
+      "inputs": {
+        "model": ["8", 0],
+        "seed": 42,
+        "steps": 4,
+        "cfg": 1,
+        "sampler_name": "euler",
+        "scheduler": "normal",
+        "positive": ["5", 0],
+        "negative": ["6", 0],
+        "latent_image": ["7", 0],
+        "denoise": 0.65
+      }
+    },
+    "10": {
+      "class_type": "VAEDecode",
+      "inputs": { "samples": ["9", 0], "vae": ["3", 0] }
+    },
+    "11": {
+      "class_type": "SaveImage",
+      "inputs": { "images": ["10", 0], "filename_prefix": "igpu-draw/nunchaku-flux1-edit" }
+    }
+  }
+}

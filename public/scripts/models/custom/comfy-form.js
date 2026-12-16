@@ -98,6 +98,7 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
   components.append(
     fileField("扩散模型（UNet）", "comfyUnet", config.unet ?? "", modelFileOptions("comfyui", "diffusion_models", true), "diffusion_models 下的加载器名称"),
     fileField("文本编码器（CLIP）", "comfyClip", config.clip ?? "", modelFileOptions("comfyui", "text_encoders", true), "text_encoders 下的加载器名称"),
+    fileField("第二文本编码器（CLIP 2）", "comfyClip2", config.clip2 ?? "", modelFileOptions("comfyui", "text_encoders", true), "FLUX.1 等双文本编码器模型填写；单 CLIP 模型留空"),
     textField("CLIP 类型", "comfyClipType", config.clipType ?? "", "例如 lumina2、flux2、moss_image"),
     fileField("VAE", "comfyVae", config.vae ?? "", modelFileOptions("comfyui", "vae", true), "vae 下的加载器名称"),
     fileField("文生图工作流（API JSON）", "textToImage", defaultTextToImage, textWorkflowOptions, "通用组件工作流会自动填入；也可以导入 ComfyUI 导出的 API 格式 JSON"),
@@ -231,24 +232,29 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
   };
   acceleratorSelect.addEventListener("change", syncAccelerator);
   const clipInput = components.querySelector("input[name=comfyClip]");
+  const clip2Input = components.querySelector("input[name=comfyClip2]");
   const vaeInput = components.querySelector("input[name=comfyVae]");
   const renderCompanionDownloads = (group) => {
     companionActions.replaceChildren();
     const missing = [
+      ["扩散模型", group.unet],
       ["文本编码器", group.clip],
+      ["第二文本编码器", group.clip2],
       ["VAE", group.vae],
     ].filter(([, item]) => item !== null && item !== undefined && item.installed !== true);
     if (missing.length === 0) {
       return;
     }
     if (!isAdmin()) {
-      companionActions.append(create("span", "hint", "缺失组件需要管理员下载。"));
+      companionActions.append(create("span", "hint", "缺失组件需要管理员在 ComfyUI 模型库下载。"));
       return;
     }
+    let downloadable = 0;
     for (const [role, item] of missing) {
       if (typeof item.sourceId !== "string" || item.sourceId === "") {
         continue;
       }
+      downloadable += 1;
       const button = makeButton(`下载${role}`, "ghost tiny", async () => {
         button.disabled = true;
         button.textContent = "正在加入下载…";
@@ -267,6 +273,12 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
       button.title = item.name;
       companionActions.append(button);
     }
+    if (downloadable < missing.length) {
+      const libraryButton = makeButton("打开 ComfyUI 模型库", "ghost tiny", () => {
+        document.dispatchEvent(new CustomEvent("open-comfy-library"));
+      });
+      companionActions.append(libraryButton);
+    }
   };
   const applyTemplate = (title) => {
     const group = companionGroups.find((item) => item.title === title) ?? companionGroups[0] ?? null;
@@ -278,6 +290,9 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
     renderCompanionDownloads(group);
     if (clipInput !== null) {
       clipInput.value = group.clip?.loader ?? "";
+    }
+    if (clip2Input !== null) {
+      clip2Input.value = group.clip2?.loader ?? "";
     }
     if (vaeInput !== null) {
       vaeInput.value = group.vae?.loader ?? "";
@@ -309,8 +324,15 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
         input.value = String(group.defaults[key]);
       }
     }
-    const clipState = group.clip === null ? "无 CLIP" : group.clip.installed ? "CLIP 已下载" : "CLIP 缺失";
-    const vaeState = group.vae === null ? "无 VAE" : group.vae.installed ? "VAE 已下载" : "VAE 缺失";
+    const clipState = group.clip === null || group.clip === undefined
+      ? "无 CLIP"
+      : group.clip.installed ? "CLIP 已下载" : "CLIP 缺失";
+    const clip2State = group.clip2 === null || group.clip2 === undefined
+      ? ""
+      : group.clip2.installed ? "CLIP 2 已下载" : "CLIP 2 缺失";
+    const vaeState = group.vae === null || group.vae === undefined
+      ? "无 VAE"
+      : group.vae.installed ? "VAE 已下载" : "VAE 缺失";
     const templateDefaults = [
       Number.isFinite(group.defaults?.steps) ? `${group.defaults.steps} 步` : "",
       Number.isFinite(group.defaults?.cfgScale) ? `CFG ${group.defaults.cfgScale}` : "",
@@ -318,12 +340,13 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
         ? `${group.defaults.width}×${group.defaults.height}`
         : "",
     ].filter((value) => value !== "").join(" · ");
-    const downloadable = [group.clip, group.vae].some((item) =>
+    const downloadable = [group.unet, group.clip, group.clip2, group.vae].some((item) =>
       item !== null && item !== undefined && item.installed !== true && typeof item.sourceId === "string");
     const missingHint = downloadable
       ? "缺失的组件可以直接在下方加入下载。"
       : "请先在 ComfyUI 模型库下载缺失组件。";
-    matchStatus.textContent = `已按「${group.title}」匹配组件：${clipState} · ${vaeState}。${templateDefaults === "" ? "" : `模板默认 ${templateDefaults}。`}${group.ready ? "组件文件已齐全。" : missingHint}`;
+    const componentStates = [clipState, clip2State, vaeState].filter((value) => value !== "").join(" · ");
+    matchStatus.textContent = `已按「${group.title}」匹配组件：${componentStates}。${templateDefaults === "" ? "" : `模板默认 ${templateDefaults}。`}${group.ready ? "组件文件已齐全。" : missingHint}`;
   };
   if (templateSelect !== null) {
     templateSelect.querySelector("select").addEventListener("change", (event) => {

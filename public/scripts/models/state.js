@@ -16,6 +16,7 @@ export const modelState = {
   customView: null,
   customEditing: null,
   customDraft: null,
+  customIntent: null,
   customFieldSeq: 0,
   workflows: [],
   loraView: null,

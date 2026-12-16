@@ -154,6 +154,10 @@ function channelConfig(channel, raw) {
       throw new Error("CLIP 类型格式不正确");
     }
     const config = { unet, clip, vae, textToImage };
+    const clip2 = cleanText(source.clip2, 500).replace(/\\/g, "/");
+    if (clip2 !== "") {
+      config.clip2 = loaderName(clip2, "第二文本编码器", ["text_encoders", "clip"]);
+    }
     if (clipType !== "") {
       config.clipType = clipType;
     }

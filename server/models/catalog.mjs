@@ -77,7 +77,7 @@ export function findPreset(id) {
   return preset;
 }
 
-function presetSupportsMask(preset) {
+export function presetSupportsMask(preset) {
   if (preset.nodeLocal === false) {
     return preset.mask === true;
   }

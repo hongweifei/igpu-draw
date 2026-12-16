@@ -38,7 +38,7 @@ function ryzenAiPreset(definition) {
   };
 }
 
-const RYZENAI_PRESETS = [
+export const RYZENAI_PRESETS = [
   ryzenAiPreset({
     id: "ryzenai-sd15",
     label: "SD 1.5（Ryzen AI）",

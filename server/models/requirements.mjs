@@ -98,11 +98,15 @@ export function presetRequirements(preset, roots) {
     if (config.checkpoint !== undefined) {
       return [requirement("检查点", `checkpoints/${config.checkpoint}`, root)];
     }
-    return [
+    const requirements = [
       requirement("扩散模型", `diffusion_models/${config.unet}`, root),
       requirement("文本编码器", `text_encoders/${config.clip}`, root),
-      requirement("VAE", `vae/${config.vae}`, root),
     ];
+    if (typeof config.clip2 === "string" && config.clip2 !== "") {
+      requirements.push(requirement("第二文本编码器", `text_encoders/${config.clip2}`, root));
+    }
+    requirements.push(requirement("VAE", `vae/${config.vae}`, root));
+    return requirements;
   }
   if (preset.channel === "sd-cpp" && config.models !== undefined) {
     return Object.entries(config.models).map(([role, file]) => requirement(role, file, root));

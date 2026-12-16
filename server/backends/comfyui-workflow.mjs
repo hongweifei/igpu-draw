@@ -17,11 +17,22 @@ function applyGgufLoaders(workflow, meta, values) {
       delete node.inputs.device;
     }
   }
-  if (meta.clip !== undefined && typeof values.clip === "string" && values.clip.toLowerCase().endsWith(".gguf")) {
-    const node = workflow[meta.clip[0]];
-    if (node !== undefined) {
-      node.class_type = "CLIPLoaderGGUF";
-      delete node.inputs.device;
+  const clipNodeId = meta.clip?.[0] ?? meta.clip2?.[0];
+  if (clipNodeId !== undefined) {
+    const node = workflow[clipNodeId];
+    if (node !== undefined && node.class_type === "DualCLIPLoader") {
+      const usesGguf = [values.clip, values.clip2]
+        .some((value) => typeof value === "string" && value.toLowerCase().endsWith(".gguf"));
+      if (usesGguf) {
+        node.class_type = "DualCLIPLoaderGGUF";
+        delete node.inputs.device;
+      }
+    } else if (meta.clip !== undefined && typeof values.clip === "string" && values.clip.toLowerCase().endsWith(".gguf")) {
+      const node = workflow[meta.clip[0]];
+      if (node !== undefined) {
+        node.class_type = "CLIPLoaderGGUF";
+        delete node.inputs.device;
+      }
     }
   }
   if (typeof values.checkpoint === "string" && values.checkpoint.toLowerCase().endsWith(".gguf")) {
@@ -126,7 +137,7 @@ export function buildWorkflow(template, values) {
   if (meta.checkpoint !== undefined) {
     setInput(meta.checkpoint[0], meta.checkpoint[1], values.checkpoint);
   }
-  for (const name of ["unet", "clip", "vae"]) {
+  for (const name of ["unet", "clip", "clip2", "vae"]) {
     if (meta[name] !== undefined && values[name] !== undefined) {
       setInput(meta[name][0], meta[name][1], values[name]);
     }

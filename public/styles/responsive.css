@@ -3184,6 +3184,150 @@
   }
 }
 
+/* ── 工作流模板（≤900 / ≤720） ───────────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .workflow-filter-chip {
+    min-height: var(--tap);
+    padding: 0 12px;
+  }
+
+  .workflow-mode-chip {
+    min-height: var(--tap);
+    padding: 0 12px;
+  }
+
+  .workflow-filter-reset,
+  .workflow-template-use,
+  .workflow-feedback-actions .ghost,
+  .workflow-library-section .workflow-toolbar .primary {
+    min-height: var(--tap);
+  }
+
+  .workflow-template-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .workflow-view-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .workflow-view-head .counter {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .workflow-section-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .workflow-filters {
+    padding: 10px;
+  }
+
+  .workflow-filter-row {
+    align-items: stretch;
+  }
+
+  .workflow-filter-field,
+  .workflow-filter-search,
+  .workflow-filter-selects .workflow-filter-field {
+    flex: 1 1 100%;
+  }
+
+  .workflow-filter-chips {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .workflow-filter-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .workflow-filter-chip {
+    flex: 0 0 auto;
+  }
+
+  .workflow-filter-reset {
+    margin-left: 0;
+  }
+
+  .workflow-template-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workflow-template-card {
+    padding: 11px;
+  }
+
+  .workflow-template-actions {
+    flex-wrap: wrap;
+  }
+
+  .workflow-template-use {
+    flex: 1 1 auto;
+  }
+
+  .workflow-template-action-note {
+    flex: 1 1 100%;
+    order: 2;
+  }
+
+  .workflow-feedback {
+    align-items: flex-start;
+  }
+
+  .workflow-feedback-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .workflow-library-section .workflow-toolbar {
+    padding: 10px;
+  }
+
+  .workflow-library-section .workflow-toolbar .search {
+    flex: 1 1 100%;
+  }
+
+  .workflow-library-section .workflow-toolbar .workflow-filter-chips {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .workflow-library-section .workflow-toolbar .primary {
+    width: 100%;
+  }
+
+  .workflow-page .workflow-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .workflow-page .workflow-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .workflow-page .workflow-actions .ghost {
+    min-height: var(--tap);
+  }
+
+  .workflow-json {
+    max-height: 260px;
+  }
+}
+
 /* ── 减少动效 ─────────────────────────────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {

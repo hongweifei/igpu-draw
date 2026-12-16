@@ -35,6 +35,7 @@ function summarizeMeta(meta) {
   if (meta.checkpoint !== undefined) bindings.push("检查点");
   if (meta.unet !== undefined) bindings.push("UNet");
   if (meta.clip !== undefined) bindings.push("CLIP");
+  if (meta.clip2 !== undefined) bindings.push("CLIP 2");
   if (meta.vae !== undefined) bindings.push("VAE");
   if (meta.image !== undefined) bindings.push("参考图");
   if (meta.mask !== undefined) bindings.push("蒙版");
@@ -294,9 +295,21 @@ function derivedMeta(workflow) {
   if (unet !== null) {
     meta.unet = [unet[0], MODEL_LOADER_FIELDS.get(unet[1].class_type)];
   }
-  const clip = findNode(workflow, (node) => node.class_type === "CLIPLoader");
+  const clip = findNode(workflow, (node) => node.class_type === "CLIPLoader" || node.class_type === "CLIPLoaderGGUF");
   if (clip !== null) {
     meta.clip = [clip[0], "clip_name"];
+    if (clip[1].inputs?.type !== undefined) {
+      meta.inputs.clipType = [clip[0], "type"];
+    }
+  }
+  const dualClip = findNode(workflow, (node) =>
+    node.class_type === "DualCLIPLoader" || node.class_type === "DualCLIPLoaderGGUF");
+  if (dualClip !== null) {
+    meta.clip = [dualClip[0], "clip_name1"];
+    meta.clip2 = [dualClip[0], "clip_name2"];
+    if (dualClip[1].inputs?.type !== undefined) {
+      meta.inputs.clipType = [dualClip[0], "type"];
+    }
   }
   const vae = findNode(workflow, (node) => node.class_type === "VAELoader");
   if (vae !== null) {
@@ -344,7 +357,7 @@ function validateMeta(meta, workflow = null) {
       throw new Error(`${key} 绑定到不存在的节点 ${meta[key]}`);
     }
   }
-  const targetBindings = ["checkpoint", "unet", "clip", "vae"];
+  const targetBindings = ["checkpoint", "unet", "clip", "clip2", "vae"];
   for (const key of targetBindings) {
     const target = meta[key];
     if (target !== undefined && (!Array.isArray(target) || target.length !== 2 || !nodeExists(target[0]))) {
