@@ -1,11 +1,13 @@
 // 计算节点配置与在线信息缓存。
 //
-// 节点配置包含直连地址与网关令牌，或链路节点的令牌与摘要；最近一次探测结果
-// 都保存在机器设置中，服务重启后继续有效。管理员视图可以查看和复制令牌。
+// 节点配置包含直连地址与节点服务令牌，或链路节点的令牌与摘要；最近一次
+// 探测结果都保存在机器设置中，服务重启后继续有效。管理员视图可以查看和
+// 复制节点令牌，节点授权由 grants.mjs 维护。
 
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { HttpError } from "../core/http.mjs";
 import { readMachineSetting, writeMachineSetting } from "../core/machine-settings.mjs";
+import { clearNodeGrants } from "./grants.mjs";
 import { fetchNodeInfo } from "./client.mjs";
 import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
 
@@ -108,7 +110,7 @@ function cleanToken(value, required, previous = "") {
     return token;
   }
   if (required) {
-    throw new HttpError(400, "请填写节点令牌");
+    throw new HttpError(400, "请填写节点服务令牌");
   }
   return previous;
 }
@@ -288,6 +290,7 @@ export function deleteNode(id) {
   }
   config.nodes.splice(index, 1);
   writeConfig(config);
+  clearNodeGrants(nodeId);
   const cache = readCache();
   if (Object.hasOwn(cache, nodeId)) {
     delete cache[nodeId];
@@ -425,7 +428,7 @@ export function presetSummary(preset) {
   };
 }
 
-// 管理接口视图：默认只暴露令牌是否存在；管理员接口可读取直连节点令牌用于查看与更换。
+// 管理接口视图：默认只暴露令牌是否存在；管理员接口可读取直连节点服务令牌用于查看与更换。
 // 反向连接令牌只在生成或轮换时显示一次，不保存可读值。
 export function remoteNodeViews({ includeToken = false } = {}) {
   const config = readConfig();
@@ -506,7 +509,7 @@ export async function testNode(body) {
     const supplied = typeof body.token === "string" ? body.token.trim() : "";
     token = supplied !== "" ? supplied : stored.token;
     if (token === "") {
-      throw new HttpError(400, "请填写节点令牌");
+      throw new HttpError(400, "请填写节点服务令牌");
     }
   } else {
     if (body.transport === "link") {
@@ -515,7 +518,7 @@ export async function testNode(body) {
     baseUrl = cleanBaseUrl(body.baseUrl);
     token = typeof body.token === "string" ? body.token.trim() : "";
     if (token === "") {
-      throw new HttpError(400, "请填写节点令牌");
+      throw new HttpError(400, "请填写节点服务令牌");
     }
   }
   try {

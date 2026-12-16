@@ -339,7 +339,7 @@ function insertResult(result, scope) {
   });
 }
 
-export async function saveGeneration({ channel, preset, options, images, videos = [], started, finished, timings = {} }, scope = currentScope()) {
+export async function saveGeneration({ channel, nodeId = null, preset, options, images, videos = [], started, finished, timings = {} }, scope = currentScope()) {
   const id = randomUUID();
   const createdAt = new Date(started).toISOString();
   const normalized = normalizeOptions(options);
@@ -389,7 +389,7 @@ export async function saveGeneration({ channel, preset, options, images, videos 
     const durationMs = Math.max(0, completedAt - started);
     const result = {
       id,
-      nodeId: preset.nodeId ?? "local",
+      nodeId: nodeId ?? preset.nodeId ?? "local",
       createdAt,
       finishedAt,
       durationMs,

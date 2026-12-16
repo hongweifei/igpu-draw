@@ -1,9 +1,8 @@
-import { channelLoras } from "../loras/index.mjs";
 import { deleteLora, loraManagerView } from "../loras/manage.mjs";
 import { importLoraFromPath, importLoraUpload } from "../loras/import.mjs";
 import { downloadStates, searchLoras, startDownload } from "../loras/site.mjs";
 import { downloadLoras } from "../loras/vigenflow-downloads.mjs";
-import { presetChannelLoras } from "../nodes/loras.mjs";
+import { channelLorasForActiveNode, presetChannelLoras } from "../nodes/loras.mjs";
 import { get, post, postJson } from "./define.mjs";
 
 const ADMIN = { admin: true };
@@ -27,7 +26,7 @@ export const routes = [
         model: url.searchParams.get("model") ?? "",
       });
     }
-    return channelLoras(
+    return channelLorasForActiveNode(
       url.searchParams.get("channel") ?? "comfyui",
       url.searchParams.get("model") ?? "",
       loraOptions(url),

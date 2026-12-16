@@ -1,7 +1,8 @@
 // 节点代理路径策略：协调端与节点端共用同一份白名单，拒绝未知路径。
 //
-// 只代理本机模型/引擎/目录/下载/工作流与 LoRA 管理子路径；精确的 /api/loras
-// 保持协调端预设感知逻辑。SSE/流式路由不在白名单内。
+// 当前节点的机器资源与共享模型/工作流跟随节点代理；内容库结果、账号治理、
+// 网关令牌与在线模型配置仍由协调端处理。精确的 /api/loras 保持预设感知逻辑，
+// SSE 路由不在白名单内。
 
 const EXACT_PATHS = new Set(["/api/status", "/api/unload"]);
 const GROUP_PREFIXES = [
@@ -9,6 +10,7 @@ const GROUP_PREFIXES = [
   "/api/engines",
   "/api/directories",
   "/api/downloads",
+  "/api/runtime",
   "/api/workflows",
 ];
 
@@ -35,7 +37,7 @@ export function refreshesNodeCatalog(method, pathname) {
   if (method === "GET" || method === "HEAD") {
     return false;
   }
-  return ["/api/models", "/api/engines", "/api/directories"].some(
+  return ["/api/models", "/api/engines", "/api/directories", "/api/runtime", "/api/workflows"].some(
     (base) => pathname === base || pathname.startsWith(`${base}/`),
   );
 }

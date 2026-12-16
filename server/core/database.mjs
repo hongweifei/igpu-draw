@@ -134,6 +134,14 @@ const SCHEMA = `
     last_used_at INTEGER
   ) STRICT;
 
+  CREATE TABLE IF NOT EXISTS node_grants (
+    node_id TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (node_id, user_id)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS node_grants_user ON node_grants(user_id, node_id);
+
   CREATE TABLE IF NOT EXISTS download_requests (
     id TEXT PRIMARY KEY,
     scope_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -157,6 +165,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS gateway_route_stats (
     scope_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     route_id TEXT NOT NULL,
+    node_id TEXT NOT NULL DEFAULT '',
     requests INTEGER NOT NULL DEFAULT 0,
     successes INTEGER NOT NULL DEFAULT 0,
     failures INTEGER NOT NULL DEFAULT 0,
@@ -171,7 +180,6 @@ const SCHEMA = `
     last_used_at INTEGER NOT NULL,
     PRIMARY KEY (scope_id, route_id)
   ) STRICT;
-
   CREATE TABLE IF NOT EXISTS resource_files (
     root_id TEXT NOT NULL,
     kind TEXT NOT NULL,
@@ -197,7 +205,7 @@ const SCHEMA = `
   ) STRICT;
 `;
 
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 let connection = null;
 let transactionDepth = 0;
 
@@ -215,6 +223,7 @@ function ensureDefaultUser(database) {
 function ensureGatewayStatsColumns(database) {
   const columns = database.prepare("PRAGMA table_info(gateway_route_stats)").all();
   const additions = [
+    ["node_id", "TEXT NOT NULL DEFAULT ''"],
     ["prompt_tokens", "INTEGER NOT NULL DEFAULT 0"],
     ["completion_tokens", "INTEGER NOT NULL DEFAULT 0"],
     ["total_tokens", "INTEGER NOT NULL DEFAULT 0"],
@@ -225,6 +234,7 @@ function ensureGatewayStatsColumns(database) {
       database.exec(`ALTER TABLE gateway_route_stats ADD COLUMN ${name} ${definition}`);
     }
   }
+  database.exec("CREATE INDEX IF NOT EXISTS gateway_route_stats_node ON gateway_route_stats(scope_id, node_id)");
 }
 
 function ensureGatewayKeyColumns(database) {
@@ -255,6 +265,27 @@ function ensureAccountColumns(database) {
       ).run(target.id);
     }
   }
+}
+
+function ensureMachineDocuments(database) {
+  const placeholders = "'custom-model', 'workflow'";
+  const rows = database.prepare(`
+    SELECT kind, name, ordinal, data, updated_at
+    FROM documents
+    WHERE kind IN (${placeholders}) AND scope_id <> '@machine'
+    ORDER BY updated_at, rowid
+  `).all();
+  if (rows.length === 0) {
+    return;
+  }
+  const insert = database.prepare(`
+    INSERT OR IGNORE INTO documents (scope_id, kind, name, ordinal, data, updated_at)
+    VALUES ('@machine', ?, ?, ?, ?, ?)
+  `);
+  for (const row of rows) {
+    insert.run(row.kind, row.name, row.ordinal, row.data, row.updated_at);
+  }
+  database.prepare(`DELETE FROM documents WHERE kind IN (${placeholders}) AND scope_id <> '@machine'`).run();
 }
 
 function open() {
@@ -294,6 +325,7 @@ function open() {
   ensureGatewayStatsColumns(database);
   ensureAccountColumns(database);
   ensureDefaultUser(database);
+  ensureMachineDocuments(database);
   database.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   connection = database;
   return connection;

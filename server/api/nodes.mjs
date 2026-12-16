@@ -6,16 +6,20 @@
 
 import { allNodeViews, localNodeInfo } from "../nodes/providers.mjs";
 import { activeNodeId, availableNodesView, setActiveNode } from "../nodes/active.mjs";
+import { setNodeGrants } from "../nodes/grants.mjs";
 import { invalidateLinkNode } from "../nodes/link-broker.mjs";
 import {
   deleteNode,
+  nodeConfig,
   refreshNodes,
   refreshStaleNodes,
   rotateLinkToken,
   saveNode,
   testNode,
 } from "../nodes/registry.mjs";
+import { nodeServiceOwner, nodeServiceToken, rotateNodeServiceToken } from "../nodes/service.mjs";
 import { get, postJson } from "./define.mjs";
+import { HttpError } from "../core/http.mjs";
 
 const ADMIN = { admin: true };
 
@@ -25,6 +29,16 @@ export const routes = [
   get(/^\/api\/nodes$/, async () => {
     await refreshStaleNodes();
     return { activeNodeId: activeNodeId(), nodes: await allNodeViews() };
+  }, ADMIN),
+  get(/^\/api\/nodes\/service-token$/, () => ({ token: nodeServiceToken(), owner: nodeServiceOwner() }), ADMIN),
+  postJson(/^\/api\/nodes\/service-token$/, () => ({ token: rotateNodeServiceToken(), owner: nodeServiceOwner() }), ADMIN),
+  postJson(/^\/api\/nodes\/grants$/, async (body) => {
+    const id = typeof body?.id === "string" ? body.id.trim() : "";
+    if (id === "" || id === "local" || nodeConfig(id) === null) {
+      throw new HttpError(404, "计算节点不存在");
+    }
+    setNodeGrants(id, body?.users);
+    return { nodes: await allNodeViews(), activeNodeId: activeNodeId() };
   }, ADMIN),
   postJson(/^\/api\/nodes\/save$/, async (body) => {
     const { node: saved, linkToken } = saveNode(body);

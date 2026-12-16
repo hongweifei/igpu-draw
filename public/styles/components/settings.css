@@ -663,3 +663,24 @@
     justify-content: flex-end;
   }
 }
+
+.gateway-node-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.gateway-node-usage summary {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gateway-node-usage .gateway-model-stats {
+  margin: 0;
+}

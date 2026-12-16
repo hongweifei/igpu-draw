@@ -1,7 +1,7 @@
 // 网关 API Key：同时保存令牌与摘要，令牌用于界面随时查看，摘要用于请求反查。
 //
 // 每个账号的密钥独立保存；网关请求通过 Bearer 令牌反查账号范围，
-// 之后所有模型、结果与配置都按该账号执行。
+// 之后所有模型、结果与配置都按该账号执行。网关密钥不用于计算节点认证。
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { db } from "../core/database.mjs";

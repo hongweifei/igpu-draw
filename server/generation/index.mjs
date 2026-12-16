@@ -55,13 +55,15 @@ export function submit(preset, options, { persist = true } = {}) {
   }
   validateLoras(preset, options);
 
-  const provider = nodeProvider(preset.nodeId ?? "local");
+  const nodeId = preset.nodeId ?? "local";
+  const provider = nodeProvider(nodeId);
   return startJob({
     kind: "generate",
     channel: preset.channel,
     preset,
     options,
     persist,
+    nodeId,
     run: (context) => provider.generate(preset, options, context),
   });
 }

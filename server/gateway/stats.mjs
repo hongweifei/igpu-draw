@@ -32,17 +32,18 @@ function usageCounts(usage) {
   };
 }
 
-export function recordGatewayRoute(scope, routeId, { ok, ms, error = null, usage = null, media = 0 }) {
+export function recordGatewayRoute(scope, routeId, { ok, ms, error = null, usage = null, media = 0, nodeId = "" }) {
   const duration = Number.isFinite(Number(ms)) ? Math.max(0, Math.round(Number(ms))) : 0;
   const counts = usageCounts(usage);
   const mediaCount = Math.max(0, Math.round(Number(media) || 0));
   const now = Date.now();
   db().prepare(`
     INSERT INTO gateway_route_stats
-      (scope_id, route_id, requests, successes, failures, total_ms, last_ms,
+      (scope_id, route_id, node_id, requests, successes, failures, total_ms, last_ms,
        prompt_tokens, completion_tokens, total_tokens, media_count, last_ok, last_error, last_used_at)
-    VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(scope_id, route_id) DO UPDATE SET
+      node_id = excluded.node_id,
       requests = requests + 1,
       successes = successes + excluded.successes,
       failures = failures + excluded.failures,
@@ -58,6 +59,7 @@ export function recordGatewayRoute(scope, routeId, { ok, ms, error = null, usage
   `).run(
     scopeKey(scope),
     String(routeId),
+    String(nodeId ?? ""),
     ok ? 1 : 0,
     ok ? 0 : 1,
     duration,
@@ -74,7 +76,7 @@ export function recordGatewayRoute(scope, routeId, { ok, ms, error = null, usage
 
 export function gatewayRouteStats(scope) {
   const rows = db().prepare(`
-    SELECT route_id, requests, successes, failures, total_ms, last_ms,
+    SELECT route_id, node_id, requests, successes, failures, total_ms, last_ms,
       prompt_tokens, completion_tokens, total_tokens, media_count,
       last_ok, last_error, last_used_at
     FROM gateway_route_stats WHERE scope_id = ?
@@ -83,6 +85,7 @@ export function gatewayRouteStats(scope) {
     requests: row.requests,
     successes: row.successes,
     failures: row.failures,
+    nodeId: row.node_id,
     totalMs: row.total_ms,
     avgMs: row.requests > 0 ? Math.round(row.total_ms / row.requests) : 0,
     lastMs: row.last_ms,
@@ -94,4 +97,31 @@ export function gatewayRouteStats(scope) {
     lastError: row.last_error,
     lastUsedAt: row.last_used_at,
   }]));
+}
+
+// 节点维度用量：同一账号下按节点汇总，在线模型归入空节点标识。
+export function gatewayNodeStats(scope) {
+  const rows = db().prepare(`
+    SELECT node_id,
+      SUM(requests) AS requests,
+      SUM(successes) AS successes,
+      SUM(failures) AS failures,
+      SUM(total_ms) AS total_ms,
+      SUM(total_tokens) AS total_tokens,
+      SUM(media_count) AS media_count,
+      MAX(last_used_at) AS last_used_at
+    FROM gateway_route_stats WHERE scope_id = ?
+    GROUP BY node_id
+  `).all(scopeKey(scope));
+  return rows.map((row) => ({
+    nodeId: row.node_id,
+    requests: row.requests,
+    successes: row.successes,
+    failures: row.failures,
+    totalMs: row.total_ms,
+    avgMs: row.requests > 0 ? Math.round(row.total_ms / row.requests) : 0,
+    totalTokens: row.total_tokens,
+    mediaCount: row.media_count,
+    lastUsedAt: row.last_used_at,
+  }));
 }

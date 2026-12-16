@@ -130,6 +130,7 @@ async function generate(scope, args, output, requireImages = false) {
       const generated = await routeMedia(route, body, output);
       recordGatewayRoute(scope, route.id, {
         ok: true,
+        nodeId: route.targets?.[0]?.nodeId ?? "",
         ms: Date.now() - started,
         media: generated.media.length,
       });
@@ -143,6 +144,7 @@ async function generate(scope, args, output, requireImages = false) {
     } catch (error) {
       recordGatewayRoute(scope, route.id, {
         ok: false,
+        nodeId: route.targets?.[0]?.nodeId ?? "",
         ms: Date.now() - started,
         error: error.message,
       });
@@ -343,6 +345,7 @@ async function callChat(scope, args) {
       });
       recordGatewayRoute(scope, route.id, {
         ok: true,
+        nodeId: route.targets?.[0]?.nodeId ?? "",
         ms: Date.now() - started,
         usage: result.usage,
       });
@@ -352,6 +355,7 @@ async function callChat(scope, args) {
     } catch (error) {
       recordGatewayRoute(scope, route.id, {
         ok: false,
+        nodeId: route.targets?.[0]?.nodeId ?? "",
         ms: Date.now() - started,
         error: error.message,
       });

@@ -12,6 +12,7 @@ import { collectMetrics } from "../core/metrics.mjs";
 import { currentScope } from "../core/scopes.mjs";
 import { cancelJob, jobView } from "../generation/jobs.mjs";
 import { submit } from "../generation/index.mjs";
+import { channelLoras } from "../loras/index.mjs";
 import { findPreset } from "../models/catalog.mjs";
 import { forwardingNodeInfo, nodeProvider } from "./providers.mjs";
 import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
@@ -45,16 +46,6 @@ function runnablePreset(id) {
     throw new HttpError(400, "当前节点不是该模型所在节点，请先切换节点");
   }
   return preset;
-}
-
-function loraOptions(searchParams) {
-  return {
-    offset: searchParams.get("offset") ?? "0",
-    limit: searchParams.get("limit") ?? "100",
-    q: searchParams.get("q") ?? "",
-    selected: searchParams.getAll("selected"),
-    refresh: searchParams.get("refresh") === "1",
-  };
 }
 
 function currentIdentity() {
@@ -524,14 +515,28 @@ export async function nodeAgentRequest(method, pathname, searchParams = new URLS
       throw new HttpError(error.status ?? 404, error.message);
     }
   }
-  if (method === "GET" && pathname === "/api/node/loras") {
-    const preset = runnablePreset(searchParams.get("preset") ?? "");
-    const model = searchParams.get("model") ?? "";
-    const options = loraOptions(searchParams);
-    if (model !== "") {
-      options.model = model;
+  if (method === "POST" && pathname === "/api/node/loras") {
+    if (body === null || typeof body !== "object" || Array.isArray(body)) {
+      throw new HttpError(400, "LoRA 查询格式不正确");
     }
-    return nodeProvider(preset.nodeId).loras(preset, options, { model });
+    const query = body.query !== undefined ? body.query : null;
+    const options = body.options !== null && typeof body.options === "object" && !Array.isArray(body.options)
+      ? body.options
+      : query !== null && typeof query.options === "object" && query.options !== null && !Array.isArray(query.options)
+        ? query.options
+        : {};
+    if (typeof body.preset === "string" && body.preset !== "") {
+      const preset = runnablePreset(body.preset);
+      return nodeProvider(preset.nodeId).loras(preset, options, { model: options.model ?? "" });
+    }
+    if (query === null || typeof query !== "object" || Array.isArray(query)) {
+      throw new HttpError(400, "LoRA 查询格式不正确");
+    }
+    return channelLoras(
+      typeof query.channel === "string" ? query.channel : "",
+      typeof query.model === "string" ? query.model : "",
+      options,
+    );
   }
   throw new HttpError(404, "未知节点接口");
 }

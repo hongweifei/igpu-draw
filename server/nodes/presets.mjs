@@ -5,6 +5,7 @@
 // 以展示模型，但 online 为 false，就绪状态会把它从可用选择器与网关隐藏。
 
 import { channelLabel } from "../models/channels.mjs";
+import { canUseNode } from "./grants.mjs";
 import { nodeCatalogEntries } from "./registry.mjs";
 import { MAX_NODE_FORWARD_DEPTH } from "./forward-depth.mjs";
 
@@ -86,7 +87,7 @@ export function remotePresets() {
   const presets = [];
   const seen = new Set();
   for (const { node, entry } of nodeCatalogEntries()) {
-    if (node.enabled !== true) {
+    if (node.enabled !== true || !canUseNode(node.id)) {
       continue;
     }
     const info = entry?.info ?? null;

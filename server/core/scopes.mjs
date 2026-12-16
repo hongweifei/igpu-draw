@@ -8,6 +8,7 @@ import path from "node:path";
 import { RESULTS_DIR } from "./paths.mjs";
 
 const DEFAULT_USER_ID = "local";
+const MACHINE_SCOPE_ID = "@machine";
 const DEFAULT_SCOPE = { userId: DEFAULT_USER_ID, key: DEFAULT_USER_ID };
 const storage = new AsyncLocalStorage();
 
@@ -17,6 +18,11 @@ export function scopeKey(scope) {
 
 export function defaultScope() {
   return { ...DEFAULT_SCOPE };
+}
+
+// 机器级共享范围：模型、工作流等资源属于当前机器，不属于单个账号。
+export function machineScope() {
+  return { userId: MACHINE_SCOPE_ID, key: MACHINE_SCOPE_ID };
 }
 
 export function withScope(scope, operation) {

@@ -1,6 +1,6 @@
 // 计算节点客户端：直连节点走 HTTP，链路节点走协调者内的请求代理。
 //
-// 节点接口使用网关密钥（直连）或链路令牌（节点轮询）鉴权，错误响应保持
+// 节点接口使用节点服务令牌（直连）或链路令牌（节点轮询）鉴权，错误响应保持
 // { error } 结构；节点信息、作业、LoRA、通用 API 代理与监控都按节点传输
 // 透明选择实际通道，失败统一转换成本地可读错误并携带状态码。
 
@@ -195,28 +195,21 @@ export async function cancelNodeJob(node, jobId, { signal } = {}) {
   });
 }
 
-// 代理查询节点的 LoRA 清单，分页与筛选参数原样转发。
-export async function fetchNodeLoras(node, preset, options = {}, { signal } = {}) {
-  const query = new URLSearchParams({
-    preset,
-    offset: String(options.offset ?? "0"),
-    limit: String(options.limit ?? "100"),
-    q: String(options.q ?? ""),
+// 查询节点的 LoRA 清单，分页与筛选参数通过请求体传递。
+export async function fetchNodeLoras(node, presetId, options = {}, { signal } = {}) {
+  return requestNode(node, "/api/node/loras", {
+    method: "POST",
+    body: { preset: presetId, options },
+    timeoutMs: 20000,
+    signal,
   });
-  if (Array.isArray(options.selected)) {
-    for (const item of options.selected) {
-      if (typeof item === "string" && item !== "") {
-        query.append("selected", item);
-      }
-    }
-  }
-  if (typeof options.model === "string" && options.model.trim() !== "") {
-    query.set("model", options.model.trim());
-  }
-  if (options.refresh === true || options.refresh === "1") {
-    query.set("refresh", "1");
-  }
-  return requestNode(node, `/api/node/loras?${query.toString()}`, {
+}
+
+// 查询节点上某个通道的 LoRA 清单。
+export async function fetchNodeChannelLoras(node, query, { signal } = {}) {
+  return requestNode(node, "/api/node/loras", {
+    method: "POST",
+    body: { query },
     timeoutMs: 20000,
     signal,
   });

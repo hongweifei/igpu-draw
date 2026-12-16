@@ -216,6 +216,7 @@ async function trackRoute(scope, route, operation, extra = null) {
     const result = await operation();
     recordGatewayRoute(scope, route.id, {
       ok: true,
+      nodeId: route.targets?.[0]?.nodeId ?? "",
       ms: Date.now() - started,
       ...(extra === null ? {} : extra(result)),
     });
@@ -223,6 +224,7 @@ async function trackRoute(scope, route, operation, extra = null) {
   } catch (error) {
     recordGatewayRoute(scope, route.id, {
       ok: false,
+      nodeId: route.targets?.[0]?.nodeId ?? "",
       ms: Date.now() - started,
       error: error.message,
     });
@@ -240,6 +242,7 @@ async function streamChat(response, request, route, body, scope) {
   } catch (error) {
     recordGatewayRoute(scope, route.id, {
       ok: false,
+      nodeId: route.targets?.[0]?.nodeId ?? "",
       ms: Date.now() - started,
       error: error.message,
     });
@@ -291,12 +294,14 @@ async function streamChat(response, request, route, body, scope) {
     }
     recordGatewayRoute(scope, route.id, {
       ok: true,
+      nodeId: route.targets?.[0]?.nodeId ?? "",
       ms: Date.now() - started,
       usage,
     });
   } catch (error) {
     recordGatewayRoute(scope, route.id, {
       ok: false,
+      nodeId: route.targets?.[0]?.nodeId ?? "",
       ms: Date.now() - started,
       error: error.message,
     });

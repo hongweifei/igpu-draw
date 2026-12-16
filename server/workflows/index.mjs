@@ -7,8 +7,10 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { deleteDocument, documentExists, listDocuments, readDocument, writeDocument } from "../core/documents.mjs";
 import { WORKFLOW_DIR } from "../core/paths.mjs";
+import { machineScope } from "../core/scopes.mjs";
 
 const DOCUMENT_KIND = "workflow";
+const MACHINE = machineScope();
 
 function workflowName(value, label = "工作流") {
   const text = typeof value === "string" ? value.trim() : "";
@@ -24,7 +26,7 @@ function readJson(file) {
 
 export function workflowExists(name) {
   const file = workflowName(name);
-  return existsSync(path.join(WORKFLOW_DIR, file)) || documentExists(DOCUMENT_KIND, file);
+  return existsSync(path.join(WORKFLOW_DIR, file)) || documentExists(DOCUMENT_KIND, file, MACHINE);
 }
 
 function summarizeMeta(meta) {
@@ -100,7 +102,7 @@ function workflowFiles() {
   for (const name of names) {
     items.set(name, { name, source: "builtin" });
   }
-  for (const item of listDocuments(DOCUMENT_KIND)) {
+  for (const item of listDocuments(DOCUMENT_KIND, MACHINE)) {
     if (!items.has(item.name)) {
       items.set(item.name, { name: item.name, source: "user", document: item });
     }
@@ -132,7 +134,7 @@ export function workflowDetail(name) {
 export function loadWorkflow(name) {
   const file = workflowName(name);
   const builtin = path.join(WORKFLOW_DIR, file);
-  const raw = existsSync(builtin) ? readJson(builtin) : readDocument(DOCUMENT_KIND, file);
+  const raw = existsSync(builtin) ? readJson(builtin) : readDocument(DOCUMENT_KIND, file, MACHINE);
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error(`工作流不存在：${file}`);
   }
@@ -365,7 +367,7 @@ function validateMeta(meta, workflow = null) {
 }
 
 function writeUserWorkflow(file, bindings, workflow) {
-  writeDocument(DOCUMENT_KIND, file, { meta: bindings, workflow });
+  writeDocument(DOCUMENT_KIND, file, { meta: bindings, workflow }, { scope: MACHINE });
 }
 
 export async function importWorkflow({ name, workflow, meta = null, replace = false }) {
@@ -373,7 +375,7 @@ export async function importWorkflow({ name, workflow, meta = null, replace = fa
   if (existsSync(path.join(WORKFLOW_DIR, file))) {
     throw new Error(`内置工作流不能覆盖：${file}`);
   }
-  if (documentExists(DOCUMENT_KIND, file) && replace !== true) {
+  if (documentExists(DOCUMENT_KIND, file, MACHINE) && replace !== true) {
     throw new Error(`工作流已存在：${file}`);
   }
   if (workflow === null || typeof workflow !== "object" || Array.isArray(workflow)) {
@@ -405,7 +407,7 @@ export async function copyWorkflow(name) {
 
 export async function deleteUserWorkflow(name) {
   const file = workflowName(name);
-  if (!deleteDocument(DOCUMENT_KIND, file)) {
+  if (!deleteDocument(DOCUMENT_KIND, file, MACHINE)) {
     throw new Error("内置工作流不能删除");
   }
   return { name: file, deleted: true };

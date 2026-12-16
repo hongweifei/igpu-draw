@@ -223,6 +223,9 @@ function modelRow(model) {
     ident,
     create("span", enabled ? "gateway-enabled" : "gateway-disabled", state),
   );
+  if (model.target === "node" && model.nodeId === view.activeNode?.id) {
+    head.append(create("span", "gateway-enabled", "当前节点"));
+  }
   copy.append(head);
   const source = model.target === "node"
     ? (model.nodeLocal ? "本机节点" : `远程节点 · ${model.nodeName || model.nodeId || "未知节点"}`)
@@ -348,6 +351,13 @@ function modelsCard() {
   const enabledCount = view.models.filter((model) => model.enabled !== false).length;
   head.append(create("span", "counter", `${enabledCount} / ${view.models.length}`));
   card.append(head);
+  if (view.activeNode !== null && view.activeNode !== undefined) {
+    card.append(create(
+      "p",
+      "gateway-model-summary",
+      `默认节点：${view.activeNode.name}。省略 model 时优先使用当前节点上匹配输出类型的路由；显式 model 可以选择其他已授权节点。`,
+    ));
+  }
 
   const used = view.models.filter((model) => model.stats !== null && model.stats !== undefined && model.stats.requests > 0);
   if (used.length > 0) {
@@ -365,6 +375,20 @@ function modelsCard() {
       `共 ${requests} 次请求 · 成功率 ${Math.round((successes / requests) * 100)}% · 平均 ${formatDuration(totalMs / requests)}${usage === "" ? "" : ` · 用量 ${usage}`}`,
     );
     card.append(summary);
+  }
+
+  if (Array.isArray(view.nodeStats) && view.nodeStats.length > 0) {
+    const nodeUsage = create("details", "gateway-node-usage");
+    nodeUsage.append(create("summary", "", `节点用量 · ${view.nodeStats.length} 个节点`));
+    for (const stat of view.nodeStats) {
+      const usage = usageText(stat);
+      nodeUsage.append(create(
+        "p",
+        "gateway-model-stats",
+        `${stat.nodeName}：请求 ${stat.requests} · 成功率 ${stat.requests > 0 ? Math.round((stat.successes / stat.requests) * 100) : 0}% · 平均 ${formatDuration(stat.avgMs)}${usage === "" ? "" : ` · 用量 ${usage}`}`,
+      ));
+    }
+    card.append(nodeUsage);
   }
 
   if (view.models.length === 0) {
@@ -396,7 +420,8 @@ function exampleCard() {
   head.append(create("span", "hint", "使用任意网关令牌调用自动路由"));
   card.append(head);
   const activeModels = view.models.filter((model) => model.enabled !== false);
-  const image = activeModels.find((model) => model.target === "node" && model.output.includes("image"))
+  const image = activeModels.find((model) => model.target === "node" && model.nodeId === view.activeNode?.id && model.output.includes("image"))
+    ?? activeModels.find((model) => model.target === "node" && model.output.includes("image"))
     ?? activeModels.find((model) => model.output.includes("image"));
   const code = create("pre", "gateway-code");
   if (image !== undefined) {
@@ -438,7 +463,8 @@ function render() {
 
   el.gatewayBody.scrollTop = scroll;
   const enabledCount = view.models.filter((model) => model.enabled !== false).length;
-  el.gatewayStatus.textContent = `${enabledCount} / ${view.models.length} 条路由启用 · 网关始终启用`;
+  const active = view.activeNode?.name ?? "本机节点";
+  el.gatewayStatus.textContent = `${enabledCount} / ${view.models.length} 条路由启用 · 默认节点 ${active} · 网关始终启用`;
 }
 
 export async function loadGateway() {

@@ -10,7 +10,8 @@ import { allPresets, presetLoraLimit, presetReferenceLimit } from "../models/cat
 import { onlineModelsView } from "../models/online.mjs";
 import { withReadiness } from "../models/readiness.mjs";
 import { gatewayKeys } from "./keys.mjs";
-import { gatewayRouteStats } from "./stats.mjs";
+import { activeNodeMeta, availableNodesView } from "../nodes/active.mjs";
+import { gatewayNodeStats, gatewayRouteStats } from "./stats.mjs";
 import { disabledGatewayRoutes, globalDisabledGatewayRoutes } from "./route-settings.mjs";
 import { refreshStaleNodes } from "../nodes/registry.mjs";
 
@@ -86,6 +87,7 @@ function nodeRoute(preset) {
   }
   const channel = CHANNEL_KEYS[preset.channel] ?? preset.channel;
   const nodeId = preset.nodeId ?? "local";
+  const nodeName = preset.nodeName ?? (nodeId === "local" ? "本机" : "");
   return {
     id: `node/${nodeId}/${channel}/${localName(preset)}`,
     label: preset.label,
@@ -95,7 +97,7 @@ function nodeRoute(preset) {
     targets: [{
       kind: "node",
       nodeId,
-      nodeName: preset.nodeName ?? (nodeId === "local" ? "本机" : ""),
+      nodeName,
       id: preset.id,
       label: preset.label,
     }],
@@ -181,8 +183,14 @@ export function gatewayModelView(route) {
 export async function gatewayView(scope = currentScope()) {
   const routes = await allAutoRoutes(scope);
   const stats = gatewayRouteStats(scope);
+  const nodes = new Map(availableNodesView(scope).nodes.map((node) => [node.id, node.name]));
   return {
     keys: gatewayKeys(scope),
+    activeNode: activeNodeMeta(scope),
+    nodeStats: gatewayNodeStats(scope).map((stat) => ({
+      ...stat,
+      nodeName: nodes.get(stat.nodeId) ?? (stat.nodeId === "" ? "在线模型" : stat.nodeId),
+    })),
     models: routes.map((route) => ({
       ...gatewayModelView(route),
       stats: stats[route.id] ?? null,

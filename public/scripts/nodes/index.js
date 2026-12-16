@@ -1,6 +1,6 @@
 // 计算节点设置：管理员维护远程 iGPU Draw 节点，保存后刷新模型目录。
 //
-// 节点令牌只在创建或更换时提交；编辑时留空表示保留服务端已保存的令牌。
+// 节点服务令牌只在创建或更换时提交；编辑时留空表示保留服务端已保存的令牌。
 
 import { getJson, postJson } from "../core/api.js";
 import { formatBytes } from "../core/format.js";
@@ -13,6 +13,9 @@ const status = document.getElementById("nodesStatus");
 const refreshButton = document.getElementById("nodesRefresh");
 
 let nodes = [];
+let users = [];
+let serviceToken = "";
+let serviceOwner = null;
 let activeNodeId = "local";
 let editingId = null;
 let busy = false;
@@ -37,6 +40,7 @@ let saveButton;
 let testButton;
 let cancelButton;
 let linkTokenSection;
+let serviceTokenSection;
 let listSection;
 let editTransport = "";
 let pendingLink = null;
@@ -97,7 +101,7 @@ function buildForm() {
   const head = create("div", "nodes-form-head");
   const copy = create("div", "nodes-form-copy");
   formTitle = create("strong", "", "添加节点");
-  formHint = create("p", "hint", "填写运行 iGPU Draw 的另一台设备地址与网关令牌。");
+  formHint = create("p", "hint", "填写运行 iGPU Draw 的另一台设备地址与节点服务令牌。");
   copy.append(formTitle, formHint);
   head.append(copy);
   card.append(head);
@@ -120,7 +124,7 @@ function buildForm() {
   tokenInput = create("input");
   tokenInput.type = "password";
   tokenInput.name = "token";
-  tokenInput.placeholder = "节点网关令牌";
+  tokenInput.placeholder = "节点服务令牌";
   tokenInput.autocomplete = "off";
 
   transportSelect = create("select");
@@ -165,11 +169,11 @@ function buildForm() {
     "直连需要协调端能访问节点；反向连接由节点主动连出，适合 NAT 或私有网络。",
   );
   baseUrlField = field("服务地址", baseUrlInput);
-  tokenField = field("节点令牌", secretField(tokenInput));
+  tokenField = field("节点服务令牌", secretField(tokenInput));
   directHint = create(
     "p",
     "hint nodes-form-hint",
-    "节点令牌使用远程设备的网关令牌：先在远程设备的「设置 → 网关」中创建并复制网关令牌，再粘贴到这里；不要填写当前协调端自己的令牌。",
+    "节点令牌使用远程设备的节点服务令牌：在远程设备「设置 → 节点管理」的「本机节点服务令牌」中复制后粘贴到这里；不要填写网关令牌。",
   );
 
   form.append(
@@ -205,8 +209,9 @@ function buildForm() {
   card.append(form);
   linkTokenSection = create("section", "nodes-link-card");
   linkTokenSection.hidden = true;
+  serviceTokenSection = create("section", "nodes-link-card nodes-service-card");
   listSection = create("section", "nodes-list-section");
-  body.append(card, linkTokenSection, listSection);
+  body.append(card, serviceTokenSection, linkTokenSection, listSection);
 }
 
 function resetForm() {
@@ -217,7 +222,7 @@ function resetForm() {
   baseUrlInput.value = "";
   tokenInput.value = "";
   tokenInput.type = "password";
-  tokenInput.placeholder = "节点网关令牌";
+  tokenInput.placeholder = "节点服务令牌";
   tokenInput.required = false;
   tokenToggle.textContent = "显示";
   enabledInput.checked = true;
@@ -263,12 +268,12 @@ function renderFormState() {
       : "反向连接不需要填写远程地址和令牌：保存后会生成协调端地址与连接令牌，在远程设备的「设置 → 运行设置 → 本机反向连接」中填写并保存即可连接。";
   } else {
     formHint.textContent = editing
-      ? "节点令牌可直接查看、复制或替换；保存或刷新后同步远程模型。"
-      : "填写远程设备地址，并粘贴远程设备「设置 → 网关」中创建的网关令牌。";
+      ? "节点服务令牌可直接查看、复制或替换；保存或刷新后同步远程模型。"
+      : "填写远程设备地址，并粘贴远程设备「设置 → 节点管理」中的节点服务令牌。";
   }
   baseUrlField.hidden = link;
   tokenField.hidden = link && !(editing && editTransport === "link");
-  tokenField.firstElementChild.textContent = link ? "连接令牌" : "节点令牌";
+  tokenField.firstElementChild.textContent = link ? "连接令牌" : "节点服务令牌";
   tokenInput.readOnly = link;
   directHint.hidden = link;
   linkHint.hidden = !link;
@@ -277,7 +282,7 @@ function renderFormState() {
   if (link) {
     tokenInput.placeholder = "连接令牌";
   } else {
-    tokenInput.placeholder = editing ? "留空保留当前令牌" : "远程设备「设置 → 网关」创建的令牌";
+    tokenInput.placeholder = editing ? "留空保留当前令牌" : "远程设备「设置 → 节点管理」中的节点服务令牌";
   }
   tokenInput.required = !link && !editing;
   cancelButton.hidden = !editing;
@@ -417,12 +422,12 @@ function buildNodeCard(node) {
       const token = typeof node.token === "string" ? node.token : "";
       const copyToken = makeButton("复制令牌", "ghost tiny", () => {
         if (token === "") {
-          setStatus("该节点尚未保存节点令牌");
+          setStatus("该节点尚未保存节点服务令牌");
           return;
         }
-        copyText(token, "节点令牌");
+        copyText(token, "节点服务令牌");
       });
-      copyToken.title = token === "" ? "尚未保存节点令牌" : "复制已保存的节点令牌";
+      copyToken.title = token === "" ? "尚未保存节点服务令牌" : "复制已保存的节点服务令牌";
       actions.append(copyToken);
     }
     const remove = makeButton("删除", "ghost tiny danger-text", () => {
@@ -483,8 +488,76 @@ function buildNodeCard(node) {
     }
     card.append(presets);
   }
+  if (!local) {
+    card.append(buildGrantSection(node));
+  }
   return card;
 }
+
+function memberUsers() {
+  return users.filter((user) => user.role !== "admin" && user.disabled !== true);
+}
+
+async function saveNodeGrants(node, checkboxes) {
+  if (busy) {
+    return;
+  }
+  busy = true;
+  updateBusy();
+  setStatus(`正在保存节点「${node.name}」的授权…`);
+  try {
+    const selected = [...checkboxes]
+      .filter((checkbox) => checkbox.checked)
+      .map((checkbox) => checkbox.value);
+    const payload = await postJson("/api/nodes/grants", { id: node.id, users: selected });
+    applyNodes(payload);
+    render();
+    setStatus(`节点「${node.name}」的授权已保存 · ${summaryText()}`);
+    document.dispatchEvent(new CustomEvent("model-catalog-changed"));
+  } catch (error) {
+    setStatus(`保存节点授权失败：${error.message}`);
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
+function buildGrantSection(node) {
+  const details = create("details", "nodes-grants");
+  const granted = new Set(Array.isArray(node.grants) ? node.grants : []);
+  const members = memberUsers();
+  const summary = create("summary", "", "");
+  summary.append(
+    create("span", "", "成员授权"),
+    create("span", "counter", `${granted.size} 个成员`),
+  );
+  details.append(summary);
+  details.append(create(
+    "p",
+    "hint",
+    "管理员始终可以使用全部节点。成员需要在这里明确授权，授权只决定节点访问，不改变内容库归属。",
+  ));
+  if (members.length === 0) {
+    details.append(create("p", "nodes-empty", "当前没有可授权的成员账号。"));
+    return details;
+  }
+  const list = create("div", "nodes-grant-list");
+  for (const member of members) {
+    const row = create("label", "nodes-grant");
+    const checkbox = create("input");
+    checkbox.type = "checkbox";
+    checkbox.value = member.id;
+    checkbox.checked = granted.has(member.id);
+    row.append(checkbox, create("span", "", member.name));
+    list.append(row);
+  }
+  const save = makeButton("保存授权", "ghost tiny", () => {
+    void saveNodeGrants(node, list.querySelectorAll("input[type=checkbox]"));
+  });
+  details.append(list, save);
+  return details;
+}
+
 
 function copyText(text, label) {
   void navigator.clipboard.writeText(text)
@@ -590,6 +663,73 @@ function renderLinkToken() {
   linkTokenSection.append(actions);
 }
 
+function renderServiceToken() {
+  if (serviceTokenSection === null) {
+    return;
+  }
+  serviceTokenSection.replaceChildren();
+  const head = create("div", "nodes-link-head");
+  const title = create("div", "nodes-link-title");
+  title.append(create("strong", "", "本机节点服务令牌"));
+  title.append(create("span", "nodes-badge", "仅管理员可见"));
+  head.append(title);
+  serviceTokenSection.append(head);
+  serviceTokenSection.append(create(
+    "p",
+    "hint",
+    "其他协调端把本机添加为直连节点时，需要复制这里的节点服务令牌。它不是网关令牌，不能用于 /v1 接口。",
+  ));
+  if (serviceOwner !== null) {
+      serviceTokenSection.append(create("p", "hint", `节点固定执行账号：${serviceOwner.name}。该账号提供节点级执行上下文；模型、工作流与目录按机器共享，协调端请求账号仍保存自己的生成结果。`));
+  }
+  if (serviceToken === "") {
+    serviceTokenSection.append(create("p", "nodes-empty", "正在读取节点服务令牌…"));
+    return;
+  }
+  const row = create("div", "nodes-link-row");
+  row.append(
+    create("span", "field-label", "服务令牌"),
+    create("code", "nodes-link-token", serviceToken),
+    makeButton("复制令牌", "ghost tiny", () => copyText(serviceToken, "节点服务令牌")),
+  );
+  serviceTokenSection.append(row);
+  serviceTokenSection.append(create(
+    "p",
+    "nodes-link-warning",
+    "重新生成后，所有使用旧令牌的直连协调端都会断开，需要重新填写节点服务令牌。反向连接使用独立的连接令牌，不受影响。",
+  ));
+  serviceTokenSection.append(makeButton("重新生成节点服务令牌", "ghost small", () => {
+    void rotateServiceToken();
+  }));
+}
+
+async function rotateServiceToken() {
+  if (busy) {
+    return;
+  }
+  if (!window.confirm("重新生成节点服务令牌？所有使用旧令牌的直连协调端都会断开。")) {
+    return;
+  }
+  busy = true;
+  updateBusy();
+  setStatus("正在重新生成节点服务令牌…");
+  try {
+    const result = await postJson("/api/nodes/service-token", {});
+    if (typeof result.token === "string" && result.token !== "") {
+      serviceToken = result.token;
+    }
+    serviceOwner = result.owner ?? serviceOwner;
+    renderServiceToken();
+    setStatus("节点服务令牌已重新生成");
+  } catch (error) {
+    setStatus(`重新生成节点服务令牌失败：${error.message}`);
+  } finally {
+    busy = false;
+    updateBusy();
+  }
+}
+
+
 function renderList() {
   if (listSection === null) {
     return;
@@ -628,6 +768,7 @@ function updateBusy() {
 
 function render() {
   renderFormState();
+  renderServiceToken();
   renderLinkToken();
   renderList();
   updateBusy();
@@ -665,8 +806,15 @@ async function load() {
   setStatus("正在读取计算节点…");
   render();
   try {
-    const payload = await getJson("/api/nodes");
+    const [payload, userPayload, tokenPayload] = await Promise.all([
+      getJson("/api/nodes"),
+      getJson("/api/users"),
+      getJson("/api/nodes/service-token"),
+    ]);
     nodes = Array.isArray(payload.nodes) ? payload.nodes : [];
+    users = Array.isArray(userPayload.users) ? userPayload.users : [];
+    serviceToken = typeof tokenPayload.token === "string" ? tokenPayload.token : "";
+    serviceOwner = tokenPayload.owner ?? null;
     if (typeof payload.activeNodeId === "string" && payload.activeNodeId !== "") {
       activeNodeId = payload.activeNodeId;
     }
@@ -803,7 +951,7 @@ async function saveNode() {
   }
   if (direct && (editingId === null || editTransport !== "direct") && token === "") {
     tokenInput.setAttribute("aria-invalid", "true");
-    setStatus("请填写节点令牌");
+    setStatus("请填写节点服务令牌");
     tokenInput.focus();
     return;
   }

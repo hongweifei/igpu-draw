@@ -1,12 +1,12 @@
 // 反向链路客户端：内网节点主动向协调者轮询并执行请求，不开放入站端口。
 //
-// 由运行设置中的协调端地址与连接令牌启用；每个请求都在本机用第一个启用的
-// 管理员账号执行，作业与直连节点接口保持同一套语义。
+// 由运行设置中的协调端地址与连接令牌启用；每个请求都使用固定的节点服务
+// 范围执行，作业与直连节点接口保持同一套语义。
 
 import { withScope } from "../core/scopes.mjs";
-import { db } from "../core/database.mjs";
 import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { nodeAgentRequest } from "./agent.mjs";
+import { nodeServiceScope } from "./service.mjs";
 
 const REQUEST_TIMEOUT_MS = 70000;
 const RECONNECT_MIN_MS = 1000;
@@ -47,16 +47,8 @@ function linkBaseUrl(value) {
   return text;
 }
 
-function adminScope() {
-  const row = db().prepare(
-    "SELECT id FROM users WHERE role = 'admin' AND disabled = 0 ORDER BY created_at, rowid LIMIT 1",
-  ).get();
-  if (row === undefined) {
-    const error = new Error("链路节点没有可用的管理员账号");
-    error.status = 503;
-    throw error;
-  }
-  return { userId: row.id, key: row.id };
+function nodeScope() {
+  return nodeServiceScope();
 }
 
 async function coordinatorRequest(baseUrl, token, pathname, body, controller) {
@@ -112,7 +104,7 @@ export function startNodeLinkClient() {
     let error = "";
     try {
       const url = new URL(request.path, "http://igpu-node-link.invalid");
-      body = await withScope(adminScope(), () => nodeAgentRequest(
+      body = await withScope(nodeScope(), () => nodeAgentRequest(
         request.method,
         url.pathname,
         url.searchParams,

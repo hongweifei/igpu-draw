@@ -69,13 +69,14 @@ function requireJob(id) {
   return job;
 }
 
-export function startJob({ kind, channel, preset, options, run, persist = true }) {
+export function startJob({ kind, channel, preset, options, run, persist = true, nodeId = null }) {
   const scope = currentScope();
   const job = {
     id: randomUUID(),
     scopeKey: scopeKey(scope),
     kind,
     channel,
+    nodeId: nodeId ?? preset.nodeId ?? "local",
     recipe: preset.recipe,
     status: "running",
     error: null,
@@ -133,6 +134,7 @@ export function startJob({ kind, channel, preset, options, run, persist = true }
         const timings = timingSnapshot(job);
         const saved = await queueSaveGeneration({
           channel: job.channel,
+          nodeId: job.nodeId,
           preset,
           options,
           images,
@@ -178,6 +180,7 @@ export function jobView(id, sincePreview = null) {
   return {
     id: job.id,
     kind: job.kind,
+    nodeId: job.nodeId,
     status: job.status,
     error: job.error,
     backend: job.channel,

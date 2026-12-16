@@ -13,6 +13,7 @@ import { catalogView } from "../models/catalog.mjs";
 import { withReadiness } from "../models/readiness.mjs";
 import { cancelNodeJob, fetchNodeInfo, fetchNodeJob, fetchNodeLoras, submitNodeJob } from "./client.mjs";
 import { nodeIdentity } from "./identity.mjs";
+import { nodeGrantUserIds } from "./grants.mjs";
 import { nodeCacheEntry, presetSummary, refreshNodes, remoteNodeViews, requireEnabledNode } from "./registry.mjs";
 import { activeNodeId } from "./active.mjs";
 import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
@@ -91,7 +92,12 @@ export async function localNodeView() {
 }
 
 export async function allNodeViews() {
-  return [await localNodeView(), ...remoteNodeViews({ includeToken: true })];
+  const local = await localNodeView();
+  const remote = remoteNodeViews({ includeToken: true }).map((node) => ({
+    ...node,
+    grants: nodeGrantUserIds(node.id),
+  }));
+  return [local, ...remote];
 }
 
 function localLoraModel(preset, override) {

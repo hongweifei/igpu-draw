@@ -1,11 +1,12 @@
 // 账号级当前节点上下文：每个账号独立保存当前使用的计算节点。
 //
-// 默认使用本机节点；保存的远程节点被删除或停用时自动回退到本机节点。
-// 该上下文只影响当前会话的目录、生成、LoRA 与结果接口，不影响全局网关。
+// 默认使用本机节点；保存的远程节点被删除、停用或取消授权时自动回退。
+// 工作台与网关默认目标都按账号当前节点解析。
 
 import { readDocument, writeDocument } from "../core/documents.mjs";
 import { HttpError } from "../core/http.mjs";
 import { currentScope } from "../core/scopes.mjs";
+import { canUseNode } from "./grants.mjs";
 import { nodeConfig, remoteNodeViews } from "./registry.mjs";
 
 const KIND = "node-context";
@@ -23,9 +24,9 @@ function localNode() {
   };
 }
 
-function availableEntries() {
+function availableEntries(scope = currentScope()) {
   const remote = remoteNodeViews()
-    .filter((node) => node.enabled === true)
+    .filter((node) => node.enabled === true && canUseNode(node.id, scope))
     .map((node) => ({
       id: node.id,
       name: node.name,
@@ -44,7 +45,7 @@ export function activeNodeId(scope = currentScope()) {
     return LOCAL_NODE_ID;
   }
   const node = nodeConfig(id);
-  if (node !== null && node.enabled === true) {
+  if (node !== null && node.enabled === true && canUseNode(id, scope)) {
     return id;
   }
   writeDocument(KIND, NAME, { id: LOCAL_NODE_ID }, { scope });
@@ -53,7 +54,7 @@ export function activeNodeId(scope = currentScope()) {
 
 export function activeNodeMeta(scope = currentScope()) {
   const id = activeNodeId(scope);
-  const entry = availableEntries().find((node) => node.id === id) ?? localNode();
+  const entry = availableEntries(scope).find((node) => node.id === id) ?? localNode();
   return {
     id: entry.id,
     name: entry.name,
@@ -66,7 +67,7 @@ export function activeNodeMeta(scope = currentScope()) {
 export function availableNodesView(scope = currentScope()) {
   return {
     activeNodeId: activeNodeId(scope),
-    nodes: availableEntries(),
+    nodes: availableEntries(scope),
   };
 }
 
@@ -79,6 +80,9 @@ export function setActiveNode(id, scope = currentScope()) {
     const node = nodeConfig(wanted);
     if (node === null || node.enabled !== true) {
       throw new HttpError(400, "计算节点不存在或已停用");
+    }
+    if (!canUseNode(wanted, scope)) {
+      throw new HttpError(403, "当前账号没有该计算节点的使用权限");
     }
   }
   writeDocument(KIND, NAME, { id: wanted }, { scope });

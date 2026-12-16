@@ -1,11 +1,13 @@
 // 自定义模型预设：把任意已安装权重接入目录、参数面板与生成后端。
 //
-// 配置按账号保存在 SQLite 的 documents 表中。每个通道只接受该后端真正能消费的字段，
-// 文件路径必须位于对应模型根目录内；ComfyUI 工作流必须是工作流库中的名称。
+// 配置按机器保存在 SQLite 的 documents 表中，定义属于当前机器并供所有账号共享。
+// 每个通道只接受该后端真正能消费的字段，文件路径必须位于对应模型根目录内；
+// ComfyUI 工作流必须是当前机器工作流库中的名称。
 
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { listDocuments, replaceDocuments } from "../core/documents.mjs";
+import { machineScope } from "../core/scopes.mjs";
 import { cleanText } from "../core/util.mjs";
 import { engineCompatible, findEngine } from "../engines/registry.mjs";
 import { workflowExists } from "../workflows/index.mjs";
@@ -21,6 +23,7 @@ function assertChannelHardware(channel) {
 }
 const CHAT_STYLES = new Set(["tags", "natural"]);
 const DOCUMENT_KIND = "custom-model";
+const MACHINE = machineScope();
 
 function integer(value, fallback, minimum, maximum) {
   const number = Number(value);
@@ -226,7 +229,7 @@ function normalize(input, existing = null) {
 }
 
 function readAll() {
-  return listDocuments(DOCUMENT_KIND)
+  return listDocuments(DOCUMENT_KIND, MACHINE)
     .map((item) => item.data)
     .filter((item) => item !== null && typeof item === "object")
     .map((item) => {
@@ -244,7 +247,7 @@ async function writeAll(list) {
     name: item.id,
     data: item,
     ordinal: index,
-  })));
+  })), MACHINE);
 }
 
 export function customPresets() {
