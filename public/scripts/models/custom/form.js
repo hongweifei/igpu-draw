@@ -287,6 +287,75 @@ export function buildCustomForm() {
     }));
   }
   comfy.append(workflowOnlyFields);
+  const ACCELERATOR_TYPES = {
+    tensorrt: [
+      ["sdxl_base", "SDXL Base"],
+      ["sdxl_refiner", "SDXL Refiner"],
+      ["sd1.x", "SD 1.x"],
+      ["sd2.x-768v", "SD 2.x 768 v-prediction"],
+      ["sd3", "SD3"],
+      ["auraflow", "AuraFlow"],
+      ["flux_dev", "FLUX.1 Dev"],
+      ["flux_schnell", "FLUX.1 Schnell"],
+      ["svd", "Stable Video Diffusion"],
+    ],
+    migraphx: [
+      ["sdxl_base", "SDXL Base"],
+      ["sdxl_refiner", "SDXL Refiner"],
+      ["sd1.x", "SD 1.x"],
+      ["sd2.x-768v", "SD 2.x 768 v-prediction"],
+      ["sd3.x", "SD3 / SD3.5"],
+    ],
+  };
+  const acceleratorSection = create("div", "custom-channel-grid");
+  const acceleratorField = customSelect("加速扩展", "accelerator", config.accelerator ?? "", [
+    ["", "不启用扩展加速"],
+    ["tensorrt", "TensorRT（检查点；需先构建引擎）"],
+    ["migraphx", "MIGraphX（检查点；AMD ROCm）"],
+    ["rocm-ninodes", "ROCm Ninodes（AMD ROCm）"],
+  ]);
+  const acceleratorTypeField = customSelect("加速模型类型", "acceleratorModelType", config.acceleratorModelType ?? "", []);
+  const acceleratorContextField = customCheckbox("使用 T5 上下文（SD3.x）", "acceleratorContext", config.acceleratorContext === true);
+  acceleratorSection.append(acceleratorField, acceleratorTypeField, acceleratorContextField);
+  const acceleratorHint = create(
+    "p",
+    "hint",
+    "TensorRT 需要先在 ComfyUI 模型库的加速扩展中为检查点构建引擎；MIGraphX 与 ROCm Ninodes 需要对应扩展已安装。TensorRT 加速模型暂不支持 LoRA。",
+  );
+  acceleratorSection.append(acceleratorHint);
+  comfy.append(acceleratorSection);
+  const acceleratorSelect = acceleratorField.querySelector("select");
+  const acceleratorTypeSelect = acceleratorTypeField.querySelector("select");
+  const syncAccelerator = () => {
+    const accessMode = mode.querySelector("select").value;
+    acceleratorSection.hidden = accessMode === "workflow";
+    if (accessMode === "workflow") {
+      return;
+    }
+    for (const option of acceleratorSelect.options) {
+      const needsCheckpoint = option.value === "tensorrt" || option.value === "migraphx";
+      option.disabled = needsCheckpoint && accessMode !== "checkpoint";
+    }
+    if ((acceleratorSelect.value === "tensorrt" || acceleratorSelect.value === "migraphx") && accessMode !== "checkpoint") {
+      acceleratorSelect.value = "";
+    }
+    const selected = acceleratorSelect.value;
+    const types = ACCELERATOR_TYPES[selected] ?? [];
+    acceleratorTypeSelect.replaceChildren();
+    for (const [value, label] of types) {
+      const option = create("option", "", label);
+      option.value = value;
+      acceleratorTypeSelect.append(option);
+    }
+    acceleratorTypeField.hidden = types.length === 0;
+    if (types.some(([value]) => value === config.acceleratorModelType)) {
+      acceleratorTypeSelect.value = config.acceleratorModelType;
+    } else if (types.length > 0) {
+      acceleratorTypeSelect.value = types[0][0];
+    }
+    acceleratorContextField.hidden = selected !== "migraphx";
+  };
+  acceleratorSelect.addEventListener("change", syncAccelerator);
   const clipInput = components.querySelector("input[name=comfyClip]");
   const vaeInput = components.querySelector("input[name=comfyVae]");
   const renderCompanionDownloads = (group) => {
@@ -401,8 +470,12 @@ export function buildCustomForm() {
     workflowHint.hidden = checkpoint || workflow;
     workflowOnlyFields.hidden = !workflow;
   };
-  mode.querySelector("select").addEventListener("change", syncMode);
+  mode.querySelector("select").addEventListener("change", () => {
+    syncMode();
+    syncAccelerator();
+  });
   syncMode();
+  syncAccelerator();
   form.append(comfy);
 
   const sd = create("fieldset", "custom-channel");
@@ -494,17 +567,23 @@ export function buildCustomForm() {
         body.textToImage = form.elements.workflowOnlyText.value;
         body.referenceEdit = form.elements.workflowOnlyReference.value;
         body.inpaint = form.elements.workflowOnlyInpaint.value;
-      } else if (accessMode === "checkpoint") {
-        body.checkpoint = form.elements.checkpoint.value;
-        body.inpaint = form.elements.inpaint.value;
       } else {
-        body.unet = form.elements.comfyUnet.value;
-        body.clip = form.elements.comfyClip.value;
-        body.vae = form.elements.comfyVae.value;
-        body.clipType = form.elements.comfyClipType.value.trim();
-        body.textToImage = form.elements.textToImage.value;
-        body.referenceEdit = form.elements.referenceEdit.value;
-        body.inpaint = form.elements.inpaint.value;
+        body.accelerator = form.elements.accelerator.value;
+        body.acceleratorModelType = form.elements.acceleratorModelType.value;
+        body.acceleratorContext = form.elements.acceleratorContext.checked;
+        body.acceleratorEngine = config.acceleratorEngine ?? "";
+        if (accessMode === "checkpoint") {
+          body.checkpoint = form.elements.checkpoint.value;
+          body.inpaint = form.elements.inpaint.value;
+        } else {
+          body.unet = form.elements.comfyUnet.value;
+          body.clip = form.elements.comfyClip.value;
+          body.vae = form.elements.comfyVae.value;
+          body.clipType = form.elements.comfyClipType.value.trim();
+          body.textToImage = form.elements.textToImage.value;
+          body.referenceEdit = form.elements.referenceEdit.value;
+          body.inpaint = form.elements.inpaint.value;
+        }
       }
     } else if (channel === "sd-cpp") {
       body.recipe = form.elements.recipe.value;

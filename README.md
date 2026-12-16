@@ -62,7 +62,7 @@ A local-first image generation workbench. It brings models, LoRAs, inference eng
 - **内容库**：持久化图片与视频结果，按账号与年/月/日分层存放，跨节点共享同一账号的内容库；支持提示词、模型与通道搜索，按时间、耗时或尺寸排序，按媒体类型与通道筛选；显示总数与分页，并支持批量收藏、移入或移出私密空间与删除。详情查看、NSFW 标记与创作画布共用同一套媒体舞台。结果详情分别显示总用时、排队、下载、模型加载、生成与保存耗时，旧结果只显示总用时。远程节点执行产生的 ComfyUI 输出、参考图上传与历史记录在结果取回后清理，不写入节点的内容库。
 - **引擎管理**：引擎安装、路径解析、版本识别、最新版本检查、自动更新、状态探测、模型装载与卸载、VigenFlow 权重准备。ComfyUI 的版本显示为本机版本，更新由 ComfyUI Desktop 管理；Ryzen AI 识别 AMD 官方安装并按需运行。
 - **资源监控**：统一内存、专用显存、共享显存与处理器占用。
-- **ComfyUI 加速扩展**：模型管理中的 ComfyUI 分区集中展示 Nunchaku、TensorRT、ROCm Ninodes、xDiT for ComfyUI、MIGraphX、VisionPlaid 与 SageAttention。可安装扩展从 GitHub codeload 按分支下载 tar.gz 归档到 ComfyUI 的 `custom_nodes`，用 ComfyUI 的 Python 安装 `requirements.txt`，仅在 ComfyUI 原本运行中时才停止并重新启动，仅管理员可以操作。Nunchaku 按 CUDA/ROCm 后端安装对应插件与 wheel；TensorRT 仅支持 CUDA（Windows/Linux），安装后仍需在 ComfyUI 工作流中为每个模型构建 TensorRT 引擎；ROCm Ninodes 支持 ROCm（Windows/Linux）；xDiT for ComfyUI 面向多 GPU，仅支持 Linux 上的 CUDA/ROCm，pip 可能从 git URL 安装 xfuser；MIGraphX 仅支持 ROCm Linux，需要先手动安装系统 `migraphx`（例如 `sudo apt install migraphx`），启动 ComfyUI 时会自动注入 `/opt/rocm/lib` 与 `MIGRAPHX_MLIR_USE_SPECIFIC_OPS=attention`。VisionPlaid 是阿里云函数计算 FunArt 云端托管引擎，没有本地插件；SageAttention 复用 ComfyUI 内置 `comfy_kitchen` 与 `--use-ck-attention`（运行设置中的「ComfyUI CK（SageAttention）」），不自动安装独立 wheel。
+- **ComfyUI 加速扩展**：模型管理中的 ComfyUI 分区集中展示 Nunchaku、TensorRT、ROCm Ninodes、xDiT for ComfyUI、MIGraphX 与 SageAttention。可安装扩展从 GitHub codeload 按分支下载 tar.gz 归档到 ComfyUI 的 `custom_nodes`，用 ComfyUI 的 Python 安装 `requirements.txt`，仅在 ComfyUI 原本运行中时才停止并重新启动，仅管理员可以操作。Nunchaku 按 CUDA/ROCm 后端安装对应插件与 wheel，并在模型库内置官方量化模型与 Z-Image Turbo 自动接入；TensorRT 仅支持 CUDA（Windows/Linux），可从已安装检查点一键构建引擎并创建加速模型；ROCm Ninodes 支持 ROCm（Windows/Linux），可从检查点一键创建使用 ROCm 采样器与 VAE 的加速模型；xDiT for ComfyUI 面向多 GPU，仅支持 Linux 上的 CUDA/ROCm，模型通过 Hugging Face 仓库 ID 在 xDiT 工作流中加载；MIGraphX 仅支持 ROCm Linux，需要先手动安装系统 `migraphx`（例如 `sudo apt install migraphx`），可从兼容检查点一键创建加速模型，启动 ComfyUI 时会自动注入 `/opt/rocm/lib` 与 `MIGRAPHX_MLIR_USE_SPECIFIC_OPS=attention`；SageAttention 复用 ComfyUI 内置 `comfy_kitchen` 与 `--use-ck-attention`，可在扩展卡片中一键启用或停用，不需要安装独立 wheel。
 
 ### 架构
 
@@ -439,8 +439,10 @@ TheNoise 安装会读取当前显卡的 PCI 标识（Linux 优先读取 KFD 拓�
 | GET | `/api/models/comfyui` | ComfyUI Manager 模型目录、工作流模板依赖、Nunchaku 官方模型与下载状态 |
 | GET | `/api/models/comfyui/companions` | 按工作流模板匹配组件模型的 CLIP、VAE、LoRA 与默认采样参数 |
 | POST | `/api/models/comfyui/install` | 安装 ComfyUI 模型目录或工作流模板依赖（管理员） |
-| GET | `/api/models/comfyui/extensions` | ComfyUI 加速扩展列表、兼容性与安装状态 |
+| GET | `/api/models/comfyui/extensions` | ComfyUI 加速扩展列表、兼容性、安装状态、SageAttention 状态与模型接入目标 |
 | POST | `/api/models/comfyui/extensions/install` | 安装指定 ComfyUI 加速扩展（管理员） |
+| POST | `/api/models/comfyui/extensions/attention` | 一键启用或停用 SageAttention（管理员，必要时重启 ComfyUI） |
+| POST | `/api/models/comfyui/extensions/model` | 创建加速模型或构建 TensorRT 引擎并创建模型（管理员） |
 | GET | `/api/models/files` | 按根目录分页搜索模型文件 |
 | GET | `/api/models/ryzenai` | Ryzen AI 官方权重缓存状态 |
 | POST | `/api/models/ryzenai/install` | 下载、续传或校验官方权重 |
@@ -609,7 +611,7 @@ curl http://127.0.0.1:8765/v1/images/generations \
 - **Content library**: persistent image and video results stored per account by year/month/day, with prompt, model, and channel search; sorting by time, duration, or size; media and channel filters; total counts and pagination; and bulk favorite, private-space, and delete actions. The detail viewer, NSFW flags, and creation canvas share the same media stage. Result details separate total, queue, download, model-load, generation, and save time; older results show the total only.
 - **Engine management**: installation, path resolution, version detection, latest-release checks, updates, status probing, model load and unload, and VigenFlow weight preparation. ComfyUI shows its local version and is updated through ComfyUI Desktop; Ryzen AI detects the AMD installation and runs on demand.
 - **Resource monitoring**: unified memory, dedicated GPU memory, shared GPU memory, and CPU usage.
-- **ComfyUI acceleration extensions**: the ComfyUI section of model management lists Nunchaku, TensorRT, ROCm Ninodes, xDiT for ComfyUI, MIGraphX, VisionPlaid, and SageAttention. Installable extensions download a branch tar.gz from GitHub codeload into ComfyUI `custom_nodes`, install `requirements.txt` with ComfyUI's Python, and stop/restart ComfyUI only when it was already running; installation is admin-only. Nunchaku installs the CUDA or ROCm plugin and matching runtime; TensorRT is CUDA-only on Windows/Linux and still needs per-model engine builds inside ComfyUI workflows; ROCm Ninodes is ROCm-only on Windows/Linux; xDiT for ComfyUI targets multi-GPU setups on Linux CUDA/ROCm and may install xfuser from a git URL; MIGraphX is ROCm Linux only and requires system `migraphx` (for example `sudo apt install migraphx`), with ComfyUI launch automatically adding `/opt/rocm/lib` to `PYTHONPATH` and setting `MIGRAPHX_MLIR_USE_SPECIFIC_OPS=attention`. VisionPlaid is Alibaba Cloud Function Compute FunArt managed cloud engine with no local plugin; SageAttention uses ComfyUI's built-in `comfy_kitchen` and `--use-ck-attention` (the "ComfyUI CK（SageAttention）" runtime attention option) instead of an automatic standalone wheel install.
+- **ComfyUI acceleration extensions**: the ComfyUI section of model management lists Nunchaku, TensorRT, ROCm Ninodes, xDiT for ComfyUI, MIGraphX, and SageAttention. Installable extensions download a branch tar.gz from GitHub codeload into ComfyUI `custom_nodes`, install `requirements.txt` with ComfyUI's Python, and stop/restart ComfyUI only when it was already running; installation is admin-only. Nunchaku installs the CUDA or ROCm plugin and matching runtime and ships the official quantized model catalog plus Z-Image Turbo auto configuration; TensorRT is CUDA-only on Windows/Linux and can build an engine from an installed checkpoint and create an accelerated model in one action; ROCm Ninodes is ROCm-only on Windows/Linux and can create checkpoint models using ROCm samplers and VAE decode; xDiT for ComfyUI targets multi-GPU setups on Linux CUDA/ROCm and loads models by Hugging Face repository ID in xDiT workflows; MIGraphX is ROCm Linux only and requires system `migraphx` (for example `sudo apt install migraphx`), can create accelerated models from compatible checkpoints, and launches ComfyUI with `/opt/rocm/lib` in `PYTHONPATH` and `MIGRAPHX_MLIR_USE_SPECIFIC_OPS=attention`; SageAttention uses ComfyUI's built-in `comfy_kitchen` and `--use-ck-attention` with a one-click enable or disable action in the extension card and needs no standalone wheel.
 
 ### Architecture
 
@@ -942,8 +944,10 @@ Accounts, per-account active compute nodes, sessions, online models, node grants
 | GET | `/api/models/comfyui` | ComfyUI Manager catalog, workflow template dependencies, Nunchaku official models, and download state |
 | GET | `/api/models/comfyui/companions` | Match CLIP, VAE, LoRA, and default sampling values from workflow template metadata |
 | POST | `/api/models/comfyui/install` | Install a ComfyUI catalog or workflow template dependency (admin) |
-| GET | `/api/models/comfyui/extensions` | ComfyUI acceleration extensions, compatibility, and install state |
+| GET | `/api/models/comfyui/extensions` | ComfyUI acceleration extensions, compatibility, install state, SageAttention state, and model targets |
 | POST | `/api/models/comfyui/extensions/install` | Install a ComfyUI acceleration extension by id (admin) |
+| POST | `/api/models/comfyui/extensions/attention` | Enable or disable SageAttention in one action (admin; restarts ComfyUI when needed) |
+| POST | `/api/models/comfyui/extensions/model` | Create an accelerated model or build a TensorRT engine and create the model (admin) |
 | GET | `/api/models/files` | Paginated, searchable model files by root |
 | GET | `/api/models/ryzenai` | Ryzen AI official weight cache status |
 | POST | `/api/models/ryzenai/install` | Download, resume, or verify official weights |

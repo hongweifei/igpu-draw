@@ -50,14 +50,6 @@ export function extensionAvailability(entry, context) {
   const platform = context.platform;
   const backend = context.backend ?? "unknown";
 
-  if (entry.kind === "cloud" || entry.reason) {
-    return {
-      supported: false,
-      blocked: false,
-      reason: entry.reason ?? "该扩展仅云端提供，不支持本地安装",
-      manualInstruction: "",
-    };
-  }
   if (context.homeAvailable !== true) {
     return {
       supported: false,
@@ -88,18 +80,10 @@ export function extensionAvailability(entry, context) {
     if (context.comfyKitchen === true) {
       return { supported: true, blocked: false, reason: "", manualInstruction: "" };
     }
-    if (context.sageAttention === true) {
-      return {
-        supported: false,
-        blocked: false,
-        reason: "已检测到独立 sageattention 包，但上游文档建议改用 ComfyUI 内置 comfy_kitchen 与 --use-ck-attention；请升级 ComfyUI，不要单独安装 wheel",
-        manualInstruction: "",
-      };
-    }
     return {
       supported: false,
       blocked: false,
-      reason: "当前 ComfyUI Python 未检测到 comfy_kitchen，无法使用 CK 注意力；请升级 ComfyUI，不要安装独立 SageAttention wheel",
+      reason: "当前 ComfyUI 未提供内置 comfy_kitchen，无法启用 SageAttention 的 CK 注意力；请升级 ComfyUI",
       manualInstruction: "",
     };
   }

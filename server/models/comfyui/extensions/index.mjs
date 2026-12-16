@@ -17,10 +17,12 @@ import {
 import path from "node:path";
 import * as comfyui from "../../../backends/comfyui.mjs";
 import { HttpError } from "../../../core/http.mjs";
+import { runtimeSettings, saveRuntimeSettings } from "../../../core/runtime-settings.mjs";
 import { engineHome } from "../../../engines/registry.mjs";
 import { activeJobView } from "../../../generation/jobs.mjs";
 import { nunchakuStatus, startNunchakuInstall } from "../../nunchaku.mjs";
 import { EXTENSIONS, codeloadArchiveUrl, extensionById } from "./catalog.mjs";
+import { modelIntegrationView, modelTaskRunning, startExtensionModelAction } from "./models.mjs";
 import {
   backendFromTorch,
   backendLabel,
@@ -134,7 +136,6 @@ function pythonInfoScript() {
     " except Exception:",
     "  return False",
     "info['comfy_kitchen'] = has_module('comfy_kitchen')",
-    "info['sageattention'] = has_module('sageattention')",
     "print(json.dumps(info))",
   ].join("\n");
 }
@@ -181,12 +182,6 @@ function entryStatusText(entry, availability, installed, install) {
   }
   if (install.error) {
     return "上次安装失败";
-  }
-  if (entry.kind === "attention") {
-    if (installed) {
-      return "已就绪：ComfyUI CK 注意力可用（comfy_kitchen）";
-    }
-    return `不支持：${availability.reason}`;
   }
   if (installed) {
     return "已安装";
@@ -245,6 +240,16 @@ function extensionEntryView(entry, context, home, migraphx) {
       manual: entry.prerequisite.manual,
     };
   const install = installStateFor(installState, entry.id);
+  const attentionEnabled = entry.kind === "attention"
+    && availability.supported
+    && context.attentionMode === "ck";
+  const statusText = entry.kind === "attention"
+    ? attentionEnabled
+      ? "已启用：ComfyUI CK（SageAttention）"
+      : availability.supported
+        ? "可启用：ComfyUI CK（SageAttention）"
+        : `不支持：${availability.reason}`
+    : entryStatusText(entry, availability, installed, install);
   return {
     id: entry.id,
     label: entry.label,
@@ -261,11 +266,16 @@ function extensionEntryView(entry, context, home, migraphx) {
     ...(entry.kind === "attention"
       ? {
         comfyKitchen: context.comfyKitchen === true,
-        sageAttention: context.sageAttention === true,
+        attention: {
+          manageable: true,
+          enabled: attentionEnabled,
+          mode: context.attentionMode,
+          comfyKitchen: context.comfyKitchen === true,
+        },
       }
       : {}),
     install,
-    status: entryStatusText(entry, availability, installed, install),
+    status: statusText,
   };
 }
 
@@ -287,14 +297,33 @@ export async function comfyuiExtensionsStatus() {
         ? `无法检测 ComfyUI 的 PyTorch 后端：${info.error}`
         : "当前 ComfyUI Python 未检测到 CUDA 或 ROCm PyTorch 后端"
       : "";
+  const attentionSetting = runtimeSettings().comfyui.attention;
+  const attentionMode = attentionSetting === "ck" && (backend === "cuda" || backend === "rocm")
+    ? "ck"
+    : attentionSetting === "pytorch"
+      ? "pytorch"
+      : "auto";
   const context = {
     homeAvailable: home !== "",
     backend,
     platform,
     comfyKitchen: info.comfy_kitchen === true,
-    sageAttention: info.sageattention === true,
+    attentionMode,
     prerequisiteAvailable: migraphx.available,
   };
+  const entries = await Promise.all(EXTENSIONS.map(async (entry) => {
+    const view = entry.adapter === "nunchaku"
+      ? nunchakuEntryView(entry, nunchaku)
+      : extensionEntryView(entry, context, home, migraphx);
+    return {
+      ...view,
+      model: modelIntegrationView(entry, {
+        home,
+        installed: view.installed === true,
+        supported: view.supported === true,
+      }),
+    };
+  }));
   return {
     comfyuiHome: home,
     comfyuiRunning: runtime.running === true,
@@ -304,10 +333,9 @@ export async function comfyuiExtensionsStatus() {
     backendLabel: backendLabel(backend),
     platform,
     platformLabel: platformLabel(platform),
+    attentionMode,
     reason,
-    entries: await Promise.all(EXTENSIONS.map((entry) => entry.adapter === "nunchaku"
-      ? nunchakuEntryView(entry, nunchaku)
-      : extensionEntryView(entry, context, home, migraphx))),
+    entries,
   };
 }
 
@@ -413,6 +441,9 @@ export async function startExtensionInstall(input = {}) {
   if (entry === null) {
     throw new HttpError(400, `未知的 ComfyUI 加速扩展：${id}`);
   }
+  if (modelTaskRunning()) {
+    throw new HttpError(409, "已有加速模型任务正在运行，请稍候");
+  }
   if (installState.running) {
     if (installState.id === id) {
       return comfyuiExtensionsStatus();
@@ -464,5 +495,79 @@ export async function startExtensionInstall(input = {}) {
       pythonInfoCache.clear();
       setState({ running: false, finishedAt: Date.now() });
     });
+  return comfyuiExtensionsStatus();
+}
+
+export async function setExtensionAttention(input = {}) {
+  const enabled = input?.enabled === true;
+  const status = await comfyuiExtensionsStatus();
+  const view = status.entries.find((entry) => entry.id === "sage-attention");
+  if (view === undefined) {
+    throw new HttpError(400, "未找到 SageAttention 扩展");
+  }
+  if (installState.running || modelTaskRunning()) {
+    throw new HttpError(409, "已有扩展安装或加速模型任务正在运行，请稍后切换注意力实现");
+  }
+  if (enabled && view.supported !== true) {
+    throw new HttpError(422, view.reason || "当前环境不支持 SageAttention");
+  }
+  const current = runtimeSettings();
+  const attention = enabled ? "ck" : "auto";
+  if (current.comfyui.attention === attention) {
+    return status;
+  }
+  if (status.comfyuiRunning && activeJobView() !== null) {
+    throw new HttpError(409, "有生成作业正在运行，请先停止作业再切换注意力实现");
+  }
+  saveRuntimeSettings({
+    ...current,
+    comfyui: { ...current.comfyui, attention },
+  });
+  if (status.comfyuiRunning) {
+    comfyui.stop();
+    try {
+      await comfyui.start();
+    } catch (error) {
+      throw new HttpError(502, `注意力实现已保存，但 ComfyUI 重启失败：${error.message}`);
+    }
+  }
+  return comfyuiExtensionsStatus();
+}
+
+export async function startExtensionModel(input = {}) {
+  const id = typeof input?.extensionId === "string" ? input.extensionId.trim() : "";
+  if (id === "") {
+    throw new HttpError(400, "缺少加速扩展标识");
+  }
+  const entry = extensionById(id);
+  if (entry === null) {
+    throw new HttpError(400, `未知的 ComfyUI 加速扩展：${id}`);
+  }
+  if (installState.running) {
+    const active = extensionById(installState.id);
+    throw new HttpError(409, `已有扩展正在安装：${active?.label ?? installState.id}`);
+  }
+  if (modelTaskRunning()) {
+    throw new HttpError(409, "已有加速模型任务正在运行，请稍候");
+  }
+  const status = await comfyuiExtensionsStatus();
+  const view = status.entries.find((item) => item.id === id);
+  if (view === undefined) {
+    throw new HttpError(400, `未知的 ComfyUI 加速扩展：${id}`);
+  }
+  if (view.installed !== true) {
+    throw new HttpError(422, `${entry.label} 尚未安装`);
+  }
+  if (view.supported !== true) {
+    throw new HttpError(422, view.reason || `${entry.label} 不支持当前环境`);
+  }
+  if (view.blocked === true) {
+    const manual = view.manualInstruction === "" ? "" : `；${view.manualInstruction}`;
+    throw new HttpError(422, `${view.reason}${manual}`);
+  }
+  if (entry.id === "tensorrt" && activeJobView() !== null) {
+    throw new HttpError(409, "有生成作业正在运行，请先停止作业再构建 TensorRT 引擎");
+  }
+  await startExtensionModelAction(entry, input, { home: status.comfyuiHome });
   return comfyuiExtensionsStatus();
 }

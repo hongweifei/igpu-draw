@@ -25,7 +25,9 @@ import { killTree, portOwnerPid } from "../engines/processes.mjs";
 import { sleep } from "../core/util.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
 import { applyLoras, resolveLoraFiles } from "./comfyui-lora.mjs";
+import { applyMIGraphX, applyRocmNinodes, applyTensorRTLoader } from "./comfyui-acceleration.mjs";
 import { cleanupComfyFiles, deleteComfyHistory } from "./comfyui-cleanup.mjs";
+import { resolveTensorRTEngine } from "../models/comfyui/extensions/tensorrt-store.mjs";
 import { extensionById } from "../models/comfyui/extensions/catalog.mjs";
 import { extensionLaunchEnv } from "../models/comfyui/extensions/runtime.mjs";
 
@@ -386,6 +388,10 @@ async function resolveLoras(loras) {
   return resolveLoraFiles(loras, names);
 }
 
+export function apiRequest(route, body, timeoutMs = 120000) {
+  return request(route, body, timeoutMs);
+}
+
 async function request(route, body, timeoutMs = 120000) {
   const response = await fetch(BASE + route, {
     method: body === undefined ? "GET" : "POST",
@@ -666,8 +672,29 @@ async function runWorkflow(template, values, context, clientId) {
     }
   }
   applyGgufLoaders(workflow, meta, values);
+  if (values.accelerator === "tensorrt" && (values.loras ?? []).length > 0) {
+    throw new Error("TensorRT 加速模型暂不支持 LoRA");
+  }
   const modelOutput = applyLoras(workflow, meta, values.loras ?? []);
-  applyEasyCache(workflow, modelOutput.model, readLaunchConfig().easyCache);
+  let modelSource = modelOutput.model;
+  if (values.accelerator === "rocm-ninodes") {
+    applyRocmNinodes(workflow);
+  } else if (values.accelerator === "tensorrt") {
+    const engine = resolveTensorRTEngine({
+      checkpoint: typeof values.checkpoint === "string" ? values.checkpoint : "",
+      engine: typeof values.acceleratorEngine === "string" ? values.acceleratorEngine : "",
+    });
+    modelSource = applyTensorRTLoader(workflow, modelSource, engine);
+  } else if (values.accelerator === "migraphx") {
+    modelSource = applyMIGraphX(workflow, modelSource, {
+      modelType: values.acceleratorModelType,
+      batchSize: values.batchSize,
+      width: values.width,
+      height: values.height,
+      context: values.acceleratorContext === true,
+    });
+  }
+  applyEasyCache(workflow, modelSource, readLaunchConfig().easyCache);
 
   if (context.cancelled) {
     throw new Error("作业已取消");
@@ -747,6 +774,10 @@ export async function generate(preset, options, context) {
     referenceImage: null,
     maskImage: null,
     loras,
+    accelerator: typeof config.accelerator === "string" ? config.accelerator : "",
+    acceleratorEngine: typeof config.acceleratorEngine === "string" ? config.acceleratorEngine : "",
+    acceleratorModelType: typeof config.acceleratorModelType === "string" ? config.acceleratorModelType : "",
+    acceleratorContext: config.acceleratorContext === true,
   };
 
   const clientId = randomUUID();

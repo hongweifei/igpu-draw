@@ -7,6 +7,11 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { cleanText } from "../../core/util.mjs";
 import { engineCompatible, findEngine } from "../../engines/registry.mjs";
+import {
+  CHECKPOINT_ACCELERATORS,
+  modelTypeOptions,
+  modelTypeValid,
+} from "../comfyui/extensions/model-meta.mjs";
 import { workflowExists } from "../../workflows/index.mjs";
 
 const CHANNELS = new Set(["comfyui", "thenoise", "sd-cpp", "npu"]);
@@ -68,10 +73,47 @@ function workflowName(value, label) {
   return text;
 }
 
+function applyAccelerator(config, source, { checkpointMode }) {
+  const accelerator = cleanText(source.accelerator, 40);
+  if (accelerator === "") {
+    return config;
+  }
+  if (!CHECKPOINT_ACCELERATORS.has(accelerator)) {
+    throw new Error(`未知的加速扩展：${accelerator}`);
+  }
+  if (accelerator === "rocm-ninodes") {
+    config.accelerator = accelerator;
+    return config;
+  }
+  if (!checkpointMode) {
+    throw new Error("TensorRT 与 MIGraphX 目前只为检查点模型提供加速配置");
+  }
+  const options = modelTypeOptions(accelerator);
+  const requested = cleanText(source.acceleratorModelType, 60);
+  const modelType = requested === "" ? options[0]?.value ?? "" : requested;
+  if (!modelTypeValid(accelerator, modelType)) {
+    throw new Error("加速模型类型不受支持");
+  }
+  config.accelerator = accelerator;
+  config.acceleratorModelType = modelType;
+  if (accelerator === "tensorrt") {
+    const engine = cleanText(source.acceleratorEngine, 300);
+    if (engine !== "") {
+      config.acceleratorEngine = engine;
+    }
+  } else if (source.acceleratorContext === true) {
+    config.acceleratorContext = true;
+  }
+  return config;
+}
+
 function channelConfig(channel, raw) {
   const source = raw.config !== null && typeof raw.config === "object" ? raw.config : raw;
   if (channel === "comfyui") {
     if (source.workflowOnly === true) {
+      if (cleanText(source.accelerator, 40) !== "") {
+        throw new Error("工作流模式不需要配置加速扩展");
+      }
       const textToImage = workflowName(source.textToImage, "文生图工作流");
       if (textToImage === "") {
         throw new Error("工作流模式需要指定 API 工作流");
@@ -95,7 +137,7 @@ function channelConfig(channel, raw) {
       };
       config.referenceEdit = workflowName(source.referenceEdit, "参考图工作流") || "checkpoint-image-to-image.json";
       config.inpaint = workflowName(source.inpaint, "局部重绘工作流") || "checkpoint-inpaint.json";
-      return config;
+      return applyAccelerator(config, source, { checkpointMode: true });
     }
     const unet = loaderName(source.unet, "扩散模型", ["diffusion_models", "unet"]);
     const clip = loaderName(source.clip, "文本编码器", ["text_encoders", "clip"]);
@@ -120,7 +162,7 @@ function channelConfig(channel, raw) {
     if (inpaint !== "") {
       config.inpaint = inpaint;
     }
-    return config;
+    return applyAccelerator(config, source, { checkpointMode: false });
   }
 
   if (channel === "thenoise") {
