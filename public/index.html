@@ -46,60 +46,58 @@
 </div>
 
 <div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-copy">
+        <span class="brand-name">iGPU Draw</span>
+        <span class="brand-sub">LOCAL IMAGE GENERATION</span>
+      </span>
+    </div>
 
-<header class="topbar">
-  <div class="brand">
-    <span class="brand-mark" aria-hidden="true"></span>
-    <span class="brand-copy">
-      <span class="brand-name">iGPU Draw</span>
-      <span class="brand-sub">LOCAL IMAGE GENERATION</span>
-    </span>
-  </div>
+    <div class="profile-switcher">
+      <button class="profile-trigger" id="profileToggle" type="button" aria-haspopup="dialog" aria-expanded="false" title="账号">
+        <span class="profile-mark" aria-hidden="true">U</span>
+        <span class="profile-copy">
+          <strong id="profileUserName">本地用户</strong>
+          <span id="profileScopeName">个人空间</span>
+        </span>
+      </button>
+      <div class="profile-popover" id="profilePopover" hidden></div>
+    </div>
 
-<div class="profile-switcher">
-  <button class="profile-trigger" id="profileToggle" type="button" aria-haspopup="dialog" aria-expanded="false" title="账号">
-    <span class="profile-mark" aria-hidden="true">U</span>
-    <span class="profile-copy">
-      <strong id="profileUserName">本地用户</strong>
-      <span id="profileScopeName">个人空间</span>
-    </span>
-  </button>
-  <div class="profile-popover" id="profilePopover" hidden></div>
-</div>
+    <div class="node-switcher" id="nodeSwitcher">
+      <button class="node-switcher-trigger" id="nodeSwitcherToggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="nodeSwitcherPanel" title="切换计算节点">
+        <span class="node-switcher-dot local" id="nodeSwitcherDot" aria-hidden="true"></span>
+        <span class="node-switcher-copy">
+          <strong id="nodeSwitcherName">本机节点</strong>
+          <span id="nodeSwitcherState">本机</span>
+        </span>
+        <span class="node-switcher-caret" aria-hidden="true">▾</span>
+      </button>
+      <div class="node-switcher-popover" id="nodeSwitcherPanel" role="listbox" aria-label="选择计算节点" hidden></div>
+    </div>
 
-<div class="node-switcher" id="nodeSwitcher">
-  <button class="node-switcher-trigger" id="nodeSwitcherToggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="nodeSwitcherPanel" title="切换计算节点">
-    <span class="node-switcher-dot local" id="nodeSwitcherDot" aria-hidden="true"></span>
-    <span class="node-switcher-copy">
-      <strong id="nodeSwitcherName">本机节点</strong>
-      <span id="nodeSwitcherState">本机</span>
-    </span>
-    <span class="node-switcher-caret" aria-hidden="true">▾</span>
-  </button>
-  <div class="node-switcher-popover" id="nodeSwitcherPanel" role="listbox" aria-label="选择计算节点" hidden></div>
-</div>
-
-<nav class="primary-nav" id="primaryNav" aria-label="工作区">
-  <button class="primary-nav-item active" data-view="create" type="button" aria-current="page" title="创作 · Alt + Shift + 1">创作</button>
-  <button class="primary-nav-item" data-view="library" type="button" title="内容库 · Alt + Shift + 2">内容库<span class="nav-count" id="libraryNavCount" hidden>0</span></button>
-  <button class="primary-nav-item" data-view="workflows" type="button" title="工作流 · Alt + Shift + 3">工作流</button>
-</nav>
-  <div class="topbar-actions">
+    <nav class="primary-nav" id="primaryNav" aria-label="工作区">
+      <button class="primary-nav-item active" data-view="create" type="button" aria-current="page" title="创作 · Alt + Shift + 1">创作</button>
+      <button class="primary-nav-item" data-view="library" type="button" title="内容库 · Alt + Shift + 2">内容库<span class="nav-count" id="libraryNavCount" hidden>0</span></button>
+      <button class="primary-nav-item" data-view="workflows" type="button" title="工作流 · Alt + Shift + 3">工作流</button>
+    </nav>
+    <div class="topbar-actions">
       <button class="icon-button download-button" id="downloadToggle" type="button" title="下载管理器" aria-label="下载管理器" data-admin-only>
         下载<span class="download-badge" id="downloadBadge" hidden>0</span>
       </button>
       <button class="icon-button" id="themeToggle" type="button" title="切换主题" aria-label="切换主题">浅</button>
       <button class="icon-button" id="settingsToggle" type="button" title="设置" aria-label="设置">设置</button>
-    <button class="icon-button" id="inspectorToggle" type="button" title="显示或隐藏控制面板" aria-label="显示或隐藏控制面板" aria-expanded="true">面板</button>
-    <span class="service" id="serviceStatus">
-      <span class="dot" aria-hidden="true"></span>
-      <span id="serviceText">检测后端中</span>
-    </span>
-  </div>
-</header>
+      <button class="icon-button" id="inspectorToggle" type="button" title="显示或隐藏控制面板" aria-label="显示或隐藏控制面板" aria-expanded="true">面板</button>
+      <span class="service" id="serviceStatus">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="serviceText">检测后端中</span>
+      </span>
+    </div>
+  </header>
 
-
-<main class="workspace" id="workspace" data-view="create">
+  <main class="workspace" id="workspace" data-view="create">
 
   <section class="stage">
     <div class="stage-head">
@@ -165,29 +163,29 @@
           <span class="creation-meta" id="creationMeta"></span>
         </div>
         <div class="model-bar" id="creationModelBar">
-    <div class="model-picker" id="modelPicker">
-      <button class="model-picker-trigger" id="modelPickerToggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPickerPanel">
-        <span class="field-label">模型</span>
-        <span class="model-picker-heading">
-          <span class="model-picker-name" id="modelPickerName">读取中…</span>
-          <span class="model-picker-variant" id="modelPickerVariant" hidden></span>
-        </span>
-        <span class="channel-badge" id="channelBadge">—</span>
-        <span class="model-picker-caret" aria-hidden="true">⌄</span>
-      </button>
-      <div class="model-picker-panel" id="modelPickerPanel" hidden>
-        <div class="model-picker-search">
-          <input class="search" id="modelPickerSearch" type="search" placeholder="搜索模型、运行方式或通道" aria-label="搜索模型">
+          <div class="model-picker" id="modelPicker">
+            <button class="model-picker-trigger" id="modelPickerToggle" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPickerPanel">
+              <span class="field-label">模型</span>
+              <span class="model-picker-heading">
+                <span class="model-picker-name" id="modelPickerName">读取中…</span>
+                <span class="model-picker-variant" id="modelPickerVariant" hidden></span>
+              </span>
+              <span class="channel-badge" id="channelBadge">—</span>
+              <span class="model-picker-caret" aria-hidden="true">⌄</span>
+            </button>
+            <div class="model-picker-panel" id="modelPickerPanel" hidden>
+              <div class="model-picker-search">
+                <input class="search" id="modelPickerSearch" type="search" placeholder="搜索模型、运行方式或通道" aria-label="搜索模型">
+              </div>
+              <div class="model-picker-list" id="modelPickerList" role="listbox" aria-label="可用模型"></div>
+              <div class="model-picker-foot">
+                <button class="ghost small" id="modelPickerManage" type="button">管理模型</button>
+                <button class="ghost small" id="modelPickerSite" type="button">模型站点</button>
+              </div>
+            </div>
+          </div>
+          <select id="modelSelect" hidden aria-hidden="true" tabindex="-1"></select>
         </div>
-        <div class="model-picker-list" id="modelPickerList" role="listbox" aria-label="可用模型"></div>
-        <div class="model-picker-foot">
-          <button class="ghost small" id="modelPickerManage" type="button">管理模型</button>
-          <button class="ghost small" id="modelPickerSite" type="button">模型站点</button>
-        </div>
-      </div>
-    </div>
-    <select id="modelSelect" hidden aria-hidden="true" tabindex="-1"></select>
-  </div>
         <div class="creation-canvas-actions">
           <button class="ghost small" id="creationDetails" type="button" aria-pressed="false">详情</button>
           <button class="ghost small" id="creationLibrary" type="button">打开内容库</button>
@@ -204,7 +202,6 @@
           </div>
           <div class="job-track"><span class="job-fill" id="jobFill"></span></div>
         </div>
-
       </div>
     </section>
 
@@ -219,21 +216,20 @@
     </div>
   </section>
 
-    <aside class="inspector" aria-label="控制面板">
-      <div class="inspector-head">
-        <div class="inspector-tabs" id="inspectorTabs" role="tablist" aria-label="控制面板">
-          <button class="tab active" id="tab-compose" data-tab="compose" role="tab" aria-selected="true" aria-controls="panel-compose" title="Alt + 1" type="button">提示词</button>
-          <button class="tab" id="tab-params" data-tab="params" role="tab" aria-selected="false" aria-controls="panel-params" title="Alt + 2" type="button">参数</button>
-          <button class="tab" id="tab-loras" data-tab="loras" role="tab" aria-selected="false" aria-controls="panel-loras" title="Alt + 3" type="button">
-            LoRA<span class="tab-count" id="loraTabCount" hidden>0</span>
-          </button>
-        </div>
-        <button class="icon-button" id="inspectorClose" type="button" title="收起控制面板" aria-label="收起控制面板">×</button>
+  <aside class="inspector" aria-label="控制面板">
+    <div class="inspector-head">
+      <div class="inspector-tabs" id="inspectorTabs" role="tablist" aria-label="控制面板">
+        <button class="tab active" id="tab-compose" data-tab="compose" role="tab" aria-selected="true" aria-controls="panel-compose" title="Alt + 1" type="button">提示词</button>
+        <button class="tab" id="tab-params" data-tab="params" role="tab" aria-selected="false" aria-controls="panel-params" title="Alt + 2" type="button">参数</button>
+        <button class="tab" id="tab-loras" data-tab="loras" role="tab" aria-selected="false" aria-controls="panel-loras" title="Alt + 3" type="button">
+          LoRA<span class="tab-count" id="loraTabCount" hidden>0</span>
+        </button>
       </div>
+      <button class="icon-button" id="inspectorClose" type="button" title="收起控制面板" aria-label="收起控制面板">×</button>
+    </div>
 
-      <div class="inspector-body" id="inspectorBody">
-
-        <section class="inspector-panel active" id="panel-compose" data-panel="compose" role="tabpanel" aria-labelledby="tab-compose">
+    <div class="inspector-body" id="inspectorBody">
+      <section class="inspector-panel active" id="panel-compose" data-panel="compose" role="tabpanel" aria-labelledby="tab-compose">
           <div class="section">
             <h2 class="section-title">创作方式</h2>
             <div class="mode-grid" id="modes" role="tablist" aria-label="创作方式">
@@ -382,47 +378,46 @@
               </label>
               <p class="hint field-hint">根据提示词与 LoRA 名称自动判断；生成后仍可手动修改。</p>
             </div>
-        </div>
-      </section>
-
-      <section class="inspector-panel" id="panel-loras" data-panel="loras" role="tabpanel" aria-labelledby="tab-loras" hidden>
-        <div class="section">
-          <div class="section-head">
-            <h2 class="section-title">LoRA 清单</h2>
-            <span class="section-actions">
-              <span class="counter" id="loraSelectedCounter">0 / 8</span>
-              <button class="ghost tiny" id="loraManage" type="button" title="管理本地与 VigenFlow LoRA">管理</button>
-              <button class="ghost tiny" id="loraSiteOpen" type="button" title="浏览 Civitai 并下载 LoRA">站点</button>
-              <button class="ghost tiny" id="loraRefresh" type="button">刷新</button>
-            </span>
           </div>
-          <p class="lora-source" id="loraSource">尚未选择通道</p>
-          <input class="search" id="loraSearch" type="search" placeholder="搜索名称、触发词或文件">
-        </div>
+        </section>
 
-        <div class="section" id="loraSelectedSection" hidden>
-          <div class="section-head">
-            <h2 class="section-title">已选</h2>
-            <button class="ghost tiny" id="clearLoras" type="button">清空</button>
+        <section class="inspector-panel" id="panel-loras" data-panel="loras" role="tabpanel" aria-labelledby="tab-loras" hidden>
+          <div class="section">
+            <div class="section-head">
+              <h2 class="section-title">LoRA 清单</h2>
+              <span class="section-actions">
+                <span class="counter" id="loraSelectedCounter">0 / 8</span>
+                <button class="ghost tiny" id="loraManage" type="button" title="管理本地与 VigenFlow LoRA">管理</button>
+                <button class="ghost tiny" id="loraSiteOpen" type="button" title="浏览 Civitai 并下载 LoRA">站点</button>
+                <button class="ghost tiny" id="loraRefresh" type="button">刷新</button>
+              </span>
+            </div>
+            <p class="lora-source" id="loraSource">尚未选择通道</p>
+            <input class="search" id="loraSearch" type="search" placeholder="搜索名称、触发词或文件">
           </div>
-          <div class="lora-selected-list" id="loraSelected"></div>
-        </div>
 
-        <div class="section">
-          <h2 class="section-title">可用清单</h2>
-          <div class="lora-list" id="loraList"></div>
-          <button class="ghost small" id="loraMore" type="button" hidden>加载更多</button>
-        </div>
-      </section>
+          <div class="section" id="loraSelectedSection" hidden>
+            <div class="section-head">
+              <h2 class="section-title">已选</h2>
+              <button class="ghost tiny" id="clearLoras" type="button">清空</button>
+            </div>
+            <div class="lora-selected-list" id="loraSelected"></div>
+          </div>
 
-    </div>
+          <div class="section">
+            <h2 class="section-title">可用清单</h2>
+            <div class="lora-list" id="loraList"></div>
+            <button class="ghost small" id="loraMore" type="button" hidden>加载更多</button>
+          </div>
+        </section>
+      </div>
 
-    <footer class="inspector-footer">
-      <p class="run-summary" id="runSummary"></p>
-      <button class="primary generate" id="generate" type="button">开始生成 · 文生图</button>
-      <p class="shortcut">Ctrl + Enter 生成 · Alt + 1–3 切换面板 · Alt + Shift + 1–3 切换页面</p>
-    </footer>
-  </aside>
+      <footer class="inspector-footer">
+        <p class="run-summary" id="runSummary"></p>
+        <button class="primary generate" id="generate" type="button">开始生成 · 文生图</button>
+        <p class="shortcut">Ctrl + Enter 生成 · Alt + 1–3 切换面板 · Alt + Shift + 1–3 切换页面</p>
+      </footer>
+    </aside>
 
   <section class="workflow-page" id="workflowPage"></section>
 </main>

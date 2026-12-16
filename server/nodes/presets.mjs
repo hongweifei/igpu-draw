@@ -6,7 +6,7 @@
 
 import { channelLabel } from "../models/channels.mjs";
 import { canUseNode } from "./grants.mjs";
-import { nodeCatalogEntries } from "./registry.mjs";
+import { nodeCatalogEntries } from "./catalog-cache.mjs";
 import { MAX_NODE_FORWARD_DEPTH } from "./forward-depth.mjs";
 
 function cachedCount(value) {

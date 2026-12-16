@@ -14,12 +14,9 @@
   --radius-xl: 20px;
   --radius-full: 999px;
 
-  --space-1: 4px;
   --space-2: 8px;
-  --space-3: 12px;
   --space-4: 16px;
   --space-5: 22px;
-  --space-6: 32px;
 
   --text-xs: 10px;
   --text-sm: 11px;
@@ -33,7 +30,6 @@
   --bg-surface-2: #f6f8fc;
   --bg-inset: #edf0f6;
   --bg-hover: rgba(16, 24, 40, 0.05);
-  --bg-active: rgba(16, 24, 40, 0.09);
   --bg-overlay: rgba(10, 16, 28, 0.46);
 
   --border: #dfe5ee;
@@ -100,7 +96,6 @@
   --bg-surface-2: #151b26;
   --bg-inset: #0c1119;
   --bg-hover: rgba(255, 255, 255, 0.055);
-  --bg-active: rgba(255, 255, 255, 0.1);
   --bg-overlay: rgba(3, 6, 11, 0.68);
 
   --border: #232c3b;

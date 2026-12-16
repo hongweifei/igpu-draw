@@ -6,7 +6,8 @@
 import { randomUUID } from "node:crypto";
 import { readBodyBuffer } from "../core/http.mjs";
 import { withScope } from "../core/scopes.mjs";
-import { getResultImage, getResultVideo, writeResultImage } from "../results/index.mjs";
+import { getResultImage, getResultVideo } from "../results/index.mjs";
+import { writeResultImage } from "../results/media.mjs";
 import { openRouteChat, routeChat } from "./chat.mjs";
 import { mediaUrl, routeMedia } from "./media.mjs";
 import { scopeFromGatewayKey } from "./keys.mjs";

@@ -4,7 +4,7 @@ import { catalogView } from "../models/catalog.mjs";
 import { withReadiness } from "../models/readiness.mjs";
 import { get } from "./define.mjs";
 import { activeNodeId, activeNodeMeta } from "../nodes/active.mjs";
-import { nodeCacheEntry, refreshStaleNodes } from "../nodes/registry.mjs";
+import { nodeCacheEntry, refreshStaleNodes } from "../nodes/catalog-cache.mjs";
 
 export const routes = [
   get(/^\/api\/catalog$/, async () => {

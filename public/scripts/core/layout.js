@@ -2,19 +2,12 @@
 // 舞台始终占据剩余空间，面板可以收起以获得更大的查看区域。
 
 import { el } from "./dom.js";
+import { focusableNodes } from "./focus.js";
 import { setTab } from "./inspector.js";
 import { INSPECTOR_TABS, state } from "./store.js";
 import { writeSettings } from "./settings.js";
 
 const wideQuery = window.matchMedia("(min-width: 1101px)");
-const FOCUSABLE = [
-  "button:not([disabled])",
-  "[href]",
-  "input:not([disabled])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  "[tabindex]:not([tabindex='-1'])",
-].join(",");
 
 let previousFocus = null;
 let wasDrawerOpen = false;
@@ -24,9 +17,7 @@ function drawerOpen() {
 }
 
 function drawerFocusables() {
-  return [...el.inspector.querySelectorAll(FOCUSABLE)].filter(
-    (node) => node.getClientRects().length > 0,
-  );
+  return focusableNodes(el.inspector);
 }
 
 function apply() {

@@ -1,7 +1,7 @@
 // 运行设置：集中管理机器级运行参数，替代分散的环境变量配置。
 
 import { getJson, postJson } from "../core/api.js";
-import { create } from "../core/ui.js";
+import { create, field } from "../core/ui.js";
 import { registerSettingsSection } from "../settings/index.js";
 
 const body = document.getElementById("runtimeBody");
@@ -28,15 +28,6 @@ function setPath(target, key, value) {
     cursor = cursor[part];
   }
   cursor[parts[parts.length - 1]] = value;
-}
-
-function field(label, control, hint = "") {
-  const wrapper = create("label", "field");
-  wrapper.append(create("span", "field-label", label), control);
-  if (hint !== "") {
-    wrapper.append(create("span", "hint", hint));
-  }
-  return wrapper;
 }
 
 function textInput(path, { type = "text", placeholder = "", hint = "", min, max, step } = {}) {

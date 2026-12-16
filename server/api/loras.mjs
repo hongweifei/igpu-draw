@@ -1,6 +1,8 @@
 import { deleteLora, loraManagerView } from "../loras/manage.mjs";
 import { importLoraFromPath, importLoraUpload } from "../loras/import.mjs";
-import { downloadStates, searchLoras, startDownload } from "../loras/site.mjs";
+import { startDownload } from "../loras/civitai/download.mjs";
+import { searchLoras } from "../loras/civitai/search.mjs";
+import { downloadStates } from "../loras/civitai/state.mjs";
 import { downloadLoras } from "../loras/vigenflow-downloads.mjs";
 import { channelLorasForActiveNode, presetChannelLoras } from "../nodes/loras.mjs";
 import { get, post, postJson } from "./define.mjs";

@@ -2200,11 +2200,6 @@
     padding-bottom: 8px;
   }
 
-  .settings-pane-foot {
-    padding-top: 6px;
-    padding-bottom: calc(6px + var(--safe-bottom));
-  }
-
   .ai-draw-context {
     padding-top: 4px;
     padding-bottom: 4px;

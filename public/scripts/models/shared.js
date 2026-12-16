@@ -33,19 +33,6 @@ export function platform() {
   return modelState.baseView?.platform ?? modelState.platform ?? null;
 }
 
-export function platformName() {
-  const current = platform();
-  if (current === "win32") {
-    return "Windows";
-  }
-  if (current === "darwin") {
-    return "macOS";
-  }
-  if (current === "linux") {
-    return "Linux";
-  }
-  return modelState.baseView?.platformLabel ?? "当前系统";
-}
 
 // 本机路径输入框的示例：Windows 用盘符，Linux/macOS 用家目录绝对路径。
 export function localPathPlaceholder(fileName) {
@@ -302,7 +289,8 @@ const CATEGORY_ALIASES = {
   upscale_models: ["upscale_models", "upscalers"],
 };
 
-export async function fetchModelFileOptions(rootId, category, { q = "", limit = 50, stripCategory = false } = {}) {
+async function fetchModelFileOptions(rootId, category, { q = "", limit = 50, stripCategory = false } = {}) {
+
   const categories = CATEGORY_ALIASES[category] ?? [category];
   const payloads = await Promise.all(categories.map((name) => {
     const query = new URLSearchParams({

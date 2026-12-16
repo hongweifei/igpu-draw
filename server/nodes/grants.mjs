@@ -5,8 +5,8 @@
 
 import { db, transaction } from "../core/database.mjs";
 import { currentScope, scopeKey } from "../core/scopes.mjs";
+import { LOCAL_NODE_ID } from "./constants.mjs";
 
-export const LOCAL_NODE_ID = "local";
 
 function userRow(userId) {
   return db().prepare(

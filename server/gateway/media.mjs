@@ -3,7 +3,7 @@
 import { generateOnlineModel } from "../generation/online.mjs";
 import { onlineModel } from "../models/online.mjs";
 import { findPreset } from "../models/catalog.mjs";
-import { saveGeneration } from "../results/index.mjs";
+import { saveGeneration } from "../results/save.mjs";
 import { GatewayError } from "./resolve.mjs";
 import { runNodeImage } from "./node.mjs";
 

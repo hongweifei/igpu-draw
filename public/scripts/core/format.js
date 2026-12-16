@@ -33,3 +33,20 @@ export function formatCount(value) {
   }
   return String(number);
 }
+
+// 服务端时间戳统一按中文本地时间显示；无效值返回空字符串。
+export function formatDateTime(value) {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("zh-CN");
+}
+
+export function formatDate(value) {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("zh-CN");
+}

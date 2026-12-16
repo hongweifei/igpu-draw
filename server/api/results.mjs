@@ -1,5 +1,6 @@
 import { replyJson } from "../core/http.mjs";
 import { currentScope } from "../core/scopes.mjs";
+import { writeResultImage } from "../results/media.mjs";
 import {
   clearResults,
   deleteResult,
@@ -10,7 +11,6 @@ import {
   reclassifyResult,
   setFavorite,
   setResultFlags,
-  writeResultImage,
 } from "../results/index.mjs";
 import { get, post, postJson } from "./define.mjs";
 

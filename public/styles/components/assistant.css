@@ -236,13 +236,6 @@
   white-space: pre-wrap;
 }
 
-.ai-message-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-}
-
 .ai-draw-error {
   flex: 0 0 auto;
   margin: 0;

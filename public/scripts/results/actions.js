@@ -9,7 +9,7 @@ import { rememberLoraWeights } from "../loras/index.js";
 import { writeSettings } from "../core/settings.js";
 import { MODES, currentPreset, state } from "../core/store.js";
 
-export function resultImage(result, index) {
+function resultImage(result, index) {
   return result.images?.[index] ?? null;
 }
 

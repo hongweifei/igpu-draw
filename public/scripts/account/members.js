@@ -1,6 +1,7 @@
 // 成员管理：管理员创建账号、调整角色、停用账号、重置密码与删除账号。
 
 import { getJson, postJson } from "../core/api.js";
+import { formatDate } from "../core/format.js";
 import { create, makeButton } from "../core/ui.js";
 import { currentUser, isAdmin } from "../core/session.js";
 import { registerSettingsSection } from "../settings/index.js";
@@ -17,11 +18,6 @@ const ROLE_LABELS = {
 
 function setStatus(text, detail = "") {
   status.textContent = detail === "" ? text : `${text} · ${detail}`;
-}
-
-function formatDate(value) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("zh-CN");
 }
 
 function field(label, control) {

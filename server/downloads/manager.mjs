@@ -3,90 +3,23 @@
 // 所有下载都经过这里：LoRA 站点文件、推理引擎发行包与 VigenFlow 权重准备。
 // 文件传输细节在 transfer.mjs，进程任务与 HTTP 下载共用同一队列。
 //
-// 任务历史保存在 SQLite。带续传信息的下载任务在服务重启后恢复为暂停状态，
-// 继续时从 .part 文件续传；不支持续传的任务标记为已中断。
+// 任务历史保存在 SQLite；视图结构在 view.mjs，重启恢复与落盘在 history.mjs。
 // 令牌与请求头从不写入数据库。
 
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import path from "node:path";
-import { db, transaction } from "../core/database.mjs";
 import { revealPath } from "../core/platform.mjs";
-import { validatorFor } from "../core/safetensors.mjs";
 import { runtimeSettings } from "../core/runtime-settings.mjs";
-import { downloadFromMirrors } from "./transfer.mjs";
+import { RESUME_META, restoreTasks, writeHistory } from "./history.mjs";
+import { TERMINAL, formatStatus } from "./view.mjs";
 
 const MAX_PROCESS = 1;
-const TERMINAL = new Set(["completed", "failed", "cancelled"]);
-const STALE_INTERRUPTION = "服务重启，任务已中断";
-const RESUME_META = new Set(["queued", "running", "paused"]);
 
 const tasks = new Map();
 let activeNetwork = 0;
 let activeProcess = 0;
 let persistTimer = null;
-
-function formatStatus(task) {
-  return {
-    id: task.id,
-    kind: task.kind,
-    subject: task.subject,
-    label: task.label,
-    source: task.source,
-    target: task.target,
-    detail: task.detail,
-    phase: task.phase,
-    status: task.status,
-    received: task.received,
-    total: task.total,
-    percent: task.total > 0 ? Math.min(100, (task.received / task.total) * 100) : null,
-    speed: task.speed,
-    etaSeconds: task.etaSeconds,
-    error: task.error,
-    createdAt: task.createdAt,
-    startedAt: task.startedAt,
-    finishedAt: task.finishedAt,
-    meta: task.meta,
-    result: task.result,
-    restored: task.restored === true,
-    queuePosition: null,
-    canPause:
-      !task.restored &&
-      (task.status === "running" || task.status === "queued") &&
-      task.pausable === true &&
-      !task.pauseRequested,
-    canResume: task.status === "paused" && task.runner !== null,
-    canCancel:
-      (task.status === "queued" || task.status === "running" || task.status === "paused") &&
-      task.cancellable === true,
-    canRetry: (task.status === "failed" || task.status === "cancelled") && task.retryable === true && task.runner !== null,
-    canRemove: TERMINAL.has(task.status),
-  };
-}
-
-function serializable(task) {
-  return {
-    id: task.id,
-    kind: task.kind,
-    subject: task.subject,
-    label: task.label,
-    source: task.source,
-    target: task.target,
-    detail: task.detail,
-    phase: task.phase,
-    status: task.status,
-    received: task.received,
-    total: task.total,
-    error: task.error,
-    createdAt: task.createdAt,
-    startedAt: task.startedAt,
-    finishedAt: task.finishedAt,
-    meta: task.meta,
-    retry: task.retry,
-    result: task.result,
-  };
-}
 
 function schedulePersist() {
   if (persistTimer !== null) {
@@ -94,177 +27,16 @@ function schedulePersist() {
   }
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    persist();
+    writeHistory(tasks.values());
   }, 250);
 }
 
-function parseJson(text, fallback) {
-  if (typeof text !== "string") {
-    return fallback;
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    return fallback;
-  }
+for (const task of restoreTasks()) {
+  tasks.set(task.id, task);
 }
-
-function persist() {
-  const payload = [...tasks.values()].map(serializable);
-  try {
-    const insert = db().prepare(`
-      INSERT INTO downloads (
-        id, kind, subject, label, source, target, detail, phase, status,
-        received, total, error, created_at, started_at, finished_at,
-        meta, retry, result, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    transaction((database) => {
-      database.prepare("DELETE FROM downloads").run();
-      const now = Date.now();
-      for (const task of payload) {
-        insert.run(
-          task.id, task.kind, task.subject, task.label, task.source, task.target,
-          task.detail, task.phase, task.status, task.received, task.total, task.error,
-          task.createdAt, task.startedAt, task.finishedAt,
-          JSON.stringify(task.meta ?? {}),
-          task.retry === null ? null : JSON.stringify(task.retry),
-          task.result === null ? null : JSON.stringify(task.result),
-          now,
-        );
-      }
-    });
-  } catch (error) {
-    console.error(`下载任务状态写入失败：${error.message}`);
-  }
+if (tasks.size > 0) {
+  schedulePersist();
 }
-
-function retryRunner(task) {
-  const retry = task.retry;
-  if (retry === null || retry.kind !== "download" || typeof retry.url !== "string" || retry.url === "") {
-    return null;
-  }
-  return async (ctx) => {
-    ctx.setPausable(true);
-    ctx.setCancellable(true);
-    ctx.setRetryable(true);
-    ctx.report({ phase: "下载模型", detail: task.detail === "" ? retry.url : task.detail });
-    const validate = validatorFor(task.target);
-    await downloadFromMirrors(ctx, {
-      urls: Array.isArray(retry.urls) && retry.urls.length > 0 ? retry.urls : [retry.url],
-      target: task.target,
-      expectedSha256: typeof retry.sha256 === "string" && retry.sha256 !== "" ? retry.sha256 : null,
-      expectedBytes: Number(retry.bytes) || 0,
-      validate,
-      reuseExisting: true,
-    });
-    return retry.result ?? null;
-  };
-}
-
-function restore() {
-  const rows = db().prepare("SELECT * FROM downloads ORDER BY created_at DESC LIMIT 200").all().reverse();
-  for (const item of rows) {
-    const interrupted = RESUME_META.has(item.status);
-    const stale = item.status === "failed" && item.error === STALE_INTERRUPTION;
-    const resumable = item.status === "failed"
-      && typeof item.target === "string"
-      && item.target !== ""
-      && (existsSync(`${item.target}.part`) || existsSync(`${item.target}.partial`));
-    const recoverable = interrupted || stale || resumable;
-    const task = {
-      id: item.id,
-      kind: String(item.kind ?? "file"),
-      subject: String(item.subject ?? item.id),
-      label: String(item.label ?? "下载"),
-      source: String(item.source ?? ""),
-      target: String(item.target ?? ""),
-      detail: String(item.detail ?? ""),
-      phase: interrupted ? "已中断" : String(item.phase ?? ""),
-      status: interrupted ? "failed" : String(item.status ?? "failed"),
-      received: Number(item.received ?? 0),
-      total: Number(item.total ?? 0),
-      speed: 0,
-      etaSeconds: null,
-      error: interrupted ? STALE_INTERRUPTION : (item.error ?? null),
-      createdAt: Number(item.created_at ?? Date.now()),
-      startedAt: item.started_at ?? null,
-      finishedAt: interrupted ? Date.now() : (item.finished_at ?? null),
-      meta: parseJson(item.meta, {}),
-      retry: parseJson(item.retry, null),
-      result: parseJson(item.result, null),
-      runner: null,
-      network: item.kind !== "prepare",
-      pausable: false,
-      cancellable: false,
-      retryable: false,
-      controller: null,
-      pauseRequested: false,
-      cancelRequested: false,
-      restored: true,
-      store: {},
-      cleanup: null,
-      lastSampleAt: 0,
-      lastSampleBytes: 0,
-    };
-    const meta = task.meta ?? {};
-    if ((task.kind === "lora" || task.kind === "file" || task.kind === "model") && task.target !== "") {
-      task.cleanup = async () => {
-        await rm(`${task.target}.part`, { force: true });
-      };
-    } else if (task.kind === "engine" && typeof meta.archive === "string") {
-      task.cleanup = async () => {
-        await rm(meta.archive, { force: true });
-        if (typeof meta.staging === "string" && meta.staging !== "") {
-          await rm(meta.staging, { recursive: true, force: true });
-        }
-      };
-    }
-    if (recoverable && task.retry === null && task.target !== "" && /^https?:\/\//i.test(task.source)) {
-      task.retry = {
-        kind: "download",
-        url: task.source,
-        result: {
-          root: typeof meta.root === "string" ? meta.root : "",
-          path: typeof meta.path === "string" ? meta.path : "",
-          model: typeof meta.model === "string" ? meta.model : "",
-          file: typeof meta.file === "string" ? meta.file : "",
-        },
-      };
-    }
-    let runner = recoverable
-      ? retryRunner(task)
-      : null;
-    if (
-      runner === null
-      && task.kind === "prepare"
-      && typeof meta.model === "string"
-      && meta.model !== ""
-      && (interrupted || item.status === "failed")
-    ) {
-      runner = async (ctx) => {
-        const { prepareRunner } = await import("../engines/weights.mjs");
-        return prepareRunner(meta.model, meta.force === true)(ctx);
-      };
-    }
-    if (runner !== null && task.target !== "") {
-      task.runner = runner;
-      task.status = "paused";
-      task.phase = "服务重启，任务已暂停";
-      task.detail = task.kind === "prepare" ? "已保留已下载的部分，可以继续" : "已保留下载进度，可以继续";
-      task.error = null;
-      task.finishedAt = null;
-      task.pausable = task.kind !== "prepare";
-      task.cancellable = true;
-      task.retryable = true;
-    }
-    tasks.set(task.id, task);
-  }
-  if (tasks.size > 0) {
-    schedulePersist();
-  }
-}
-restore();
 
 function createContext(task) {
   return {
@@ -774,4 +546,3 @@ export async function taskAction(id, action) {
   }
   throw new Error(`未知的下载操作：${action}`);
 }
-

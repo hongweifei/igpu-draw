@@ -1,8 +1,10 @@
-// AI 助手设置：手动选择助手模型与图像模型，并设置提示词格式与绘图执行方式。
+// AI 助手设置面板：表单渲染、选项加载与保存。
+//
+// 设置的读取与校验在 settings-store.js；面板只负责当前表单状态与反馈。
 
 import { getJson, postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
-import { ASSISTANT_KEY, availablePresets, currentPreset, readStored, removeStored, writeStored } from "../core/store.js";
+import { ASSISTANT_KEY, removeStored, writeStored } from "../core/store.js";
 import { openModelManager } from "../models/manager.js";
 import { closeSettings, isSettingsSection, registerSettingsSection, showSettings } from "../settings/index.js";
 import {
@@ -12,36 +14,10 @@ import {
   onlineModelLabel,
   loadOnlineOptions,
 } from "../models/online-options.js";
+import { assistantImagePresets, assistantSettingsIssue, storedSettings } from "./settings-store.js";
 
 let previousFocus = null;
 let readRootsLoaded = false;
-
-export function assistantImagePresets() {
-  return availablePresets().filter((preset) => preset.channel !== "online" || preset.online?.output === "image");
-}
-
-function storedSettings() {
-  const stored = readStored(ASSISTANT_KEY);
-  const presets = assistantImagePresets();
-  const current = currentPreset();
-  const storedPreset = typeof stored?.imagePresetId === "string" ? stored.imagePresetId.trim() : "";
-  const imagePresetId = presets.some((preset) => preset.id === storedPreset)
-    ? storedPreset
-    : presets.some((preset) => preset.id === current?.id) ? current.id : "";
-  if (stored === null || typeof stored !== "object") {
-    return { onlineModelId: "", imagePresetId, style: "auto", toolMode: "auto", web: true, read: true };
-  }
-  // 旧设置没有图像模型字段，视为尚未选择格式，首次读取时回到自动格式。
-  const legacy = typeof stored.imagePresetId !== "string";
-  return {
-    onlineModelId: typeof stored.onlineModelId === "string" ? stored.onlineModelId.trim() : "",
-    imagePresetId,
-    style: !legacy && ["auto", "tags", "natural"].includes(stored.style) ? stored.style : "auto",
-    toolMode: stored.toolMode === "confirm" ? "confirm" : "auto",
-    web: stored.web !== false,
-    read: stored.read !== false,
-  };
-}
 
 function formSettings() {
   return {
@@ -54,51 +30,6 @@ function formSettings() {
     web: el.assistantWebEnabled.checked === true,
     read: el.assistantReadEnabled.checked === true,
   };
-}
-
-export function assistantSettings() {
-  return storedSettings();
-}
-
-export function assistantSettingsIssue(settings) {
-  if (settings.onlineModelId === "") {
-    return { field: el.assistantOnlineModel, message: "请选择在线模型。" };
-  }
-  const resolved = onlineModelById(settings.onlineModelId);
-  if (resolved === null) {
-    return { field: el.assistantOnlineModel, message: "选择的在线模型不存在，请重新选择。" };
-  }
-  if (!resolved.model.input.includes("text") || !resolved.model.output.includes("text")) {
-    return { field: el.assistantOnlineModel, message: "AI 帮画需要文本输入与文本输出能力。" };
-  }
-  if (settings.imagePresetId === "") {
-    return { field: el.assistantImageModel, message: "请选择图像模型。" };
-  }
-  const preset = assistantImagePresets().find((item) => item.id === settings.imagePresetId);
-  if (preset === undefined) {
-    return { field: el.assistantImageModel, message: "选择的图像模型当前不可用，请重新选择。" };
-  }
-  return null;
-}
-
-export function assistantConfigured() {
-  return assistantSettingsIssue(storedSettings()) === null;
-}
-
-export function updateAssistantStyle(style) {
-  const settings = storedSettings();
-  const next = { ...settings, style: ["auto", "tags", "natural"].includes(style) ? style : "auto" };
-  writeStored(ASSISTANT_KEY, next);
-  document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: next }));
-}
-
-export function updateAssistantImageModel(presetId) {
-  if (!assistantImagePresets().some((preset) => preset.id === presetId)) {
-    return;
-  }
-  const next = { ...storedSettings(), imagePresetId: presetId };
-  writeStored(ASSISTANT_KEY, next);
-  document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: next }));
 }
 
 function clearError() {
@@ -253,10 +184,6 @@ function hideAssistantSettings() {
   }
 }
 
-export function closeAssistantSettings() {
-  hideAssistantSettings();
-}
-
 async function saveAssistantSettings() {
   const settings = formSettings();
   const issue = assistantSettingsIssue(settings);
@@ -308,7 +235,7 @@ async function clearAssistantSettings() {
 }
 
 export function startAssistantSettings() {
-  el.assistantCancel.addEventListener("click", closeAssistantSettings);
+  el.assistantCancel.addEventListener("click", hideAssistantSettings);
   el.assistantForm.addEventListener("submit", (event) => {
     event.preventDefault();
     void saveAssistantSettings();

@@ -341,18 +341,6 @@ export async function deleteModelCache(preset) {
   return modelCacheStatus(preset);
 }
 
-export function openModelDirectory(preset) {
-  if (process.platform !== "win32") {
-    throw new Error("当前系统不支持自动打开资源管理器");
-  }
-  const directory = path.join(modelsRoot(), preset.config.modelId.replace("/", "_"));
-  if (!existsSync(directory)) {
-    throw new Error("模型尚未下载，没有可打开的目录");
-  }
-  spawn("explorer.exe", [directory], { detached: true, stdio: "ignore" }).unref();
-  return { directory };
-}
-
 async function writeReferences(references, directory) {
   const files = [];
   for (const [index, data] of references.entries()) {

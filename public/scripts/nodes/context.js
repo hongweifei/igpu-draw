@@ -4,6 +4,7 @@ import { getJson, postJson } from "../core/api.js";
 import { setStatus } from "../core/dom.js";
 import { state } from "../core/store.js";
 import { create } from "../core/ui.js";
+import { nodeTransport, transportLabel } from "./transport.js";
 
 const LOCAL_FALLBACK = {
   id: "local",
@@ -27,21 +28,6 @@ let panel = null;
 let nameNode = null;
 let stateNode = null;
 let dot = null;
-
-function nodeTransport(node) {
-  if (node.local === true || node.transport === "local") {
-    return "local";
-  }
-  return node.transport === "link" ? "link" : "direct";
-}
-
-function transportLabel(node) {
-  const transport = nodeTransport(node);
-  if (transport === "local") {
-    return "本机";
-  }
-  return transport === "link" ? "反向连接" : "直连";
-}
 
 function isNodeOnline(node) {
   return node.local === true || node.online === true || node.status?.online === true;
@@ -162,7 +148,7 @@ function open() {
   void refreshNodeSwitcher();
 }
 
-export function refreshNodeSwitcher() {
+function refreshNodeSwitcher() {
   if (refreshInFlight !== null) {
     return refreshInFlight;
   }

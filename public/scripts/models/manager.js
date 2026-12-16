@@ -45,7 +45,8 @@ export function openModelManager(tab = "base", focus = null) {
   setTab(tab);
 }
 
-export function closeModelManager() {
+function closeModelManager() {
+
   closeSettings();
 }
 

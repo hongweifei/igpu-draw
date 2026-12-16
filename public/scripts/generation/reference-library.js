@@ -194,7 +194,8 @@ function focusAfterClose() {
   target?.focus();
 }
 
-export function closeReferenceLibrary() {
+function closeReferenceLibrary() {
+
   if (el.referenceLibraryOverlay.hidden) {
     return;
   }
@@ -239,7 +240,8 @@ function remainingReferenceLimit() {
   return Math.max(0, (preset?.referenceLimit ?? 0) - state.references.length);
 }
 
-export function openReferenceLibrary() {
+function openReferenceLibrary() {
+
   const preset = currentPreset();
   if (preset === null) {
     setStatus("还没有选择模型", "先选择支持参考图的模型");

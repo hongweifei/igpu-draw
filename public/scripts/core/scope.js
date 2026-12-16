@@ -3,7 +3,7 @@
 const COOKIE_NAME = "igpu_scope";
 const DEFAULT_SCOPE = "local";
 
-export function activeScope() {
+function activeScope() {
   const item = document.cookie
     .split(";")
     .map((entry) => entry.trim())

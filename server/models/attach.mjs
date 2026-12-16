@@ -8,7 +8,7 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { cleanText } from "../core/util.mjs";
 import { allPresets } from "./catalog.mjs";
-import { saveCustomPreset } from "./custom.mjs";
+import { saveCustomPreset } from "./custom/index.mjs";
 import { rootById, safeModelPath } from "./roots.mjs";
 
 export async function attachModelFile(body = {}) {

@@ -96,7 +96,8 @@ export function openLoraDetail({
   el.loraDetailClose.focus();
 }
 
-export function closeLoraDetail() {
+function closeLoraDetail() {
+
   el.loraDetailOverlay.hidden = true;
   el.loraDetailBody.innerHTML = "";
   copyText = "";

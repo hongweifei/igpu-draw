@@ -6,6 +6,7 @@
 import { getJson, postJson } from "../core/api.js";
 import { state } from "../core/store.js";
 import { showToast } from "../core/toast.js";
+import { transportLabel } from "../nodes/transport.js";
 
 const SECTION_SCOPES = {
   model: "node",
@@ -49,13 +50,6 @@ function activeNode() {
     transport: "local",
     online: true,
   };
-}
-
-function transportLabel(node) {
-  if (node.local === true || node.transport === "local") {
-    return "本机";
-  }
-  return node.transport === "link" ? "反向连接" : "直连";
 }
 
 function online(node) {

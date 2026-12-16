@@ -1,8 +1,10 @@
 import { runtimeStatus } from "../backends/status.mjs";
 import { bearerToken } from "../core/http.mjs";
 import { attachModelFile } from "../models/attach.mjs";
-import { customPresets, deleteCustomPreset, saveCustomPreset } from "../models/custom.mjs";
-import { comfyuiCompanions, comfyuiModelView, installComfyuiModel } from "../models/comfyui-models.mjs";
+import { customPresets, deleteCustomPreset, saveCustomPreset } from "../models/custom/index.mjs";
+import { comfyuiCompanions } from "../models/comfyui/companions.mjs";
+import { installComfyuiModel } from "../models/comfyui/install.mjs";
+import { comfyuiModelView } from "../models/comfyui/view.mjs";
 import { nunchakuStatus, startNunchakuInstall } from "../models/nunchaku.mjs";
 import { importUpload } from "../models/import-upload.mjs";
 import {

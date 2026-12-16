@@ -23,3 +23,13 @@ export function makeOption(value, text) {
   option.value = value;
   return option;
 }
+
+// 表单标签：标题 + 控件 + 可选说明。
+export function field(label, control, hint = "") {
+  const wrapper = create("label", "field");
+  wrapper.append(create("span", "field-label", label), control);
+  if (hint !== "") {
+    wrapper.append(create("span", "hint", hint));
+  }
+  return wrapper;
+}

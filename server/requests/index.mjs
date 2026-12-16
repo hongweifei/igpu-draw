@@ -7,13 +7,13 @@ import { randomUUID } from "node:crypto";
 import { db, transaction } from "../core/database.mjs";
 import { currentScope, scopeKey } from "../core/scopes.mjs";
 import { cleanText } from "../core/util.mjs";
-import { comfyuiDownloadTarget, installComfyuiModel } from "../models/comfyui-models.mjs";
+import { comfyuiDownloadTarget, installComfyuiModel } from "../models/comfyui/install.mjs";
 import { installKnownModel } from "../models/install.mjs";
 import { installOpenvinoModel } from "../models/openvino-install.mjs";
 import { rootById } from "../models/roots.mjs";
 import { installRyzenAiModel } from "../models/ryzenai.mjs";
 import { MODEL_CATEGORIES, startModelDownload } from "../models/site.mjs";
-import { startDownload } from "../loras/site.mjs";
+import { startDownload } from "../loras/civitai/download.mjs";
 import { downloadLoras } from "../loras/vigenflow-downloads.mjs";
 
 export class RequestError extends Error {

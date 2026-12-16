@@ -5,7 +5,7 @@
 
 import { channelPriority, compareByChannel, hardwareProfile } from "../core/hardware.mjs";
 import { installedCheckpointPresets } from "./installed-checkpoints.mjs";
-import { customPresets } from "./custom.mjs";
+import { customPresets } from "./custom/index.mjs";
 import { CHANNELS, channelLabel, findChannel, presetModelId, presetModelLabel, promptStyleLabel } from "./channels.mjs";
 import { VIGENFLOW_PRESETS } from "./presets/vigenflow.mjs";
 import { ryzenAiPresets } from "./presets/ryzenai.mjs";

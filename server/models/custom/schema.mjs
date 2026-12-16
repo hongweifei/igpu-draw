@@ -1,29 +1,28 @@
-// 自定义模型预设：把任意已安装权重接入目录、参数面板与生成后端。
+// 自定义模型预设校验：通道白名单、硬件匹配与按通道归一化的配置字段。
 //
-// 配置按机器保存在 SQLite 的 documents 表中，定义属于当前机器并供所有账号共享。
 // 每个通道只接受该后端真正能消费的字段，文件路径必须位于对应模型根目录内；
 // ComfyUI 工作流必须是当前机器工作流库中的名称。
 
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { listDocuments, replaceDocuments } from "../core/documents.mjs";
-import { machineScope } from "../core/scopes.mjs";
-import { cleanText } from "../core/util.mjs";
-import { engineCompatible, findEngine } from "../engines/registry.mjs";
-import { workflowExists } from "../workflows/index.mjs";
+import { cleanText } from "../../core/util.mjs";
+import { engineCompatible, findEngine } from "../../engines/registry.mjs";
+import { workflowExists } from "../../workflows/index.mjs";
 
 const CHANNELS = new Set(["comfyui", "thenoise", "sd-cpp", "npu"]);
 const CHANNEL_ENGINES = { comfyui: "comfyui", thenoise: "thenoise", "sd-cpp": "sd-cpp", npu: "vigenflow" };
+const CHAT_STYLES = new Set(["tags", "natural"]);
 
-function assertChannelHardware(channel) {
-  const engine = findEngine(CHANNEL_ENGINES[channel]);
+export function assertChannelHardware(channel) {
+  const engineId = CHANNEL_ENGINES[channel];
+  if (engineId === undefined) {
+    return;
+  }
+  const engine = findEngine(engineId);
   if (engine !== null && !engineCompatible(engine)) {
     throw new Error(`${engine.label} 与当前硬件不匹配，不能接入 ${channel} 通道`);
   }
 }
-const CHAT_STYLES = new Set(["tags", "natural"]);
-const DOCUMENT_KIND = "custom-model";
-const MACHINE = machineScope();
 
 function integer(value, fallback, minimum, maximum) {
   const number = Number(value);
@@ -181,7 +180,7 @@ function channelConfig(channel, raw) {
   return config;
 }
 
-function normalize(input, existing = null) {
+export function normalizeCustomPreset(input, existing = null) {
   const label = cleanText(input.label, 120);
   if (label === "") {
     throw new Error("请填写模型名称");
@@ -226,62 +225,4 @@ function normalize(input, existing = null) {
     config,
     custom: true,
   };
-}
-
-function readAll() {
-  return listDocuments(DOCUMENT_KIND, MACHINE)
-    .map((item) => item.data)
-    .filter((item) => item !== null && typeof item === "object")
-    .map((item) => {
-      try {
-        return normalize(item, item.id ? { id: item.id } : null);
-      } catch {
-        return null;
-      }
-    })
-    .filter((item) => item !== null);
-}
-
-async function writeAll(list) {
-  replaceDocuments(DOCUMENT_KIND, list.map((item, index) => ({
-    name: item.id,
-    data: item,
-    ordinal: index,
-  })), MACHINE);
-}
-
-export function customPresets() {
-  return readAll().map((preset) => ({ ...preset }));
-}
-
-export function saveCustomPreset(input) {
-  const channel = cleanText(input.channel, 30);
-  if (CHANNELS.has(channel)) {
-    assertChannelHardware(channel);
-  }
-  const list = readAll().slice();
-  const id = cleanText(input.id, 80);
-  const index = id === "" ? -1 : list.findIndex((item) => item.id === id);
-  if (id !== "" && index === -1) {
-    throw new Error("要编辑的自定义模型不存在");
-  }
-  const existing = index === -1 ? null : list[index];
-  const normalized = normalize(input, existing);
-  if (existing === null) {
-    list.push(normalized);
-  } else {
-    list[index] = normalized;
-  }
-  return writeAll(list).then(() => ({ ...normalized }));
-}
-
-export async function deleteCustomPreset(id) {
-  const value = cleanText(id, 80);
-  const list = readAll();
-  const next = list.filter((item) => item.id !== value);
-  if (next.length === list.length) {
-    throw new Error("自定义模型不存在");
-  }
-  await writeAll(next);
-  return { id: value, deleted: true };
 }

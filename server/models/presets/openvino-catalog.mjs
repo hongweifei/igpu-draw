@@ -346,7 +346,3 @@ export const OPENVINO_CATALOG = [
 export function openvinoCatalogModel(id) {
   return OPENVINO_CATALOG.find((model) => model.id === id) ?? null;
 }
-
-export function openvinoCatalogByDirectory(directory) {
-  return OPENVINO_CATALOG.find((model) => model.directory === directory) ?? null;
-}

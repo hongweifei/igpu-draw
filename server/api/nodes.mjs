@@ -4,19 +4,13 @@
 // 节点主动轮询。离线节点不会让接口失败，链路令牌只在创建/轮换时返回一次。
 // 当前节点（node-context）是按账号保存的上下文，成员可在可用节点间切换。
 
-import { allNodeViews, localNodeInfo } from "../nodes/providers.mjs";
+import { allNodeViews, localNodeInfo } from "../nodes/node-info.mjs";
 import { activeNodeId, availableNodesView, setActiveNode } from "../nodes/active.mjs";
 import { setNodeGrants } from "../nodes/grants.mjs";
 import { invalidateLinkNode } from "../nodes/link-broker.mjs";
-import {
-  deleteNode,
-  nodeConfig,
-  refreshNodes,
-  refreshStaleNodes,
-  rotateLinkToken,
-  saveNode,
-  testNode,
-} from "../nodes/registry.mjs";
+import { refreshNodes, refreshStaleNodes } from "../nodes/catalog-cache.mjs";
+import { testNode } from "../nodes/node-views.mjs";
+import { deleteNode, nodeConfig, rotateLinkToken, saveNode } from "../nodes/registry.mjs";
 import { nodeServiceOwner, nodeServiceToken, rotateNodeServiceToken } from "../nodes/service.mjs";
 import { get, postJson } from "./define.mjs";
 import { HttpError } from "../core/http.mjs";

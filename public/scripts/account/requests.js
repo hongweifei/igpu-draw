@@ -2,6 +2,7 @@
 
 import { listDownloadRequests } from "../core/requests.js";
 import { postJson } from "../core/api.js";
+import { formatDateTime as formatDate } from "../core/format.js";
 import { create, makeButton } from "../core/ui.js";
 import { isAdmin } from "../core/session.js";
 import { registerSettingsSection } from "../settings/index.js";
@@ -21,11 +22,6 @@ const STATUS_LABELS = {
 
 function setStatus(text, detail = "") {
   status.textContent = detail === "" ? text : `${text} · ${detail}`;
-}
-
-function formatDate(value) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("zh-CN");
 }
 
 function buildCard(item) {

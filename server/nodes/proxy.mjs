@@ -13,7 +13,8 @@ import {
   startNodeUploadProxy,
 } from "./client.mjs";
 import { isNodeProxyPath, refreshesNodeCatalog } from "./proxy-policy.mjs";
-import { refreshNodes, requireEnabledNode } from "./registry.mjs";
+import { refreshNodes } from "./catalog-cache.mjs";
+import { requireEnabledNode } from "./registry.mjs";
 import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
 
 const PROXY_BODY_LIMIT = 64 * 1024 * 1024;

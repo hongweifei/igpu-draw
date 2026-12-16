@@ -65,12 +65,12 @@ function render() {
   el.webSearchStatus.textContent = "免密钥服务可直接使用；Tavily 与 Exa 需要 API Key。";
 }
 
-export function openWebSettings() {
+function openWebSettings() {
   showSettings("web");
   void load();
 }
 
-export function closeWebSettings() {
+function closeWebSettings() {
   if (busy) {
     return;
   }

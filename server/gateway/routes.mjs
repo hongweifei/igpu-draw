@@ -13,7 +13,7 @@ import { gatewayKeys } from "./keys.mjs";
 import { activeNodeMeta, availableNodesView } from "../nodes/active.mjs";
 import { gatewayNodeStats, gatewayRouteStats } from "./stats.mjs";
 import { disabledGatewayRoutes, globalDisabledGatewayRoutes } from "./route-settings.mjs";
-import { refreshStaleNodes } from "../nodes/registry.mjs";
+import { refreshStaleNodes } from "../nodes/catalog-cache.mjs";
 
 const CHANNEL_KEYS = {
   npu: "vigenflow",

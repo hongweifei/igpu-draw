@@ -4,7 +4,8 @@
 
 import { HttpError, bearerToken } from "../core/http.mjs";
 import { pollLinkRequest, replyLinkRequest } from "../nodes/link-broker.mjs";
-import { linkNodeFromToken, markNodeSeen } from "../nodes/registry.mjs";
+import { markNodeSeen } from "../nodes/catalog-cache.mjs";
+import { linkNodeFromToken } from "../nodes/registry.mjs";
 import { post, postJson } from "./define.mjs";
 
 const PUBLIC = { public: true };

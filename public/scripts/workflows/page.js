@@ -16,7 +16,8 @@ function header(count) {
   return head;
 }
 
-export async function renderWorkflowPage() {
+async function renderWorkflowPage() {
+
   if (rendering) {
     return;
   }

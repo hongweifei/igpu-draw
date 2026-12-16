@@ -5,7 +5,8 @@
 
 import { randomUUID } from "node:crypto";
 import { currentScope, scopeKey } from "../core/scopes.mjs";
-import { deleteResult, queueSaveGeneration } from "../results/index.mjs";
+import { deleteResult } from "../results/index.mjs";
+import { saveGeneration } from "../results/save.mjs";
 
 const jobs = new Map();
 const MAX_FINISHED_JOBS = 40;
@@ -134,7 +135,7 @@ export function startJob({ kind, channel, preset, options, run, persist = true, 
         job.progress = { ...job.progress, stage: "saving" };
         advanceTimings(job, "saving");
         const timings = timingSnapshot(job);
-        const saved = await queueSaveGeneration({
+        const saved = await saveGeneration({
           channel: job.channel,
           nodeId: job.nodeId,
           preset,
