@@ -129,8 +129,18 @@ export async function attachModelFile({ root, path, label, family }) {
         if (textWorkflow !== "") {
           draft.config.textToImage = textWorkflow;
         }
-        draft.config.referenceEdit = "component-image-to-image.json";
-        draft.config.inpaint = "component-inpaint.json";
+        draft.config.referenceEdit = typeof group.referenceWorkflow === "string"
+          ? group.referenceWorkflow
+          : "component-image-to-image.json";
+        draft.config.inpaint = typeof group.inpaintWorkflow === "string"
+          ? group.inpaintWorkflow
+          : "component-inpaint.json";
+        if (typeof group.defaults?.promptStyle === "string") {
+          draft.promptStyle = group.defaults.promptStyle;
+        }
+        if (group.guide !== null && typeof group.guide === "object") {
+          draft.guide = group.guide;
+        }
         for (const key of ["steps", "cfgScale", "width", "height", "sizeMultiple"]) {
           if (Number.isFinite(group.defaults?.[key])) {
             draft[key] = group.defaults[key];

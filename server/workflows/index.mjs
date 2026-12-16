@@ -8,6 +8,7 @@ import path from "node:path";
 import { deleteDocument, documentExists, listDocuments, readDocument, writeDocument } from "../core/documents.mjs";
 import { WORKFLOW_DIR } from "../core/paths.mjs";
 import { machineScope } from "../core/scopes.mjs";
+import { MODEL_LOADER_FIELDS } from "../models/model-profiles.mjs";
 
 const DOCUMENT_KIND = "workflow";
 const MACHINE = machineScope();
@@ -289,9 +290,9 @@ function derivedMeta(workflow) {
   if (checkpoint !== null) {
     meta.checkpoint = [checkpoint[0], "ckpt_name"];
   }
-  const unet = findNode(workflow, (node) => node.class_type === "UNETLoader" || node.class_type === "UnetLoaderGGUF");
+  const unet = findNode(workflow, (node) => MODEL_LOADER_FIELDS.has(node.class_type));
   if (unet !== null) {
-    meta.unet = [unet[0], "unet_name"];
+    meta.unet = [unet[0], MODEL_LOADER_FIELDS.get(unet[1].class_type)];
   }
   const clip = findNode(workflow, (node) => node.class_type === "CLIPLoader");
   if (clip !== null) {

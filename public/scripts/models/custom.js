@@ -5,6 +5,7 @@ import { applyPresetDefaults, loadCatalog, syncChannel } from "../generation/cat
 import { setStatus } from "../core/dom.js";
 import { setView } from "../core/views.js";
 import { state } from "../core/store.js";
+import { isAdmin } from "../core/session.js";
 import { showToast } from "../core/toast.js";
 import { closeSettings } from "../settings/index.js";
 import { create, makeButton } from "../core/ui.js";
@@ -71,6 +72,7 @@ function buildCustomForm() {
   const componentMode = source?.channel === "comfyui"
     && (config.unet !== undefined || config.clip !== undefined || config.vae !== undefined);
   const workflowMode = source?.channel === "comfyui" && config.workflowOnly === true;
+  const guideInfo = source?.guide !== null && typeof source?.guide === "object" ? source.guide : null;
   const form = create("form", "custom-model-form");
   form.addEventListener("invalid", () => {
     const advanced = form.querySelector(".custom-advanced");
@@ -80,13 +82,16 @@ function buildCustomForm() {
   }, true);
   if (componentMode || workflowMode) {
     const guide = create("section", "comfy-attach-guide");
-    guide.append(create("strong", "", workflowMode ? "ComfyUI API 工作流说明" : "ComfyUI 组件模型说明"));
+    guide.append(create("strong", "", workflowMode
+      ? "ComfyUI API 工作流说明"
+      : guideInfo?.title ?? "ComfyUI 组件模型说明"));
     guide.append(create(
       "p",
       "hint",
       workflowMode
         ? "直接运行一个完整的 API 工作流，工作流内的模型加载器保持原样；适合 Nunchaku 等使用专用加载节点的加速工作流。"
-        : "文件已经下载到 ComfyUI，ComfyUI Desktop 的工作流模板可以直接使用。这里只为 iGPU Draw 创建运行方式：需要同一模板的 CLIP、VAE 和一个 API 格式工作流；参数可以在高级参数中调整。",
+        : guideInfo?.detail
+          ?? "文件已经下载到 ComfyUI，ComfyUI Desktop 的工作流模板可以直接使用。这里只为 iGPU Draw 创建运行方式：需要同一模板的 CLIP、VAE 和一个 API 格式工作流；参数可以在高级参数中调整。",
     ));
     form.append(guide);
   }
@@ -211,7 +216,8 @@ function buildCustomForm() {
     matchSection.append(create("p", "hint", `匹配模板：${companionGroups[0].title}`));
   }
   const matchStatus = create("p", "hint comfy-attach-status", "");
-  matchSection.append(matchStatus);
+  const companionActions = create("div", "comfy-attach-actions");
+  matchSection.append(matchStatus, companionActions);
   comfy.append(matchSection);
   const checkpoints = fileField(
     "检查点",
@@ -309,12 +315,50 @@ function buildCustomForm() {
   comfy.append(workflowOnlyFields, buildNunchakuInstallCard());
   const clipInput = components.querySelector("input[name=comfyClip]");
   const vaeInput = components.querySelector("input[name=comfyVae]");
+  const renderCompanionDownloads = (group) => {
+    companionActions.replaceChildren();
+    const missing = [
+      ["文本编码器", group.clip],
+      ["VAE", group.vae],
+    ].filter(([, item]) => item !== null && item !== undefined && item.installed !== true);
+    if (missing.length === 0) {
+      return;
+    }
+    if (!isAdmin()) {
+      companionActions.append(create("span", "hint", "缺失组件需要管理员下载。"));
+      return;
+    }
+    for (const [role, item] of missing) {
+      if (typeof item.sourceId !== "string" || item.sourceId === "") {
+        continue;
+      }
+      const button = makeButton(`下载${role}`, "ghost tiny", async () => {
+        button.disabled = true;
+        button.textContent = "正在加入下载…";
+        try {
+          await postJson("/api/models/install", { id: item.sourceId, root: "comfyui" });
+          button.textContent = "已加入下载";
+          setStatus("组件下载已加入下载管理器", item.name);
+          showToast("组件下载已加入下载管理器", { detail: item.name, kind: "success" });
+        } catch (error) {
+          button.disabled = false;
+          button.textContent = `下载${role}`;
+          setStatus("组件下载失败", error.message);
+          showToast("组件下载失败", { detail: error.message, kind: "error" });
+        }
+      });
+      button.title = item.name;
+      companionActions.append(button);
+    }
+  };
   const applyTemplate = (title) => {
     const group = companionGroups.find((item) => item.title === title) ?? companionGroups[0] ?? null;
     if (group === null) {
       matchStatus.textContent = "";
+      companionActions.replaceChildren();
       return;
     }
+    renderCompanionDownloads(group);
     if (clipInput !== null) {
       clipInput.value = group.clip?.loader ?? "";
     }
@@ -357,7 +401,12 @@ function buildCustomForm() {
         ? `${group.defaults.width}×${group.defaults.height}`
         : "",
     ].filter((value) => value !== "").join(" · ");
-    matchStatus.textContent = `已按「${group.title}」匹配组件：${clipState} · ${vaeState}。${templateDefaults === "" ? "" : `模板默认 ${templateDefaults}。`}${group.ready ? "组件文件已齐全。" : "请先在 ComfyUI 模型库下载缺失组件。"}`;
+    const downloadable = [group.clip, group.vae].some((item) =>
+      item !== null && item !== undefined && item.installed !== true && typeof item.sourceId === "string");
+    const missingHint = downloadable
+      ? "缺失的组件可以直接在下方加入下载。"
+      : "请先在 ComfyUI 模型库下载缺失组件。";
+    matchStatus.textContent = `已按「${group.title}」匹配组件：${clipState} · ${vaeState}。${templateDefaults === "" ? "" : `模板默认 ${templateDefaults}。`}${group.ready ? "组件文件已齐全。" : missingHint}`;
   };
   if (templateSelect !== null) {
     templateSelect.querySelector("select").addEventListener("change", (event) => {

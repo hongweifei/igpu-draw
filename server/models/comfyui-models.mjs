@@ -12,9 +12,10 @@ import path from "node:path";
 import { listTasks } from "../downloads/index.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { installUrlModel } from "./install.mjs";
+import { MODEL_PROFILES } from "./model-profiles.mjs";
 import { nunchakuCatalog } from "./nunchaku-catalog.mjs";
 import { findModelInRoot, rootById, safeModelPath } from "./roots.mjs";
-import { huggingFaceEndpoints } from "./sources.mjs";
+import { huggingFaceEndpoints, sourceForPath } from "./sources.mjs";
 
 const MODEL_EXTENSIONS = new Set([
   ".safetensors",
@@ -873,7 +874,7 @@ export function comfyuiModelView() {
   };
 }
 
-function companionView(root, model) {
+function companionView(root, model, sourceId = null) {
   const found = findModelInRoot(root, model.relative);
   return {
     relative: model.relative,
@@ -882,7 +883,42 @@ function companionView(root, model) {
     directory: lowerType(model.directory),
     installed: found !== null,
     installedPath: found?.file ?? "",
+    sourceId: sourceId ?? sourceForPath(model.relative)?.id ?? null,
   };
+}
+
+function profileGroups(root, target) {
+  const groups = [];
+  for (const profile of MODEL_PROFILES) {
+    if (!profile.pattern.test(target)) {
+      continue;
+    }
+    const models = profile.companions.map((item) =>
+      companionView(root, {
+        relative: item.relative,
+        name: item.name,
+        directory: item.directory,
+      }, item.sourceId ?? null));
+    const roleView = (role) => {
+      const index = profile.companions.findIndex((item) => item.role === role);
+      return index === -1 ? null : models[index];
+    };
+    groups.push({
+      title: profile.title,
+      tutorialUrl: profile.tutorialUrl ?? null,
+      models,
+      clip: roleView("CLIP"),
+      vae: roleView("VAE"),
+      loras: [],
+      defaults: profile.defaults,
+      textWorkflow: profile.workflow,
+      referenceWorkflow: profile.referenceWorkflow,
+      inpaintWorkflow: profile.inpaintWorkflow,
+      guide: profile.guide ?? null,
+      ready: models.every((item) => item.installed),
+    });
+  }
+  return groups;
 }
 
 // 组件接入建议：查找所选模型文件所属的 ComfyUI 工作流模板，并列出同模板的
@@ -895,7 +931,7 @@ export function comfyuiCompanions(relative) {
     return { relative: target, groups: [] };
   }
   const source = readTemplateSource(home);
-  const groups = [];
+  const groups = profileGroups(root, target);
   for (const template of source.templates) {
     if (!template.models.some((model) => model.relative === target)) {
       continue;
