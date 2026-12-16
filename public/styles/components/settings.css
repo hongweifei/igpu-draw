@@ -630,10 +630,6 @@
   font-weight: 600;
 }
 
-.gateway-model-switch {
-  flex: 0 0 auto;
-}
-
 .gateway-model-switches {
   display: flex;
   flex: 0 0 auto;

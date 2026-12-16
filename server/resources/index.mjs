@@ -6,11 +6,7 @@
 
 import { readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import {
-  normalizeTrigger,
-  readLoraMetadata as readSafetensorsLora,
-  readModelMetadata,
-} from "../core/safetensors.mjs";
+import { normalizeTrigger, readModelMetadata } from "../core/safetensors.mjs";
 import { db, transaction } from "../core/database.mjs";
 import { LORA_DIRS } from "../core/paths.mjs";
 import { modelRoots, MODEL_EXTENSIONS } from "../models/roots.mjs";
@@ -65,7 +61,7 @@ function loraMetadata(file, previous) {
   }
   let metadata = { trigger: "", baseModel: "", title: "", architecture: "" };
   try {
-    metadata = readSafetensorsLora(file);
+    metadata = readModelMetadata(file);
   } catch {
     // 非 safetensors 或文件头损坏时保留空元数据，文件仍可列出。
   }

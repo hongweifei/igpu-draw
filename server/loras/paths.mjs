@@ -8,7 +8,7 @@ import { LORA_DIR, LORA_DIRS } from "../core/paths.mjs";
 
 const EXTRA_PREFIX = /^@(\d+)\/(.+)$/;
 
-export function loraDirectory(index) {
+function loraDirectory(index) {
   return LORA_DIRS[index] ?? LORA_DIR;
 }
 

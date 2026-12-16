@@ -1,5 +1,6 @@
 // 模型站点弹窗的事件绑定与初始化。
 import { el } from "../../core/dom.js";
+import { showPreview } from "./cards.js";
 import { closeModelDetail } from "./detail.js";
 import { closeModelSite, openModelSite } from "./lifecycle.js";
 import {
@@ -12,6 +13,7 @@ import {
   toggleToken,
 } from "./prefs.js";
 import { currentPage, scheduleSearch, search } from "./search.js";
+import { cards } from "./state.js";
 
 export function startModelSite() {
 
@@ -74,7 +76,12 @@ export function startModelSite() {
     saveContent();
     void search(1, true);
   });
-  el.modelSitePreview.addEventListener("change", savePreviewMode);
+  el.modelSitePreview.addEventListener("change", () => {
+    savePreviewMode();
+    for (const entry of cards) {
+      showPreview(entry);
+    }
+  });
   el.modelSiteTokenToggle.addEventListener("click", toggleToken);
   el.modelSiteTokenClear.addEventListener("click", clearToken);
   document.addEventListener("keydown", (event) => {

@@ -22,8 +22,9 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { canonicalFsPath, expandHome, normalizeFsText } from "../core/platform.mjs";
+import { unquote } from "../core/util.mjs";
 
-export const LORA_LINK_NAME = "igpu-draw";
+const LORA_LINK_NAME = "igpu-draw";
 
 export function loraLinkName(index) {
   return index === 0 ? LORA_LINK_NAME : `${LORA_LINK_NAME}-${index}`;
@@ -35,14 +36,6 @@ function canonical(value) {
 
 function managedLink(name) {
   return name === LORA_LINK_NAME || /^igpu-draw-\d+$/.test(name);
-}
-
-function unquote(value) {
-  const text = value.trim();
-  if ((text.startsWith("'") && text.endsWith("'")) || (text.startsWith('"') && text.endsWith('"'))) {
-    return text.slice(1, -1);
-  }
-  return text;
 }
 
 // 读取 ComfyUI 根目录下的 extra_model_paths.yaml；

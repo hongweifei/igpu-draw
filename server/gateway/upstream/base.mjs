@@ -1,4 +1,6 @@
-// 上游网关的公共工具：地址拼接、错误文本、SSE 解析与超时信号。
+// 上游网关的公共工具：地址拼接、错误文本、请求发送、SSE 解析与超时信号。
+
+export const DEFAULT_TIMEOUT_MS = 180000;
 
 export function joinUrl(baseUrl, route) {
   return `${baseUrl.replace(/\/+$/, "")}/${String(route).replace(/^\/+/, "")}`;
@@ -15,9 +17,38 @@ export function errorDetail(text, status) {
   return `在线接口返回 ${status}：${detail}`;
 }
 
-export function timeoutSignal(timeoutMs, signal = null) {
-  const timeout = AbortSignal.timeout(timeoutMs);
-  return signal === null ? timeout : AbortSignal.any([timeout, signal]);
+export async function fetchUpstream(url, { headers, body, signal }) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(errorDetail(await response.text(), response.status));
+  }
+  return response;
+}
+
+export async function postJsonEndpoint(url, options, label) {
+  const response = await fetchUpstream(url, options);
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`${label}返回的不是 JSON`);
+  }
+}
+
+export function parseToolArguments(value) {
+  if (typeof value !== "string" || value.trim() === "") {
+    return {};
+  }
+  try {
+    return JSON.parse(value);
+  } catch {
+    return {};
+  }
 }
 
 export function jsonHeaders(provider, extra = {}) {
@@ -26,15 +57,6 @@ export function jsonHeaders(provider, extra = {}) {
     headers.Authorization = `Bearer ${provider.apiKey}`;
   }
   return headers;
-}
-
-export function dataUrl(value) {
-  const text = typeof value === "string" ? value.trim() : "";
-  const match = /^data:([^;,]+);base64,(.+)$/s.exec(text);
-  if (match === null) {
-    return null;
-  }
-  return { mime: match[1].toLowerCase(), data: match[2] };
 }
 
 export function textContent(value) {

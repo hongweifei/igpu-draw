@@ -1,20 +1,24 @@
 // 事件绑定：把控件与状态、请求串起来。
 
-import { applyPresetDefaults, refreshLoras, renderSizeChips, syncChannel, syncControls, syncUi } from "../generation/catalog.js";
+import { applyPresetDefaults } from "../generation/catalog/model-select.js";
+import { renderSizeChips, syncControls } from "../generation/catalog/controls.js";
+import { refreshLoras, syncChannel, syncUi } from "../generation/catalog/sync.js";
 import { el, setStatus } from "./dom.js";
 import { bindOverlayFocus } from "./focus.js";
 import { checkEngineVersions, refreshEngines } from "../engines/index.js";
-import { cancelCurrent, generate } from "../generation/generator.js";
+import { cancelCurrent, generate } from "../generation/generator/run.js";
 import { clearResults } from "../results/gallery.js";
 import { anyInspectorDrawerOpen, closeInspectorDrawer, revealTab } from "./layout.js";
-import { clearLoras, loadLoras } from "../loras/index.js";
-import { closeLoraSite } from "../sites/lora-site.js";
+import { clearLoras, loadLoras } from "../loras/load.js";
+import { closeLoraSite } from "../sites/lora-site/lifecycle.js";
 import { applyMask, bindMaskCanvas, clearMask, closeMaskEditor, openMaskEditor } from "../generation/mask.js";
 import { startMetrics, stopMetrics } from "./metrics.js";
 import { MAX_SEED, randomSeedValue } from "../generation/params.js";
 import { closeModelEditor } from "../models/shared.js";
 import { closeAiDraw } from "../assistant/ai-draw.js";
-import { addReferences, clearReferences, matchReferenceSize, renderReferences } from "../generation/references.js";
+import { addReferences, clearReferences } from "../generation/references/actions.js";
+import { renderReferences } from "../generation/references/render.js";
+import { matchReferenceSize } from "../generation/references/size.js";
 import { writeSettings } from "./settings.js";
 import { closeSettings, registerSettingsSection } from "../settings/index.js";
 import { cycleTheme } from "./theme.js";

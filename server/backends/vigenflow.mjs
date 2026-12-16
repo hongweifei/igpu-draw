@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { engineHome, engineWeights, findEngine, requireEngine } from "../engines/registry.mjs";
-import { IS_WINDOWS } from "../engines/platform.mjs";
+import { IS_WINDOWS } from "../core/platform.mjs";
 import { killTree, portOwnerPid, waitPortReleased } from "../engines/processes.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
 import { consumeImageResponse } from "./vigenflow-stream.mjs";
@@ -216,7 +216,7 @@ async function capabilitiesFor(model) {
 
 // 服务端启动命令：Windows 走官方批处理，Linux 直接运行包内 ELF 服务端。
 // 两者接受同一组参数（--model/-p/--weights-path）。
-export function launchCommand(directory, model, port, weights) {
+function launchCommand(directory, model, port, weights) {
   const args = ["--model", model, "--port", String(port), "--weights-path", weights];
   return IS_WINDOWS
     ? { command: "cmd.exe", args: ["/c", "start_windows.bat", ...args] }

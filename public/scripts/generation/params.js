@@ -1,7 +1,7 @@
 // 生成参数的读取与请求体组装。
 
 import { el } from "../core/dom.js";
-import { referenceBase64List } from "./references.js";
+import { referenceBase64List } from "./references/size.js";
 import { writeSettings } from "../core/settings.js";
 import { MODES, currentPreset, state } from "../core/store.js";
 

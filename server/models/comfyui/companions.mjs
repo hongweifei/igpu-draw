@@ -4,8 +4,7 @@
 import { findModelInRoot, rootById, safeModelPath } from "../roots.mjs";
 import { MODEL_PROFILES } from "../model-profiles.mjs";
 import { sourceForPath } from "../sources.mjs";
-import { lowerType } from "./paths.mjs";
-import { comfyHome } from "./source.mjs";
+import { comfyuiHomeForRoot, lowerType } from "./paths.mjs";
 import { readTemplateSource } from "./templates.mjs";
 
 function companionView(root, model, sourceId = null) {
@@ -58,7 +57,7 @@ function profileGroups(root, target) {
 export function comfyuiCompanions(relative) {
   const root = rootById("comfyui");
   const { relative: target } = safeModelPath(root, relative, { allowLora: true });
-  const home = comfyHome(root);
+  const home = comfyuiHomeForRoot(root);
   if (home === null) {
     return { relative: target, groups: [] };
   }

@@ -34,7 +34,7 @@ function parsedVersion(text) {
   };
 }
 
-export function displayVersion(text) {
+function displayVersion(text) {
   const value = String(text ?? "").trim();
   if (value === "") {
     return "";
@@ -126,7 +126,7 @@ function normalized(value) {
 }
 
 // 只比较可解析的语义版本；无法解析时比较规范化后的完整文本。
-export function isNewer(latest, current) {
+function isNewer(latest, current) {
   const next = String(latest ?? "").trim();
   const now = String(current ?? "").trim();
   if (next === "") {

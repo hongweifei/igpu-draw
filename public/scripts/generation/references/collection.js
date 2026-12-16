@@ -1,26 +1,15 @@
-// 参考图列表：添加、移除、排序与模式回落。
+// 参考图集合操作：校验、添加、移除、排序与模式回落。
+//
+// 本模块只修改状态与本地存储，不触碰渲染；界面入口在 ./actions.js 与 ./render.js。
+
 import { setStatus } from "../../core/dom.js";
 import { writeSettings } from "../../core/settings.js";
 import { currentPreset, state } from "../../core/store.js";
-import { syncChannel } from "../catalog.js";
 import { resetMask } from "../mask.js";
-import { renderReferences } from "./render.js";
-
 
 const MAX_REFERENCE_BYTES = 40 * 1024 * 1024;
-
-const MAX_REFERENCE_EDGE = 2048;
 const DEFAULT_REFERENCE_LIMIT = 10;
 const ACCEPTED_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-export function formatBytes(bytes) {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return "";
-  }
-  if (bytes < 1024 * 1024) {
-    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  }
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
 
 function referenceLimit() {
   const preset = currentPreset();
@@ -46,17 +35,18 @@ function settleModeAfterReferences() {
   }
 }
 
+// 返回是否实际加入了参考图；提示消息直接写入状态栏。
 export function addReferences(files) {
   const preset = currentPreset();
   const limit = referenceLimit();
   if (limit === 0) {
     setStatus("当前模型不支持参考图", preset?.label ?? "请先选择支持图生图的模型");
-    return;
+    return false;
   }
   const room = Math.max(0, limit - state.references.length);
   if (room === 0) {
     setStatus("参考图数量已满", `当前模型最多接收 ${limit} 张参考图`);
-    return;
+    return false;
   }
 
   let rejectedType = 0;
@@ -98,7 +88,7 @@ export function addReferences(files) {
       reasons.push(`${rejectedLimit} 张超过数量上限`);
     }
     setStatus("没有加入参考图", reasons.join("，") || `当前模型最多接收 ${limit} 张参考图`);
-    return;
+    return false;
   }
 
   state.references.push(...accepted);
@@ -106,8 +96,6 @@ export function addReferences(files) {
     state.mode = "edits";
     writeSettings();
   }
-  renderReferences();
-  void syncChannel();
   const skipped = rejectedType + rejectedSize + rejectedLimit;
   setStatus(
     `已加入 ${accepted.length} 张参考图`,
@@ -115,11 +103,12 @@ export function addReferences(files) {
       ? `${state.references.length} / ${limit} 张，第一张作为图生图底图`
       : `已忽略 ${skipped} 张；${state.references.length} / ${limit} 张`,
   );
+  return true;
 }
 
 export function clearReferences() {
   if (state.references.length === 0) {
-    return;
+    return false;
   }
   for (const item of state.references) {
     revokeReference(item);
@@ -127,38 +116,35 @@ export function clearReferences() {
   state.references = [];
   resetMask();
   settleModeAfterReferences();
-  renderReferences();
-  void syncChannel();
+  return true;
 }
 
 export function removeReference(index) {
   const [removed] = state.references.splice(index, 1);
   if (removed === undefined) {
-    return;
+    return false;
   }
   revokeReference(removed);
   if (index === 0) {
     resetMask();
   }
   settleModeAfterReferences();
-  renderReferences();
-  void syncChannel();
+  return true;
 }
 
 export function moveReference(from, to) {
   if (from === to || from < 0 || to < 0 || from >= state.references.length || to >= state.references.length) {
-    return;
+    return false;
   }
   const [item] = state.references.splice(from, 1);
   state.references.splice(to, 0, item);
   if (from === 0 || to === 0) {
     resetMask();
   }
-  renderReferences();
-  void syncChannel();
+  return true;
 }
 
 // 把某张参考图提到第一位，第一张是图生图的底图。
 export function promoteReference(index) {
-  moveReference(index, 0);
+  return moveReference(index, 0);
 }

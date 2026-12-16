@@ -6,7 +6,7 @@ import { formatBytes } from "../../core/format.js";
 import { showToast } from "../../core/toast.js";
 import { state } from "../../core/store.js";
 import { addSavedResult } from "../../results/gallery.js";
-import { syncControls } from "../catalog.js";
+import { syncControls } from "../catalog/controls.js";
 import { beginPreview, hidePreview, showPreview } from "../preview.js";
 import { refreshStatus } from "../status.js";
 import { setActiveJobId } from "./state.js";

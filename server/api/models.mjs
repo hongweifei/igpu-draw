@@ -4,14 +4,14 @@ import { attachModelFile } from "../models/attach.mjs";
 import { customPresets, deleteCustomPreset, saveCustomPreset } from "../models/custom/index.mjs";
 import { comfyuiCompanions } from "../models/comfyui/companions.mjs";
 import {
-  comfyuiExtensionsStatus,
   setExtensionAttention,
   startExtensionInstall,
   startExtensionModel,
 } from "../models/comfyui/extensions/index.mjs";
+import { comfyuiExtensionsStatus } from "../models/comfyui/extensions/status.mjs";
 import { installComfyuiModel } from "../models/comfyui/install.mjs";
 import { comfyuiModelView } from "../models/comfyui/view.mjs";
-import { nunchakuStatus, startNunchakuInstall } from "../models/nunchaku.mjs";
+import { nunchakuStatus, startNunchakuInstall } from "../models/comfyui/nunchaku.mjs";
 import { importUpload } from "../models/import-upload.mjs";
 import {
   importModelFromPath,

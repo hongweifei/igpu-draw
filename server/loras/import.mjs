@@ -8,7 +8,9 @@ import { createWriteStream, existsSync } from "node:fs";
 import { copyFile, link, mkdir, rename, rm, rmdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { ensureDiskSpace, recordCompleted } from "../downloads/index.mjs";
+import { recordCompleted } from "../downloads/manager.mjs";
+import { ensureDiskSpace } from "../downloads/transfer.mjs";
+import { requestContentLength } from "../core/http.mjs";
 import { expandHome } from "../core/platform.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
 import { scanLoraResources } from "../resources/index.mjs";
@@ -25,11 +27,6 @@ async function removeEmptyParents(directory, base) {
     }
     current = path.dirname(current);
   }
-}
-
-function contentLength(request) {
-  const value = Number(request.headers["content-length"] ?? 0);
-  return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 
 async function finishImport(relative, target, bytes, source) {
@@ -96,7 +93,7 @@ export async function importLoraUpload(request, query) {
   if (existsSync(target)) {
     throw new Error(`LoRA 文件已存在：${relative}`);
   }
-  const expected = contentLength(request);
+  const expected = requestContentLength(request);
   await mkdir(path.dirname(target), { recursive: true });
   await ensureDiskSpace(path.dirname(target), expected);
   const temporary = path.join(

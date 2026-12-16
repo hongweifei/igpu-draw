@@ -10,6 +10,8 @@ import { readMachineSetting, writeMachineSetting } from "../core/machine-setting
 import { PLATFORM, platformLabel } from "../core/platform.mjs";
 import { ROOT } from "../core/paths.mjs";
 
+export const LOCAL_NODE_ID = "local";
+
 const NODE_ID_KEY = "node-id";
 let cachedVersion = null;
 
@@ -25,7 +27,7 @@ function packageVersion() {
   return cachedVersion;
 }
 
-export function machineNodeId() {
+function machineNodeId() {
   const existing = readMachineSetting(NODE_ID_KEY, null);
   if (typeof existing === "string" && existing !== "") {
     return existing;

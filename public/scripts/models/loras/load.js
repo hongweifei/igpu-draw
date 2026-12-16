@@ -1,14 +1,11 @@
-// 读取 LoRA 管理清单。
+// 读取 LoRA 管理清单：只更新数据与错误状态，界面渲染由调用方负责。
 import { getJson } from "../../core/api.js";
 import { setStatus } from "../../core/dom.js";
 import { statusText } from "../shared.js";
 import { modelState } from "../state.js";
-import { renderLoras } from "./view.js";
 
-export async function loadLoras({ offset = 0, append = false, refresh = false } = {}) {
-
+export async function fetchLoras({ offset = 0, append = false, refresh = false } = {}) {
   const ticket = ++modelState.loraRequest;
-  statusText("正在读取 LoRA 清单…");
   try {
     const query = new URLSearchParams({
       offset: String(offset),
@@ -20,7 +17,7 @@ export async function loadLoras({ offset = 0, append = false, refresh = false } 
     }
     const payload = await getJson(`/api/loras/manage?${query.toString()}`);
     if (ticket !== modelState.loraRequest) {
-      return;
+      return null;
     }
     if (typeof payload.platform === "string") {
       modelState.platform = payload.platform;
@@ -30,12 +27,10 @@ export async function loadLoras({ offset = 0, append = false, refresh = false } 
       ...payload,
       items: append ? [...previous, ...payload.items] : payload.items,
     };
-    if (modelState.activeTab === "loras") {
-      renderLoras();
-      statusText("LoRA 清单已更新");
-    }
+    return payload;
   } catch (error) {
     statusText(`LoRA 清单读取失败：${error.message}`);
     setStatus("LoRA 清单读取失败", error.message);
+    return null;
   }
 }

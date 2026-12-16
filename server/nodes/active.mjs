@@ -5,8 +5,8 @@
 
 import { readDocument, writeDocument } from "../core/documents.mjs";
 import { HttpError } from "../core/http.mjs";
-import { LOCAL_NODE_ID } from "./constants.mjs";
 import { currentScope } from "../core/scopes.mjs";
+import { LOCAL_NODE_ID } from "./identity.mjs";
 import { canUseNode } from "./grants.mjs";
 import { remoteNodeViews } from "./node-views.mjs";
 import { nodeConfig } from "./registry.mjs";

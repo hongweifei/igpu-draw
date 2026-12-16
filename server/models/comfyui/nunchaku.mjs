@@ -4,14 +4,19 @@
 // ComfyUI 实际使用的 Python 环境;NVIDIA 使用官方 wheel,AMD 使用
 // nunchaku-rocm 与 ROCm 节点包。
 
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
-import { downloadStandalone } from "../downloads/standalone.mjs";
-import { hardwareProfile } from "../core/hardware.mjs";
-import { engineHome } from "../engines/registry.mjs";
-import { activeJobView } from "../generation/jobs.mjs";
-import * as comfyui from "../backends/comfyui.mjs";
+import * as comfyui from "../../backends/comfyui.mjs";
+import { hardwareProfile } from "../../core/hardware.mjs";
+import { activeJobView } from "../../generation/jobs.mjs";
+import { installedComfyuiHome } from "./paths.mjs";
+import {
+  collapseWhitespace,
+  installArchive,
+  installPythonRequirements,
+  readPythonJson,
+  runCommand,
+} from "./process.mjs";
 
 const NVIDIA_PLUGIN_REPOSITORY = "https://github.com/nunchaku-tech/ComfyUI-nunchaku";
 const AMD_PLUGIN_REPOSITORY = "https://github.com/TwelveNights/ComfyUI-nunchaku-rocm";
@@ -21,7 +26,6 @@ const PLUGIN_NAMES = {
   nvidia: ["ComfyUI-nunchaku", "comfyui-nunchaku", "nunchaku_nodes"],
   amd: ["ComfyUI-nunchaku-rocm", "comfyui-nunchaku-rocm", "nunchaku_rocm_nodes"],
 };
-const MAX_LOG = 4000;
 
 let installState = {
   running: false,
@@ -32,11 +36,6 @@ let installState = {
   finishedAt: 0,
   backend: "",
 };
-
-function comfyHome() {
-  const home = engineHome("comfyui");
-  return home !== "" && existsSync(home) ? home : "";
-}
 
 function pluginDirectory(home, backend) {
   const names = backend === "amd" || backend === "nvidia"
@@ -53,56 +52,6 @@ function pluginDirectory(home, backend) {
 
 function pluginTarget(home, backend) {
   return path.join(home, "custom_nodes", backend === "amd" ? "ComfyUI-nunchaku-rocm" : "ComfyUI-nunchaku");
-}
-
-function commandLine(value) {
-  return value.replace(/\s+/g, " ").trim().slice(0, MAX_LOG);
-}
-
-function run(command, args, options = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd: options.cwd,
-      env: process.env,
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let output = "";
-    let settled = false;
-    const onData = (chunk) => {
-      output = `${output}${chunk}`.slice(-MAX_LOG);
-      options.onOutput?.(commandLine(output));
-    };
-    child.stdout.on("data", onData);
-    child.stderr.on("data", onData);
-    const timer = options.timeoutMs === undefined
-      ? null
-      : setTimeout(() => {
-        if (!settled) {
-          child.kill();
-        }
-      }, options.timeoutMs);
-    child.on("error", (error) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on("close", (code) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(timer);
-      if (code === 0) {
-        resolve(output);
-      } else {
-        reject(new Error(`${command} 退出码 ${code}${output === "" ? "" : `：${output.slice(-1200)}`}`));
-      }
-    });
-  });
 }
 
 function compareVersion(left, right) {
@@ -141,7 +90,7 @@ function cudaOf(torch) {
     : `${Number(digits)}.0`;
 }
 
-export async function wheelFor(config, python, torch, pythonVersionValue) {
+async function wheelFor(config, python, torch, pythonVersionValue) {
   const platform = platformTag();
   if (platform === "") {
     throw new Error("Nunchaku 官方 wheel 目前只提供 Windows 与 Linux x86_64");
@@ -232,14 +181,8 @@ function pythonInfoScript() {
   ].join("\n");
 }
 
-async function pythonInfo(python) {
-  try {
-    const output = await run(python, ["-c", pythonInfoScript()], { timeoutMs: 20000 });
-    const line = output.trim().split(/\r?\n/).pop() ?? "";
-    return JSON.parse(line);
-  } catch (error) {
-    return { error: String(error.message ?? error) };
-  }
+function pythonInfo(python) {
+  return readPythonJson(python, pythonInfoScript(), 20000);
 }
 
 function backendFor(info) {
@@ -253,7 +196,7 @@ function backendFor(info) {
 }
 
 export async function nunchakuStatus() {
-  const home = comfyHome();
+  const home = installedComfyuiHome();
   const python = home === "" ? "" : comfyui.pythonExecutable(home);
   const info = python === "" ? {} : await pythonInfo(python);
   const backend = backendFor(info);
@@ -319,34 +262,21 @@ async function downloadPlugin(home, backend, version) {
     ? `${AMD_PLUGIN_REPOSITORY}/archive/refs/tags/${AMD_PLUGIN_TAG}.tar.gz`
     : `${NVIDIA_PLUGIN_REPOSITORY}/archive/refs/tags/v${version}.tar.gz`;
   const target = pluginTarget(home, backend);
-  const tempRoot = mkdtempSync(path.join(home, ".igpu-draw-plugin-"));
-  const archive = path.join(tempRoot, "plugin.tar.gz");
   setState({ phase: "安装插件", detail: `正在下载 ${label}…` });
-  try {
-    await downloadStandalone(archiveUrl, archive, {
-      signal: AbortSignal.timeout(120000),
-      onUpdate: downloadProgress("安装插件", label),
-    });
-    setState({ phase: "安装插件", detail: `正在解压 ${label}…` });
-    await run("tar", ["-xzf", archive, "-C", tempRoot], {
-      cwd: home,
-      timeoutMs: 120000,
-      onOutput: (value) => setState({ detail: value || `正在解压 ${label}…` }),
-    });
-    const entry = readdirSync(tempRoot, { withFileTypes: true })
-      .find((item) => item.isDirectory() && existsSync(path.join(tempRoot, item.name, "__init__.py")));
-    if (entry === undefined) {
-      throw new Error(`解压 ${label} 后没有找到插件入口`);
-    }
-    mkdirSync(path.dirname(target), { recursive: true });
-    if (existsSync(target)) {
-      rmSync(target, { recursive: true, force: true });
-    }
-    renameSync(path.join(tempRoot, entry.name), target);
-    return target;
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
+  await installArchive({
+    archiveUrl,
+    home,
+    target,
+    marker: "__init__.py",
+    label,
+    tempPrefix: ".igpu-draw-plugin-",
+    archiveName: "plugin.tar.gz",
+    timeoutMs: 120000,
+    onDownloadUpdate: downloadProgress("安装插件", label),
+    onExtractStart: () => setState({ phase: "安装插件", detail: `正在解压 ${label}…` }),
+    onExtractOutput: (value) => setState({ detail: collapseWhitespace(value) || `正在解压 ${label}…` }),
+  });
+  return target;
 }
 
 async function installRequirements(python, home, plugin, label) {
@@ -355,15 +285,11 @@ async function installRequirements(python, home, plugin, label) {
     return;
   }
   setState({ phase: "安装插件依赖", detail: `正在安装 ${label} 依赖…` });
-  await run(
-    python,
-    ["-m", "pip", "install", "--disable-pip-version-check", "--progress-bar", "off", "-r", requirements],
-    {
-      cwd: home,
-      timeoutMs: 900000,
-      onOutput: (value) => setState({ detail: value || `正在安装 ${label} 依赖…` }),
-    },
-  );
+  await installPythonRequirements(python, requirements, {
+    cwd: home,
+    timeoutMs: 900000,
+    onOutput: (value) => setState({ detail: collapseWhitespace(value) || `正在安装 ${label} 依赖…` }),
+  });
 }
 
 async function installNvidia(home, python, info, pluginBefore) {
@@ -397,12 +323,13 @@ async function installNvidia(home, python, info, pluginBefore) {
       phase: "安装运行时",
       detail: `正在安装 Nunchaku ${wheel.version}（${wheel.filename}）…`,
     });
-    await run(
+    await runCommand(
       python,
       ["-m", "pip", "install", "--upgrade", "--disable-pip-version-check", "--progress-bar", "off", wheelFile],
       {
         cwd: home,
         timeoutMs: 1200000,
+        formatOutput: collapseWhitespace,
         onOutput: (value) => setState({ detail: value || "正在安装 Nunchaku wheel…" }),
       },
     );
@@ -419,25 +346,27 @@ async function installAmd(home, python, pluginBefore) {
   }
   await installRequirements(python, home, plugin, "ComfyUI-nunchaku-rocm");
   setState({ phase: "安装运行时", detail: "正在安装 nunchaku-rocm…" });
-  await run(
+  await runCommand(
     python,
     ["-m", "pip", "install", "--upgrade", "--disable-pip-version-check", "--progress-bar", "off", "nunchaku-rocm>=2.0.0,<3"],
     {
       cwd: home,
       timeoutMs: 1200000,
+      formatOutput: collapseWhitespace,
       onOutput: (value) => setState({ detail: value || "正在安装 nunchaku-rocm…" }),
     },
   );
   setState({ phase: "配置 ROCm", detail: "正在检查 Triton 与 ROCm SDK…" });
-  await run(python, ["install.py"], {
+  await runCommand(python, ["install.py"], {
     cwd: plugin,
     timeoutMs: 900000,
+    formatOutput: collapseWhitespace,
     onOutput: (value) => setState({ detail: value || "正在配置 ROCm 环境…" }),
   });
 }
 
 async function install() {
-  const home = comfyHome();
+  const home = installedComfyuiHome();
   if (home === "") {
     throw new Error("没有找到 ComfyUI 安装目录");
   }

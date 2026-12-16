@@ -11,8 +11,6 @@ import path from "node:path";
 
 export const PLATFORM = process.platform;
 export const IS_WINDOWS = PLATFORM === "win32";
-export const IS_MACOS = PLATFORM === "darwin";
-export const IS_LINUX = PLATFORM === "linux";
 
 // 平台名称同时用于界面提示，避免前端各自猜 process.platform。
 export function platformLabel(platform = PLATFORM) {
@@ -65,7 +63,7 @@ export function canonicalFsPath(value, platform = PLATFORM) {
 }
 
 // 打开目录或文件时使用的命令；平台可显式传入，便于静态验证。
-export function openCommand(target, platform = PLATFORM) {
+function openCommand(target, platform = PLATFORM) {
   const resolved = pathModule(platform).resolve(expandHome(target));
   const command = platform === "win32" ? "explorer.exe" : platform === "darwin" ? "open" : "xdg-open";
   return { command, args: [resolved], path: resolved };
@@ -73,7 +71,7 @@ export function openCommand(target, platform = PLATFORM) {
 
 // 在文件管理器中定位文件：Windows 选中文件，macOS 在 Finder 中显示，
 // Linux 没有等价的选中参数，改为打开所在目录。
-export function revealCommand(target, platform = PLATFORM) {
+function revealCommand(target, platform = PLATFORM) {
   const paths = pathModule(platform);
   const resolved = paths.resolve(expandHome(target));
   let exists = false;

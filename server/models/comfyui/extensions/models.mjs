@@ -15,8 +15,6 @@ import {
   tensorRTEngineFor,
 } from "./model-targets.mjs";
 
-export { modelTaskRunning };
-
 export function modelIntegrationView(entry, { home, installed, supported }) {
   const meta = modelMetaFor(entry.id);
   if (meta === null) {

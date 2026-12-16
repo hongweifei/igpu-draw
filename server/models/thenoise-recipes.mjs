@@ -8,7 +8,7 @@ import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { THENOISE_RECIPES_DIR } from "../core/paths.mjs";
 import { fetchTextWithMirrors } from "../downloads/fetch-mirrors.mjs";
-import { enqueue } from "../downloads/index.mjs";
+import { enqueue } from "../downloads/manager.mjs";
 
 const CACHE_DIR = THENOISE_RECIPES_DIR;
 const MANIFEST = path.join(CACHE_DIR, "index.json");
@@ -51,16 +51,11 @@ export function readThenoiseRecipesSync() {
   return recipes;
 }
 
-function fetchSignal(signal) {
-  return signal === undefined
-    ? AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    : AbortSignal.any([signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)]);
-}
 
 async function fetchText(url, signal) {
   return await fetchTextWithMirrors(url, {
     headers: { "user-agent": "iGPU Draw" },
-    signal: signal === undefined ? undefined : fetchSignal(signal),
+    signal,
     timeoutMs: FETCH_TIMEOUT_MS,
   });
 }

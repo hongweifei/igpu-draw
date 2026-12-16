@@ -7,7 +7,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { findModelInRoot } from "../roots.mjs";
-import { httpsUrl, insideRoot, lowerType, templateRelative, textOf } from "./paths.mjs";
+import { cleanText as textOf } from "../../core/util.mjs";
+import { httpsUrl, insideRoot, lowerType, templateRelative } from "./paths.mjs";
 import { sitePackageDirectories } from "./source.mjs";
 import { TEMPLATE_TYPE_LABELS } from "./types.mjs";
 

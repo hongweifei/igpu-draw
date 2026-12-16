@@ -153,11 +153,17 @@ function clipped(value, maximum) {
   return text.length <= maximum ? text : `${text.slice(0, maximum)}…`;
 }
 
-export async function executeWebTool(call, sendEvent, model) {
-  let args;
+function toolArguments(call) {
   try {
-    args = JSON.parse(call.arguments === "" ? "{}" : call.arguments);
+    return JSON.parse(call.arguments === "" ? "{}" : call.arguments);
   } catch {
+    return null;
+  }
+}
+
+export async function executeWebTool(call, sendEvent, model) {
+  const args = toolArguments(call);
+  if (args === null) {
     const error = "工具参数不是合法 JSON";
     sendEvent("web", { phase: "error", name: call.name, message: error });
     return {
@@ -227,10 +233,8 @@ export async function executeWebTool(call, sendEvent, model) {
 }
 
 export async function executeReadTool(call, sendEvent, model) {
-  let args;
-  try {
-    args = JSON.parse(call.arguments === "" ? "{}" : call.arguments);
-  } catch {
+  const args = toolArguments(call);
+  if (args === null) {
     const error = "工具参数不是合法 JSON";
     sendEvent("read", { phase: "error", name: call.name, message: error });
     return { step: { type: "read", error }, payload: { error } };
@@ -283,13 +287,8 @@ export function cleanToolCalls(parts, imageCount) {
       if (part.name !== "generate_image" && part.name !== "write_prompt") {
         return null;
       }
-      let args;
-      try {
-        args = JSON.parse(part.arguments === "" ? "{}" : part.arguments);
-      } catch {
-        return null;
-      }
-      if (typeof args.prompt !== "string" || args.prompt.trim() === "") {
+      const args = toolArguments(part);
+      if (args === null || typeof args.prompt !== "string" || args.prompt.trim() === "") {
         return null;
       }
       const negative = args.negative_prompt ?? args.negativePrompt ?? "";

@@ -13,7 +13,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { hardwareProfile } from "../core/hardware.mjs";
 import { runtimeSettings } from "../core/runtime-settings.mjs";
-import { IS_WINDOWS, PLATFORM, platformLabel } from "./platform.mjs";
+import { IS_WINDOWS, PLATFORM, platformLabel } from "../core/platform.mjs";
 import { latestGithubRelease } from "./releases.mjs";
 
 // PCI 设备标识到 gfx 架构。覆盖 TheNoise 当前发布 ROCm 包的显卡。

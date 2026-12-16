@@ -4,9 +4,9 @@ import { setStatus } from "../../core/dom.js";
 import { isAdmin } from "../../core/session.js";
 import { showToast } from "../../core/toast.js";
 import { create, makeButton } from "../../core/ui.js";
+import { formatBytes } from "../../core/format.js";
 import {
   fileNameFromAddress,
-  formatBytes,
   localPathHint,
   localPathPlaceholder,
   MODEL_CATEGORIES,

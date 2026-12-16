@@ -1,9 +1,16 @@
 // Google Gemini 上游：把 OpenAI 消息、工具与附件转换为 generateContent 结构。
 
 import { randomUUID } from "node:crypto";
-import { dataUrl, errorDetail, sseJson, textContent, timeoutSignal } from "./base.mjs";
-
-const REQUEST_TIMEOUT_MS = 180000;
+import { parseDataUrl } from "../../core/media.mjs";
+import { timeoutSignal } from "../../core/util.mjs";
+import {
+  DEFAULT_TIMEOUT_MS,
+  fetchUpstream,
+  parseToolArguments,
+  postJsonEndpoint,
+  sseJson,
+  textContent,
+} from "./base.mjs";
 
 function apiBase(baseUrl) {
   const url = new URL(baseUrl);
@@ -32,7 +39,7 @@ function headers(provider) {
 }
 
 function inlineData(value) {
-  const item = dataUrl(value);
+  const item = parseDataUrl(value);
   if (item === null) {
     throw new Error("Gemini 只接受 data URL 形式的附件输入");
   }
@@ -65,17 +72,6 @@ function partsForContent(content) {
   return parts;
 }
 
-function toolArgs(value) {
-  if (typeof value !== "string" || value.trim() === "") {
-    return {};
-  }
-  try {
-    return JSON.parse(value);
-  } catch {
-    return {};
-  }
-}
-
 function convertMessages(messages) {
   const system = [];
   const contents = [];
@@ -100,7 +96,7 @@ function convertMessages(messages) {
         parts.push({
           functionCall: {
             name: call.function.name,
-            args: toolArgs(call.function.arguments),
+            args: parseToolArguments(call.function.arguments),
           },
         });
       }
@@ -215,22 +211,15 @@ function partsResult(parts) {
 }
 
 export async function chatCompletion(provider, model, request) {
-  const response = await fetch(endpoint(provider, model, false), {
-    method: "POST",
-    headers: headers(provider),
-    body: JSON.stringify(requestBody(model, request)),
-    signal: timeoutSignal(request.timeoutMs ?? REQUEST_TIMEOUT_MS, request.signal ?? null),
-  });
-  const raw = await response.text();
-  if (!response.ok) {
-    throw new Error(errorDetail(raw, response.status));
-  }
-  let payload;
-  try {
-    payload = JSON.parse(raw);
-  } catch {
-    throw new Error("Gemini 返回的不是 JSON");
-  }
+  const payload = await postJsonEndpoint(
+    endpoint(provider, model, false),
+    {
+      headers: headers(provider),
+      body: requestBody(model, request),
+      signal: timeoutSignal(request.timeoutMs ?? DEFAULT_TIMEOUT_MS, request.signal ?? null),
+    },
+    "Gemini ",
+  );
   if (payload.promptFeedback?.blockReason !== undefined) {
     throw new Error(`Gemini 拒绝了请求：${payload.promptFeedback.blockReason}`);
   }
@@ -243,15 +232,11 @@ export async function chatCompletion(provider, model, request) {
 }
 
 export async function openChatStream(provider, model, request) {
-  const response = await fetch(endpoint(provider, model, true), {
-    method: "POST",
+  const response = await fetchUpstream(endpoint(provider, model, true), {
     headers: headers(provider),
-    body: JSON.stringify(requestBody(model, request)),
-    signal: timeoutSignal(request.timeoutMs ?? REQUEST_TIMEOUT_MS, request.signal ?? null),
+    body: requestBody(model, request),
+    signal: timeoutSignal(request.timeoutMs ?? DEFAULT_TIMEOUT_MS, request.signal ?? null),
   });
-  if (!response.ok) {
-    throw new Error(errorDetail(await response.text(), response.status));
-  }
   return readStream(response);
 }
 
@@ -264,25 +249,18 @@ export async function generateImage(provider, model, prompt, media) {
       });
     }
   }
-  const response = await fetch(endpoint(provider, model, false), {
-    method: "POST",
-    headers: headers(provider),
-    body: JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
-    }),
-    signal: timeoutSignal(REQUEST_TIMEOUT_MS, null),
-  });
-  const raw = await response.text();
-  if (!response.ok) {
-    throw new Error(errorDetail(raw, response.status));
-  }
-  let payload;
-  try {
-    payload = JSON.parse(raw);
-  } catch {
-    throw new Error("Gemini 图片接口返回的不是 JSON");
-  }
+  const payload = await postJsonEndpoint(
+    endpoint(provider, model, false),
+    {
+      headers: headers(provider),
+      body: {
+        contents: [{ role: "user", parts }],
+        generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+      },
+      signal: timeoutSignal(DEFAULT_TIMEOUT_MS, null),
+    },
+    "Gemini 图片接口",
+  );
   if (payload.promptFeedback?.blockReason !== undefined) {
     throw new Error(`Gemini 拒绝了请求：${payload.promptFeedback.blockReason}`);
   }

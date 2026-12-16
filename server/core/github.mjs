@@ -10,7 +10,7 @@ const DOWNLOAD_HOSTS = new Set([
   "codeload.github.com",
 ]);
 
-export function isGithubDownloadUrl(url) {
+function isGithubDownloadUrl(url) {
   try {
     const parsed = new URL(url);
     return parsed.protocol === "https:" && DOWNLOAD_HOSTS.has(parsed.hostname.toLowerCase());
@@ -48,8 +48,4 @@ export function expandGithubUrls(urls) {
     }
   }
   return result;
-}
-
-export function githubMirrorUrls(url) {
-  return expandGithubUrls([url]);
 }

@@ -7,7 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
-import { enqueue } from "../downloads/index.mjs";
+import { enqueue } from "../downloads/manager.mjs";
 import { engineHome, findEngine } from "../engines/registry.mjs";
 import { huggingFaceEndpoints } from "./sources.mjs";
 import { killTree } from "../engines/processes.mjs";

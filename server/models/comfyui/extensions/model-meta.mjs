@@ -3,7 +3,7 @@
 // 每个扩展声明支持的模型家族、模型接入方式与可选模型类型；扩展目录、自定义
 // 模型校验、扩展状态与界面都从这里读取，避免在各处写模型特例。
 
-export const TENSORRT_MODEL_TYPES = [
+const TENSORRT_MODEL_TYPES = [
   { value: "sdxl_base", label: "SDXL Base" },
   { value: "sdxl_refiner", label: "SDXL Refiner" },
   { value: "sd1.x", label: "SD 1.x" },
@@ -15,7 +15,7 @@ export const TENSORRT_MODEL_TYPES = [
   { value: "svd", label: "Stable Video Diffusion" },
 ];
 
-export const MIGRAPHX_MODEL_TYPES = [
+const MIGRAPHX_MODEL_TYPES = [
   { value: "sdxl_base", label: "SDXL Base" },
   { value: "sdxl_refiner", label: "SDXL Refiner" },
   { value: "sd1.x", label: "SD 1.x" },
@@ -25,7 +25,7 @@ export const MIGRAPHX_MODEL_TYPES = [
 
 export const CHECKPOINT_ACCELERATORS = new Set(["tensorrt", "migraphx", "rocm-ninodes"]);
 
-export const EXTENSION_MODEL_META = {
+const EXTENSION_MODEL_META = {
   nunchaku: {
     kind: "catalog",
     title: "Nunchaku 模型库",
@@ -135,9 +135,4 @@ export function suggestedModelType(extensionId, filename) {
     return "";
   }
   return modelTypeValid(extensionId, value) ? value : modelTypeOptions(extensionId)[0]?.value ?? "";
-}
-
-export function modelTypeLabel(extensionId, value) {
-  const match = modelTypeOptions(extensionId).find((item) => item.value === value);
-  return match?.label ?? value;
 }

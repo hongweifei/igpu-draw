@@ -2,11 +2,11 @@
 import { el } from "../../core/dom.js";
 import { isAdmin } from "../../core/session.js";
 import { create } from "../../core/ui.js";
-import { buildComfyuiSection } from "../comfyui.js";
+import { buildComfyuiSection } from "../comfyui/section.js";
 import { setRyzenModelView, stopRyzenAiPolling } from "../ryzenai.js";
 
+import { formatBytes } from "../../core/format.js";
 import {
-  formatBytes,
   groupModels,
   roots,
   summary,
@@ -107,6 +107,6 @@ export function renderBase() {
   } else if (modelState.baseSection === "comfy") {
     el.modelBody.append(buildComfyuiSection());
   } else {
-    el.modelBody.append(buildModelSection(libraryGroups, sources));
+    el.modelBody.append(buildModelSection(libraryGroups, sources, renderBase));
   }
 }

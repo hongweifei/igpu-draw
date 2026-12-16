@@ -5,10 +5,10 @@
 
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { expandHome } from "./platform.mjs";
+import { ROOT } from "./root.mjs";
 
-export const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
+export { ROOT };
 export const PUBLIC_DIR = path.join(ROOT, "public");
 export const WORKFLOW_DIR = path.join(ROOT, "server", "workflows");
 export const PORT = Number(process.env.PORT ?? 8765);

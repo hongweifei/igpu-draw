@@ -5,10 +5,9 @@ import { setStatus } from "../../core/dom.js";
 import { isAdmin } from "../../core/session.js";
 import { showToast } from "../../core/toast.js";
 import { create, makeButton } from "../../core/ui.js";
-import { openCustomEditor } from "../custom.js";
-import { focusInstall } from "../install.js";
+import { openCustomEditor } from "../custom/editor.js";
+import { focusInstall } from "../install/shared.js";
 import { buildPresetCard } from "../preset-card.js";
-import { renderBase } from "./view.js";
 import { buildRyzenModelCard } from "../ryzenai.js";
 import { openModelSettings } from "../settings.js";
 import { roots, sectionHeader, statusText } from "../shared.js";
@@ -99,7 +98,7 @@ function libraryFilters(models) {
   }));
 }
 
-export function buildModelSection(models, sources) {
+export function buildModelSection(models, sources, onFilterChange) {
   const fragment = document.createDocumentFragment();
   const engineView = modelState.libraryFilter.startsWith("channel:");
   const comfyView = modelState.libraryFilter === "channel:comfyui";
@@ -181,7 +180,7 @@ export function buildModelSection(models, sources) {
         return;
       }
       modelState.libraryFilter = filter.id;
-      renderBase();
+      onFilterChange();
     });
     chips.append(chip);
   }

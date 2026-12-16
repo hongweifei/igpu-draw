@@ -1,6 +1,7 @@
 // 运行参数编辑器：保存单个运行方式的默认生成参数。
 
-import { applyPresetDefaults, syncUi } from "../generation/catalog.js";
+import { applyPresetDefaults } from "../generation/catalog/model-select.js";
+import { syncUi } from "../generation/catalog/sync.js";
 import { el, setStatus } from "../core/dom.js";
 import { clearModelProfile, profileFor, saveModelProfile } from "./profiles.js";
 import { channelSupportsPreview } from "../generation/preview.js";
@@ -8,7 +9,8 @@ import { writeSettings } from "../core/settings.js";
 import { state } from "../core/store.js";
 import { showToast } from "../core/toast.js";
 import { create, makeButton } from "../core/ui.js";
-import { badge, numericField, openModelEditor, selectorField, variantLabel } from "./shared.js";
+import { numericField, selectorField } from "./form.js";
+import { badge, openModelEditor, variantLabel } from "./shared.js";
 import { modelState } from "./state.js";
 
 function stepsField(preset, profile) {

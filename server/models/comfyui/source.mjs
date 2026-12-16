@@ -6,20 +6,14 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { findEngine, locateEngine } from "../../engines/registry.mjs";
 import { findModelInRoot } from "../roots.mjs";
-import { httpsUrl, insideRoot, lowerType, parseSize, relativeTarget, textOf } from "./paths.mjs";
+import { cleanText as textOf } from "../../core/util.mjs";
+import { httpsUrl, insideRoot, lowerType, parseSize, relativeTarget } from "./paths.mjs";
 import { TYPE_LABELS } from "./types.mjs";
 
 const SKIPPED_TYPES = new Set(["lora", "motion lora"]);
 
 let managerCache = null;
-
-export function comfyHome(root) {
-  const engine = findEngine("comfyui");
-  const location = engine === null ? null : locateEngine(engine);
-  return location?.directory ?? (root === null ? null : path.dirname(root.directory));
-}
 
 export function sitePackageDirectories(home) {
   const directories = [];

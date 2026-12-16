@@ -5,7 +5,7 @@
 
 import { closeSync, openSync, readSync } from "node:fs";
 
-export const MAX_HEADER_BYTES = 32 * 1024 * 1024;
+const MAX_HEADER_BYTES = 32 * 1024 * 1024;
 
 const TRIGGER_KEYS = [
   "modelspec.trigger_phrase",
@@ -39,7 +39,7 @@ function readExact(descriptor, buffer, offset, length, position) {
   return true;
 }
 
-export function readSafetensorsHeader(file) {
+function readSafetensorsHeader(file) {
   const descriptor = openSync(file, "r");
   try {
     const lengthBuffer = Buffer.alloc(8);
@@ -69,7 +69,7 @@ export function readSafetensorsHeader(file) {
   }
 }
 
-export function readSafetensorsMetadata(file) {
+function readSafetensorsMetadata(file) {
   const header = readSafetensorsHeader(file);
   const metadata = header.__metadata__;
   return typeof metadata === "object" && metadata !== null && !Array.isArray(metadata) ? metadata : {};
@@ -118,10 +118,6 @@ export function readModelMetadata(file) {
     title: firstValue(values, TITLE_KEYS),
     architecture: firstValue(values, ["modelspec.architecture"]),
   };
-}
-
-export function readLoraMetadata(file) {
-  return readModelMetadata(file);
 }
 
 export function validatorFor(file) {

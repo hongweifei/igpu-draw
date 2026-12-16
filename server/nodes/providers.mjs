@@ -10,7 +10,7 @@ import { channelLoras } from "../loras/index.mjs";
 import { cancelNodeJob, fetchNodeInfo, fetchNodeJob, fetchNodeLoras, submitNodeJob } from "./client.mjs";
 import { requireEnabledNode } from "./registry.mjs";
 import { localNodeInfo } from "./node-info.mjs";
-import { LOCAL_NODE_ID } from "./constants.mjs";
+import { LOCAL_NODE_ID } from "./identity.mjs";
 
 const POLL_MS = 500;
 const TIMEOUT_MS = 15 * 60 * 1000;

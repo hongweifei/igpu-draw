@@ -2,22 +2,13 @@
 //
 // 生成结果仍然交给作业与结果存储，和本地推理通道保持同一结构。
 
+import { sniffImageMime } from "../core/media.mjs";
 import { generateOnlineModel } from "../generation/online.mjs";
 
 export const channel = "online";
 
 function imageMime(base64) {
-  const buffer = Buffer.from(base64, "base64");
-  if (buffer.length >= 8 && buffer[0] === 0x89 && buffer.toString("ascii", 1, 4) === "PNG") {
-    return "image/png";
-  }
-  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
-    return "image/jpeg";
-  }
-  if (buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") {
-    return "image/webp";
-  }
-  return "image/png";
+  return sniffImageMime(Buffer.from(base64, "base64")) || "image/png";
 }
 
 export async function generate(preset, options, context) {

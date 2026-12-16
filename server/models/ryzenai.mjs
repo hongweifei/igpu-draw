@@ -13,13 +13,8 @@ import {
 } from "../backends/ryzenai.mjs";
 import { engineSupported, findEngine } from "../engines/registry.mjs";
 import { openPath } from "../core/platform.mjs";
-import {
-  allPresets,
-  channelLabel,
-  findPreset,
-  presetModelId,
-  presetModelLabel,
-} from "./catalog.mjs";
+import { allPresets, findPreset } from "./catalog.mjs";
+import { channelLabel, presetModelId, presetModelLabel } from "./channels.mjs";
 
 function ryzenAiPreset(id) {
   const preset = findPreset(id);

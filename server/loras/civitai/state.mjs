@@ -2,7 +2,7 @@
 
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { listTasks } from "../../downloads/index.mjs";
+import { listTasks } from "../../downloads/manager.mjs";
 import { LORA_DIR } from "../../core/paths.mjs";
 
 export function siteState(task) {

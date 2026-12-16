@@ -250,36 +250,33 @@ export function taskBySubject(subject) {
   return task === undefined || task === null ? null : formatStatus(task);
 }
 
-// 记录一个已经完成的任务，让不属于队列的导入也进入统一下载历史。
-export function recordCompleted(spec) {
-  const now = Date.now();
-  const bytes = Math.max(0, Number(spec.bytes) || 0);
-  const task = {
+function taskRecord(spec, overrides = {}) {
+  return {
     id: randomUUID(),
-    kind: String(spec.kind ?? "model"),
+    kind: String(spec.kind ?? "file"),
     subject: String(spec.subject ?? randomUUID()),
-    label: String(spec.label ?? "导入完成"),
+    label: String(spec.label ?? "下载"),
     source: String(spec.source ?? ""),
     target: String(spec.target ?? ""),
     detail: String(spec.detail ?? ""),
-    phase: "完成",
-    status: "completed",
-    received: bytes,
-    total: bytes,
+    phase: String(spec.phase ?? "排队中"),
+    status: "queued",
+    received: 0,
+    total: Math.max(0, Number(spec.total) || 0),
     speed: 0,
     etaSeconds: null,
     error: null,
-    createdAt: now,
-    startedAt: now,
-    finishedAt: now,
+    createdAt: Date.now(),
+    startedAt: null,
+    finishedAt: null,
     meta: spec.meta ?? {},
-    retry: null,
-    result: spec.result ?? null,
-    runner: null,
-    network: false,
-    pausable: false,
-    cancellable: false,
-    retryable: false,
+    retry: spec.retry ?? null,
+    result: null,
+    runner: spec.runner ?? null,
+    network: spec.network !== false,
+    pausable: spec.pausable !== false,
+    cancellable: spec.cancellable !== false,
+    retryable: spec.retryable !== false,
     controller: null,
     pauseRequested: false,
     cancelRequested: false,
@@ -287,8 +284,34 @@ export function recordCompleted(spec) {
     store: {},
     cleanup: null,
     lastSampleAt: 0,
-    lastSampleBytes: bytes,
+    lastSampleBytes: 0,
+    ...overrides,
   };
+}
+
+// 记录一个已经完成的任务，让不属于队列的导入也进入统一下载历史。
+export function recordCompleted(spec) {
+  const now = Date.now();
+  const bytes = Math.max(0, Number(spec.bytes) || 0);
+  const task = taskRecord(
+    { ...spec, kind: spec.kind ?? "model", label: spec.label ?? "导入完成", phase: "完成" },
+    {
+      status: "completed",
+      received: bytes,
+      total: bytes,
+      createdAt: now,
+      startedAt: now,
+      finishedAt: now,
+      retry: null,
+      result: spec.result ?? null,
+      runner: null,
+      network: false,
+      pausable: false,
+      cancellable: false,
+      retryable: false,
+      lastSampleBytes: bytes,
+    },
+  );
   tasks.set(task.id, task);
   schedulePersist();
   return formatStatus(task);
@@ -307,41 +330,7 @@ export function enqueue(spec) {
       }
     }
   }
-  const task = {
-    id: randomUUID(),
-    kind: String(spec.kind ?? "file"),
-    subject,
-    label: String(spec.label ?? "下载"),
-    source: String(spec.source ?? ""),
-    target: String(spec.target ?? ""),
-    detail: String(spec.detail ?? ""),
-    phase: String(spec.phase ?? "排队中"),
-    status: "queued",
-    received: 0,
-    total: Math.max(0, Number(spec.total) || 0),
-    speed: 0,
-    etaSeconds: null,
-    error: null,
-    createdAt: Date.now(),
-    startedAt: null,
-    finishedAt: null,
-    meta: spec.meta ?? {},
-    retry: spec.retry ?? null,
-    result: null,
-    runner: spec.runner,
-    network: spec.network !== false,
-    pausable: spec.pausable !== false,
-    cancellable: spec.cancellable !== false,
-    retryable: spec.retryable !== false,
-    controller: null,
-    pauseRequested: false,
-    cancelRequested: false,
-    restored: false,
-    store: {},
-    cleanup: null,
-    lastSampleAt: 0,
-    lastSampleBytes: 0,
-  };
+  const task = taskRecord(spec, { subject });
   tasks.set(task.id, task);
   schedulePersist();
   pump();
@@ -356,7 +345,7 @@ function requireTask(id) {
   return task;
 }
 
-export function pauseTask(id) {
+function pauseTask(id) {
   const task = requireTask(id);
   if (task.restored) {
     throw new Error("上次运行的任务已中断，不能继续");
@@ -403,7 +392,7 @@ export function resumeTask(id) {
   return formatStatus(task);
 }
 
-export async function cancelTask(id) {
+async function cancelTask(id) {
   const task = requireTask(id);
   if (task.restored && task.runner === null) {
     return formatStatus(task);
@@ -430,7 +419,7 @@ export async function cancelTask(id) {
   return formatStatus(task);
 }
 
-export function retryTask(id) {
+function retryTask(id) {
   const task = requireTask(id);
   if (task.restored || task.runner === null) {
     throw new Error("上次运行的任务已中断，请重新发起下载");
@@ -452,7 +441,7 @@ export function retryTask(id) {
   return formatStatus(task);
 }
 
-export async function removeTask(id) {
+async function removeTask(id) {
   const task = requireTask(id);
   if (!TERMINAL.has(task.status)) {
     throw new Error("只能移除已结束的任务");
@@ -509,7 +498,7 @@ export function resumeAll() {
 }
 
 // 在系统文件管理器中定位下载目标；目标已删除时打开所在目录。
-export async function openTaskFolder(id) {
+async function openTaskFolder(id) {
   const task = requireTask(id);
   if (task.target === "") {
     throw new Error("这个任务没有可打开的文件路径");

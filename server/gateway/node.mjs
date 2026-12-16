@@ -1,7 +1,7 @@
 // 网关的节点目标：把图片请求交给统一生成作业，并按节点标识在本机或远程执行。
 
 import { readFile } from "node:fs/promises";
-import { cleanText, sleep } from "../core/util.mjs";
+import { cleanText, randomSeed, sleep } from "../core/util.mjs";
 import { activeJobView, cancelJob, jobView } from "../generation/jobs.mjs";
 import { submit, validateLoras } from "../generation/index.mjs";
 import { findPreset } from "../models/catalog.mjs";
@@ -11,10 +11,6 @@ import { GatewayError } from "./resolve.mjs";
 const IDLE_POLL_MS = 250;
 const JOB_POLL_MS = 400;
 const DEFAULT_TIMEOUT_MS = 900000;
-
-function randomSeed() {
-  return Math.floor(Math.random() * 2147483648);
-}
 
 function defaultLoraId(preset, file) {
   if (preset.channel === "thenoise") {
@@ -26,7 +22,7 @@ function defaultLoraId(preset, file) {
   return file;
 }
 
-export function normalizeGatewayLoras(preset, value) {
+function normalizeGatewayLoras(preset, value) {
   if (value === undefined || value === null) {
     return [];
   }

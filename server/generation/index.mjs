@@ -3,7 +3,8 @@
 // 校验一次完成：通道接不住参考图或蒙版时直接说明原因，不换通道。
 // 通过校验的请求交给对应后端，由后端在作业上下文里报告进度。
 
-import { channelLabel, presetLoraLimit, requestRejection } from "../models/catalog.mjs";
+import { channelLabel } from "../models/channels.mjs";
+import { presetLoraLimit, requestRejection } from "../models/catalog.mjs";
 import { byChannel } from "../backends/index.mjs";
 import { nodeProvider } from "../nodes/providers.mjs";
 import { activeJobView, startJob } from "./jobs.mjs";

@@ -24,6 +24,15 @@ function truncateName(name, extension) {
   return `${stem === "" ? "model" : stem}${extension}`;
 }
 
+export function safeLoraFileName(value) {
+  let safe = safeFileName(value, "lora.safetensors");
+  if (!safe.toLowerCase().endsWith(".safetensors")) {
+    safe = `${safe}.safetensors`;
+  }
+  const stem = safe.slice(0, -".safetensors".length).slice(0, 120) || "lora";
+  return `${stem}.safetensors`;
+}
+
 export function safeFileName(value, fallback = "model.safetensors") {
   const base = path.basename(String(value ?? "").replace(/\\/g, "/"));
   let cleaned = base

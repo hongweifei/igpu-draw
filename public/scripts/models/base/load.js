@@ -4,7 +4,7 @@ import { setStatus } from "../../core/dom.js";
 import { isSettingsSection } from "../../settings/index.js";
 import { statusText } from "../shared.js";
 import { modelState } from "../state.js";
-import { focusInstall } from "../install.js";
+import { focusInstall } from "../install/shared.js";
 import { fileViews } from "./files.js";
 import { renderBase } from "./view.js";
 

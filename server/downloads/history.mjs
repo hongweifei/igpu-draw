@@ -8,7 +8,7 @@ import { rm } from "node:fs/promises";
 import { db, transaction } from "../core/database.mjs";
 import { retryRunner } from "./retry.mjs";
 
-export const STALE_INTERRUPTION = "服务重启，任务已中断";
+const STALE_INTERRUPTION = "服务重启，任务已中断";
 export const RESUME_META = new Set(["queued", "running", "paused"]);
 
 function serializable(task) {

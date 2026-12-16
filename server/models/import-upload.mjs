@@ -9,13 +9,10 @@ import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { findModelInRoot, rootById, safeModelPath } from "./roots.mjs";
-import { ensureDiskSpace, recordCompleted } from "../downloads/index.mjs";
+import { recordCompleted } from "../downloads/manager.mjs";
+import { ensureDiskSpace } from "../downloads/transfer.mjs";
+import { requestContentLength } from "../core/http.mjs";
 import { validateSafetensors } from "../core/safetensors.mjs";
-
-function contentLength(request) {
-  const value = Number(request.headers["content-length"] ?? 0);
-  return Number.isSafeInteger(value) && value > 0 ? value : 0;
-}
 
 export async function importUpload(request, query) {
   const root = rootById(String(query.get("root") ?? "workbench"));
@@ -27,7 +24,7 @@ export async function importUpload(request, query) {
   if (found !== null) {
     throw new Error(`模型已可通过${found.label}使用：${found.file}`);
   }
-  const expected = contentLength(request);
+  const expected = requestContentLength(request);
   await mkdir(path.dirname(target), { recursive: true });
   await ensureDiskSpace(path.dirname(target), expected);
   const temporary = path.join(

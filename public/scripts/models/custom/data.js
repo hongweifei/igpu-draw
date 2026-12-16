@@ -1,6 +1,7 @@
 // 自定义模型数据的读取，以及保存/删除后的目录与通道同步。
 import { getJson } from "../../core/api.js";
-import { applyPresetDefaults, loadCatalog, syncChannel } from "../../generation/catalog.js";
+import { applyPresetDefaults, loadCatalog } from "../../generation/catalog/model-select.js";
+import { syncChannel } from "../../generation/catalog/sync.js";
 import { state } from "../../core/store.js";
 import { modelState } from "../state.js";
 

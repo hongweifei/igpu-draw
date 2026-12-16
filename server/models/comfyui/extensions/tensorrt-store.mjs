@@ -46,7 +46,7 @@ export function saveTensorRTEngine(entry) {
   return clean;
 }
 
-export function findTensorRTEngine({ checkpoint = "", engine = "" } = {}) {
+function findTensorRTEngine({ checkpoint = "", engine = "" } = {}) {
   const list = tensorRTEngines();
   if (engine !== "") {
     const exact = list.find((item) => item.engine === engine && (checkpoint === "" || item.checkpoint === checkpoint));

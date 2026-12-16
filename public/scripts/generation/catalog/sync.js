@@ -2,7 +2,8 @@
 import { el, setStatus } from "../../core/dom.js";
 import { writeSettings } from "../../core/settings.js";
 import { currentPreset, state } from "../../core/store.js";
-import { loadLoras, renderLoras } from "../../loras/index.js";
+import { loadLoras } from "../../loras/load.js";
+import { renderLoras } from "../../loras/panel.js";
 import { resolveChannel } from "./channels.js";
 import { renderChannelBadge } from "./model-select.js";
 import { renderNotice } from "./notice.js";

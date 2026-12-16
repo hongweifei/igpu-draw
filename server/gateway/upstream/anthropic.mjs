@@ -1,9 +1,17 @@
 // Anthropic Messages 上游：把 OpenAI 消息与工具格式转换为 Anthropic 结构。
 
 import { randomUUID } from "node:crypto";
-import { dataUrl, errorDetail, sseJson, textContent, timeoutSignal } from "./base.mjs";
+import { parseDataUrl } from "../../core/media.mjs";
+import { timeoutSignal } from "../../core/util.mjs";
+import {
+  DEFAULT_TIMEOUT_MS,
+  fetchUpstream,
+  parseToolArguments,
+  postJsonEndpoint,
+  sseJson,
+  textContent,
+} from "./base.mjs";
 
-const REQUEST_TIMEOUT_MS = 180000;
 const API_VERSION = "2023-06-01";
 
 function messagesUrl(baseUrl) {
@@ -31,7 +39,7 @@ function headers(provider) {
 }
 
 function imageBlock(value) {
-  const item = dataUrl(value);
+  const item = parseDataUrl(value);
   if (item === null) {
     throw new Error("Anthropic 只接受 data URL 形式的图片输入");
   }
@@ -80,17 +88,6 @@ function toolResultBlock(message) {
   };
 }
 
-function toolInput(value) {
-  if (typeof value !== "string" || value.trim() === "") {
-    return {};
-  }
-  try {
-    return JSON.parse(value);
-  } catch {
-    return {};
-  }
-}
-
 function convertMessages(messages) {
   const system = [];
   const output = [];
@@ -123,7 +120,7 @@ function convertMessages(messages) {
           type: "tool_use",
           id: typeof call.id === "string" && call.id !== "" ? call.id : randomUUID(),
           name: call.function.name,
-          input: toolInput(call.function.arguments),
+          input: parseToolArguments(call.function.arguments),
         });
       }
       if (content.length > 0) {
@@ -209,22 +206,15 @@ function resultContent(content) {
 }
 
 export async function chatCompletion(provider, model, request) {
-  const response = await fetch(messagesUrl(provider.baseUrl), {
-    method: "POST",
-    headers: headers(provider),
-    body: JSON.stringify(requestBody(model, request, false)),
-    signal: timeoutSignal(request.timeoutMs ?? REQUEST_TIMEOUT_MS, request.signal ?? null),
-  });
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(errorDetail(text, response.status));
-  }
-  let payload;
-  try {
-    payload = JSON.parse(text);
-  } catch {
-    throw new Error("Anthropic 返回的不是 JSON");
-  }
+  const payload = await postJsonEndpoint(
+    messagesUrl(provider.baseUrl),
+    {
+      headers: headers(provider),
+      body: requestBody(model, request, false),
+      signal: timeoutSignal(request.timeoutMs ?? DEFAULT_TIMEOUT_MS, request.signal ?? null),
+    },
+    "Anthropic ",
+  );
   return {
     ...resultContent(payload.content),
     finishReason: finishReason(payload.stop_reason),
@@ -233,15 +223,11 @@ export async function chatCompletion(provider, model, request) {
 }
 
 export async function openChatStream(provider, model, request) {
-  const response = await fetch(messagesUrl(provider.baseUrl), {
-    method: "POST",
+  const response = await fetchUpstream(messagesUrl(provider.baseUrl), {
     headers: headers(provider),
-    body: JSON.stringify(requestBody(model, request, true)),
-    signal: timeoutSignal(request.timeoutMs ?? REQUEST_TIMEOUT_MS, request.signal ?? null),
+    body: requestBody(model, request, true),
+    signal: timeoutSignal(request.timeoutMs ?? DEFAULT_TIMEOUT_MS, request.signal ?? null),
   });
-  if (!response.ok) {
-    throw new Error(errorDetail(await response.text(), response.status));
-  }
   return readStream(response);
 }
 

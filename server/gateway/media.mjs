@@ -1,5 +1,7 @@
 // 网关的图片与视频目标：节点作业或在线模型，统一返回可写回的媒体。
 
+import { mediaKind } from "../core/media.mjs";
+import { randomSeed } from "../core/util.mjs";
 import { generateOnlineModel } from "../generation/online.mjs";
 import { onlineModel } from "../models/online.mjs";
 import { findPreset } from "../models/catalog.mjs";
@@ -11,14 +13,6 @@ const MAX_COUNT = 4;
 
 export function mediaUrl(origin, item, kind) {
   return `${origin}/v1/media/${encodeURIComponent(item.resultId)}/${kind}/${item.index}`;
-}
-
-function randomSeed() {
-  return Math.floor(Math.random() * 2147483648);
-}
-
-function mediaKind(item) {
-  return item.mime.startsWith("video/") ? "video" : "image";
 }
 
 function parseSize(value) {

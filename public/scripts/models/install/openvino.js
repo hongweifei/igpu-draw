@@ -3,7 +3,8 @@ import { postJson } from "../../core/api.js";
 import { setStatus } from "../../core/dom.js";
 import { showToast } from "../../core/toast.js";
 import { create } from "../../core/ui.js";
-import { inputField, statusText } from "../shared.js";
+import { inputField } from "../form.js";
+import { statusText } from "../shared.js";
 
 export function buildOpenvinoConvert() {
 

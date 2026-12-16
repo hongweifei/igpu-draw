@@ -6,7 +6,7 @@
 
 import { getJson, postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
-import { refreshLoras } from "../generation/catalog.js";
+import { refreshLoras } from "../generation/catalog/sync.js";
 import { openModelManager } from "../models/manager.js";
 import { registerSettingsSection, showSettings } from "../settings/index.js";
 import { create } from "../core/ui.js";

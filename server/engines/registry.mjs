@@ -9,16 +9,11 @@ import os from "node:os";
 import path from "node:path";
 import { enginesRoot } from "../core/runtime-settings.mjs";
 import { readMachineSetting, writeMachineSetting } from "../core/machine-settings.mjs";
-import { expandHome } from "../core/platform.mjs";
+import { expandHome, PLATFORM, platformLabel } from "../core/platform.mjs";
 import { engineCompatible as hardwareEngineCompatible, hardwareProfile } from "../core/hardware.mjs";
 import { resolveSdCppInstall, resolveVigenflowInstall } from "./releases.mjs";
 import { resolveThennoiseInstall } from "./thenoise-release.mjs";
-import {
-  executableName,
-  PLATFORM,
-  platformLabel,
-  platformValue,
-} from "./platform.mjs";
+import { executableName, platformValue } from "./platform.mjs";
 import { ryzenAiInstallDirs } from "./ryzenai.mjs";
 
 const LOCAL_APP_DATA = process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local");

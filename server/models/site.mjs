@@ -20,7 +20,8 @@ import {
   plainText,
   proxyImage,
 } from "../integrations/civitai.mjs";
-import { downloadFile, enqueue, listTasks, taskBySubject } from "../downloads/index.mjs";
+import { enqueue, listTasks, taskBySubject } from "../downloads/manager.mjs";
+import { downloadFile } from "../downloads/transfer.mjs";
 import { MODEL_EXTENSIONS, modelRoots, rootById, safeModelPath } from "./roots.mjs";
 import { safeFileName } from "./filenames.mjs";
 import { modelFileNamed, scanModelResources } from "../resources/index.mjs";

@@ -6,7 +6,8 @@ import { isAdmin } from "../../core/session.js";
 import { showToast } from "../../core/toast.js";
 import { makeButton } from "../../core/ui.js";
 import { openEnginePanel } from "../../engines/index.js";
-import { formatBytes, statusText } from "../shared.js";
+import { formatBytes } from "../../core/format.js";
+import { statusText } from "../shared.js";
 
 const TASK_LABELS = {
 

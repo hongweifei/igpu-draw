@@ -2,7 +2,7 @@
 import { getJson } from "../../core/api.js";
 import { el } from "../../core/dom.js";
 import { create } from "../../core/ui.js";
-import { formatCount, formatSizeKB } from "../common.js";
+import { formatCount, formatSizeKB } from "../../core/format.js";
 import { authHeaders } from "./prefs.js";
 import { previewMode } from "./state.js";
 

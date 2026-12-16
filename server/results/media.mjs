@@ -3,6 +3,7 @@
 // 只负责图片与视频的字节层处理，不接触数据库与结果元数据。
 
 import { createReadStream } from "node:fs";
+import { sniffImageMime } from "../core/media.mjs";
 
 export function decodeMedia(value) {
   const text = typeof value === "string" ? value : "";
@@ -13,21 +14,14 @@ export function decodeMedia(value) {
   return Buffer.from(base64, "base64");
 }
 
+const IMAGE_FORMATS = {
+  "image/png": { ext: ".png", mime: "image/png" },
+  "image/jpeg": { ext: ".jpg", mime: "image/jpeg" },
+  "image/webp": { ext: ".webp", mime: "image/webp" },
+};
+
 export function imageMime(buffer) {
-  if (buffer.length >= 8 && buffer[0] === 0x89 && buffer.toString("ascii", 1, 4) === "PNG") {
-    return { ext: ".png", mime: "image/png" };
-  }
-  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
-    return { ext: ".jpg", mime: "image/jpeg" };
-  }
-  if (
-    buffer.length >= 12 &&
-    buffer.toString("ascii", 0, 4) === "RIFF" &&
-    buffer.toString("ascii", 8, 12) === "WEBP"
-  ) {
-    return { ext: ".webp", mime: "image/webp" };
-  }
-  return { ext: ".png", mime: "image/png" };
+  return IMAGE_FORMATS[sniffImageMime(buffer)] ?? IMAGE_FORMATS["image/png"];
 }
 
 export function imageDimensions(buffer, mime) {

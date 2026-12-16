@@ -5,7 +5,8 @@ import { isAdmin } from "../../core/session.js";
 import { showToast } from "../../core/toast.js";
 import { create, makeButton } from "../../core/ui.js";
 import { attachModelFile } from "../attach.js";
-import { badge, formatBytes, sectionTitle, statusText } from "../shared.js";
+import { formatBytes } from "../../core/format.js";
+import { badge, sectionTitle, statusText } from "../shared.js";
 
 export const fileViews = new Map();
 

@@ -1,7 +1,8 @@
 // ComfyUI 目录行、筛选与类型汇总。
 import { isAdmin } from "../../core/session.js";
 import { create, makeButton } from "../../core/ui.js";
-import { badge, formatBytes } from "../shared.js";
+import { formatBytes } from "../../core/format.js";
+import { badge } from "../shared.js";
 
 import { modelState } from "../state.js";
 import {

@@ -4,14 +4,12 @@ import { PORT } from "../core/paths.mjs";
 import { paths as sdPaths } from "../backends/sd-cpp.mjs";
 import { catalogView } from "../models/catalog.mjs";
 import { withReadiness } from "../models/readiness.mjs";
-import { nodeIdentity } from "./identity.mjs";
+import { LOCAL_NODE_ID, nodeIdentity } from "./identity.mjs";
 import { nodeGrantUserIds } from "./grants.mjs";
 import { nodeCacheEntry, refreshNodes } from "./catalog-cache.mjs";
 import { presetSummary, remoteNodeViews } from "./node-views.mjs";
 import { activeNodeId } from "./active.mjs";
 import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
-import { LOCAL_NODE_ID } from "./constants.mjs";
-
 // 本机节点信息：只包含本机可用且非在线的预设，避免节点之间链式转发。
 export async function localNodeInfo() {
   const view = await withReadiness(catalogView(sdPaths()));
@@ -64,7 +62,7 @@ export async function forwardingNodeInfo({ refreshDepth = MAX_NODE_FORWARD_DEPTH
   };
 }
 
-export async function localNodeView() {
+async function localNodeView() {
   const info = await localNodeInfo();
   return {
     id: LOCAL_NODE_ID,

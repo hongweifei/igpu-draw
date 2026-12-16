@@ -50,3 +50,9 @@ export function formatDate(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("zh-CN");
 }
+
+// 生成耗时统一以秒显示，缺失或无效值返回空字符串。
+export function formatSeconds(milliseconds) {
+  const seconds = Number(milliseconds) / 1000;
+  return Number.isFinite(seconds) ? `${seconds.toFixed(1)} 秒` : "";
+}

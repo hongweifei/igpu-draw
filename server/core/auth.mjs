@@ -65,14 +65,14 @@ function nameTaken(name, exceptId = null) {
 
 export { cleanName, cleanPassword, nameKey, nameTaken, passwordRecord, verifyPassword };
 
-export function setupRequired() {
+function setupRequired() {
   const row = db().prepare(
     "SELECT COUNT(*) AS count FROM users WHERE password_hash <> '' AND password_salt <> ''",
   ).get();
   return row.count === 0;
 }
 
-export function registrationAllowed() {
+function registrationAllowed() {
   return runtimeSettings().registration;
 }
 
@@ -113,7 +113,7 @@ function sessionToken(request) {
   return cookieValue(request.headers.cookie, SESSION_COOKIE);
 }
 
-export function sessionFromRequest(request) {
+function sessionFromRequest(request) {
   const token = sessionToken(request);
   if (token === "") {
     return null;

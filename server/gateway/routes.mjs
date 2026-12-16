@@ -7,6 +7,7 @@
 
 import { currentScope, withScope } from "../core/scopes.mjs";
 import { allPresets, presetLoraLimit, presetReferenceLimit } from "../models/catalog.mjs";
+import { channelEngineId } from "../models/channels.mjs";
 import { onlineModelsView } from "../models/online.mjs";
 import { withReadiness } from "../models/readiness.mjs";
 import { gatewayKeys } from "./keys.mjs";
@@ -14,15 +15,6 @@ import { activeNodeMeta, availableNodesView } from "../nodes/active.mjs";
 import { gatewayNodeStats, gatewayRouteStats } from "./stats.mjs";
 import { disabledGatewayRoutes, globalDisabledGatewayRoutes } from "./route-settings.mjs";
 import { refreshStaleNodes } from "../nodes/catalog-cache.mjs";
-
-const CHANNEL_KEYS = {
-  npu: "vigenflow",
-  "sd-cpp": "sd-cpp",
-  thenoise: "thenoise",
-  comfyui: "comfyui",
-  openvino: "openvino",
-  ryzenai: "ryzenai",
-};
 
 const CHANNEL_NAMES = {
   npu: "VigenFlow",
@@ -85,7 +77,7 @@ function nodeRoute(preset) {
   if (presetReferenceLimit(preset) > 0) {
     input.push("image");
   }
-  const channel = CHANNEL_KEYS[preset.channel] ?? preset.channel;
+  const channel = channelEngineId(preset.channel) ?? preset.channel;
   const nodeId = preset.nodeId ?? "local";
   const nodeName = preset.nodeName ?? (nodeId === "local" ? "本机" : "");
   return {

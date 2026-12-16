@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { currentDirectoryRevision, LORA_DIRS, MODEL_DIR, MODEL_DIRS } from "../core/paths.mjs";
+import { formatDataUrl } from "../core/media.mjs";
 import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { splitLoraId } from "../loras/paths.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
@@ -299,8 +300,8 @@ function named(value) {
   return value;
 }
 
-function dataUrl(base64) {
-  return `data:image/png;base64,${base64}`;
+function pngDataUrl(base64) {
+  return formatDataUrl("image/png", base64);
 }
 
 // stable-diffusion.cpp 的参考图：单张走 init_image，多张走原生 ref_images。
@@ -311,15 +312,15 @@ function referenceLayout(preset, options) {
     return layout;
   }
   if (typeof options.mask === "string" && options.mask !== "") {
-    layout.initImage = dataUrl(references[0]);
-    layout.maskImage = dataUrl(options.mask);
+    layout.initImage = pngDataUrl(references[0]);
+    layout.maskImage = pngDataUrl(options.mask);
     return layout;
   }
   if (references.length === 1 || preset.config.nativeReferences !== true) {
-    layout.initImage = dataUrl(references[0]);
+    layout.initImage = pngDataUrl(references[0]);
     return layout;
   }
-  layout.refImages = references.map(dataUrl);
+  layout.refImages = references.map(pngDataUrl);
   return layout;
 }
 

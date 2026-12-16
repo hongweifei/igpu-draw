@@ -1,6 +1,7 @@
 // 从直链安装模型的表单。
 import { create } from "../../core/ui.js";
-import { inputField, pathFromAddress } from "../shared.js";
+import { inputField } from "../form.js";
+import { pathFromAddress } from "../shared.js";
 import { installCustom, rootField } from "./shared.js";
 
 export function buildCustomInstall(roots) {

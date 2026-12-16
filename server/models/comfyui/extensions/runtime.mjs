@@ -3,16 +3,12 @@
 // 本模块不读取文件系统、不启动进程，也不引用后端运行模块，供状态检查、
 // 安装流程与 ComfyUI 启动环境共同复用。
 
+import { platformLabel } from "../../../core/platform.mjs";
+
 const BACKEND_LABELS = {
   cuda: "NVIDIA CUDA",
   rocm: "AMD ROCm",
   unknown: "未检测到 CUDA 或 ROCm 后端",
-};
-
-const PLATFORM_LABELS = {
-  win32: "Windows",
-  linux: "Linux",
-  darwin: "macOS",
 };
 
 const MIGRAPHX_ROCM_LIB = "/opt/rocm/lib";
@@ -31,10 +27,6 @@ export function backendFromTorch(info) {
 
 export function backendLabel(backend) {
   return BACKEND_LABELS[backend] ?? "未检测到 CUDA 或 ROCm 后端";
-}
-
-export function platformLabel(platform) {
-  return PLATFORM_LABELS[platform] ?? String(platform ?? "未知平台");
 }
 
 function backendList(backends) {

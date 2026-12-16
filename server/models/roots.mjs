@@ -9,6 +9,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { MODEL_DIR, MODEL_DIRS } from "../core/paths.mjs";
 import { expandHome } from "../core/platform.mjs";
+import { unquote } from "../core/util.mjs";
 import { findEngine, locateEngine } from "../engines/registry.mjs";
 import { openvinoModelRoot } from "./openvino/paths.mjs";
 
@@ -19,14 +20,6 @@ const CATEGORY_ALIASES = {
   text_encoders: ["text_encoders", "clip"],
   upscale_models: ["upscale_models", "upscalers"],
 };
-
-function unquote(value) {
-  const text = value.trim();
-  if ((text.startsWith("'") && text.endsWith("'")) || (text.startsWith('"') && text.endsWith('"'))) {
-    return text.slice(1, -1);
-  }
-  return text;
-}
 
 // 读取 extra_model_paths.yaml 的简单单行映射；当前 ComfyUI 配置使用这种格式。
 function extraPaths(home) {

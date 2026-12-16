@@ -1,8 +1,6 @@
-// 站点共用：会话存储、数量格式化与加载骨架。
+// 站点共用：会话存储与加载骨架。
 
 import { create } from "../core/ui.js";
-
-export { formatCount, formatSizeKB } from "../core/format.js";
 
 export const TOKEN_KEY = "igpu-draw-civitai-token";
 export const MIRROR_KEY = "igpu-draw-civitai-mirror";

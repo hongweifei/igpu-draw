@@ -3,7 +3,8 @@
 import { getJson, postJson } from "../core/api.js";
 import { setStatus } from "../core/dom.js";
 import { showToast } from "../core/toast.js";
-import { openCustomEditor, reloadAfterCustomChange } from "./custom.js";
+import { openCustomEditor } from "./custom/editor.js";
+import { reloadAfterCustomChange } from "./custom/data.js";
 import { componentTextWorkflow } from "./shared.js";
 
 function fileLabel(relative) {

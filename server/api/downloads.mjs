@@ -1,4 +1,4 @@
-import { clearFinished, listTasks, pauseAll, resumeAll, taskAction } from "../downloads/index.mjs";
+import { clearFinished, listTasks, pauseAll, resumeAll, taskAction } from "../downloads/manager.mjs";
 import { get, post } from "./define.mjs";
 
 export const routes = [

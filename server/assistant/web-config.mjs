@@ -2,7 +2,7 @@
 
 import { readDocument, writeDocument } from "../core/documents.mjs";
 
-export const WEB_PROVIDERS = [
+const WEB_PROVIDERS = [
   {
     id: "firecrawl",
     label: "Firecrawl",

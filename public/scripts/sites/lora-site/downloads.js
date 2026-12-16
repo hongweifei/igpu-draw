@@ -1,30 +1,27 @@
-// LoRA 站点下载、轮询、清单刷新与弹窗开关。
+// LoRA 站点下载：提交申请、下载任务、进度轮询与清单刷新。
 import { getJson, postJson } from "../../core/api.js";
 import { delay } from "../../core/async.js";
 import { el, setStatus } from "../../core/dom.js";
-import { revealTab } from "../../core/layout.js";
 import { submitDownloadRequest } from "../../core/requests.js";
 import { isAdmin } from "../../core/session.js";
 import { state } from "../../core/store.js";
-import { refreshLoras } from "../../generation/catalog.js";
-import { fileKey, locateLora } from "../../loras/index.js";
+import { refreshLoras } from "../../generation/catalog/sync.js";
+import { fileKey } from "../../loras/shared.js";
+import { saveToken, token } from "./prefs.js";
 import {
-  applyPreview,
   compatible,
   downloadKey,
   installedState,
   renderDownload,
   stateFor,
-} from "./entry.js";
-import { abortSearch, cancelSearch, searchNow, searching } from "./paging.js";
-import { restorePreferences, restoreToken, saveToken } from "./prefs.js";
+} from "./render.js";
 import { cards, downloads } from "./state.js";
 
 let pollTimer = null;
-
 let pollBusy = false;
 let stateEpoch = 0;
 let refreshChain = Promise.resolve();
+
 function scheduleRefresh(entry) {
   const file = entry.state?.file;
   if (!file) {
@@ -54,22 +51,6 @@ async function refreshAndVerify(entry, file) {
     setStatus("LoRA 已下载", "当前 VigenFlow 清单未包含该文件");
   }
   return false;
-}
-
-export async function viewDownload(entry) {
-  const file = entry.state?.file;
-  if (!file) {
-    return;
-  }
-  closeLoraSite();
-  revealTab("loras");
-  setStatus("正在定位 LoRA", file);
-  await refreshLoras();
-  if (await locateLora(file)) {
-    setStatus("已定位 LoRA", file);
-  } else {
-    setStatus("LoRA 已下载", "当前通道清单中没有这个文件，请刷新引擎后重试");
-  }
 }
 
 export async function poll() {
@@ -137,6 +118,7 @@ function schedulePoll() {
     void poll();
   }, 700);
 }
+
 export async function download(entry) {
   if (
     entry.version.downloadable !== true ||
@@ -195,7 +177,7 @@ export async function download(entry) {
     const downloadState = await postJson("/api/loras/site/download", {
       versionId: Number(entry.version.id),
       fileName: entry.file?.name ?? "",
-      token: el.loraSiteToken.value.trim(),
+      token: token(),
       allowMirror: el.loraSiteMirror.checked,
       channel: npu ? "npu" : "",
       model: npu ? state.loraModel : "",
@@ -209,37 +191,4 @@ export async function download(entry) {
     renderDownload(entry, { error: error.message, running: false, done: false });
     el.loraSiteStatus.textContent = `下载失败：${error.message}`;
   }
-}
-export function openLoraSite() {
-  el.loraSiteOverlay.hidden = false;
-  restoreToken();
-  restorePreferences();
-  if (state.loraChannel === "npu") {
-    el.loraSiteChannelHint.hidden = false;
-    el.loraSiteChannelHint.textContent =
-      "当前通道 VigenFlow：权重齐全的清单版本直接复用；清单条目缺权重时可以下载补齐；新的兼容版本注册到清单；不兼容版本只保存到本地 loras/civitai。";
-  } else {
-    el.loraSiteChannelHint.hidden = true;
-  }
-  for (const entry of cards) {
-    applyPreview(entry);
-  }
-  el.loraSiteQuery.focus();
-  if (cards.length === 0 && !searching) {
-    searchNow();
-    return;
-  }
-  void poll();
-}
-
-export function closeLoraSite() {
-  if (el.loraSiteOverlay.hidden) {
-    return;
-  }
-  cancelSearch();
-  abortSearch();
-
-  el.loraSiteOverlay.hidden = true;
-  el.loraSiteOpen.focus();
-  void poll();
 }

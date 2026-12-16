@@ -3,6 +3,7 @@
 // 供应商地址、API Key 与输入输出能力来自模型管理；浏览器只保存模型选择
 // 与提示词格式。
 
+import { cleanMedia, formatDataUrl, mediaKind } from "../core/media.mjs";
 import { openChatStream } from "../gateway/upstream/index.mjs";
 import { onlineModel } from "../models/online.mjs";
 import { fitHistory } from "./context.mjs";
@@ -16,29 +17,6 @@ const MAX_READ_CALLS = 8;
 const MAX_DESCRIPTION = 6000;
 const MAX_MEDIA = 10;
 const MAX_REFERENCES = 10;
-
-function cleanMedia(value) {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const media = [];
-  for (const item of value.slice(0, MAX_MEDIA)) {
-    if (typeof item !== "object" || item === null) {
-      continue;
-    }
-    const mime = typeof item.mime === "string" ? item.mime.trim().toLowerCase() : "";
-    const data = typeof item.data === "string" ? item.data.trim() : "";
-    if (data === "" || (!mime.startsWith("image/") && !mime.startsWith("video/"))) {
-      continue;
-    }
-    media.push({ mime, data });
-  }
-  return media;
-}
-
-function mediaKind(item) {
-  return item.mime.startsWith("video/") ? "video" : "image";
-}
 
 function inputFor(model) {
   return {
@@ -71,7 +49,7 @@ function buildUserContent(description, media, input) {
     });
   }
   for (const item of media) {
-    const url = `data:${item.mime};base64,${item.data}`;
+    const url = formatDataUrl(item.mime, item.data);
     if (mediaKind(item) === "video") {
       content.push({ type: "video_url", video_url: { url } });
     } else {
@@ -322,7 +300,7 @@ export async function streamDrawAssistant(payload, response) {
   const description = typeof payload.description === "string"
     ? payload.description.trim().slice(0, MAX_DESCRIPTION)
     : "";
-  const media = cleanMedia(payload.media);
+  const media = cleanMedia(payload.media, MAX_MEDIA);
   if (description === "" && media.length === 0) {
     throw new Error("请说明你想画的内容或添加附件");
   }

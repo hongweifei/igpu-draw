@@ -3,6 +3,7 @@
 // 只有多个镜像源时才排序；取消或暂停时中断测速并保留原始顺序。
 
 import { huggingFaceHeadersForUrl } from "../core/huggingface.mjs";
+import { urlOrigin } from "../core/url.mjs";
 
 const PROBE_BYTES = 256 * 1024;
 const PROBE_TIMEOUT_MS = 6000;
@@ -17,14 +18,6 @@ function formatSpeed(bytesPerSecond) {
   return megabytes >= 1
     ? `（${megabytes.toFixed(1)} MB/s）`
     : `（${Math.max(1, Math.round(bytesPerSecond / 1024))} KB/s）`;
-}
-
-function originOf(url) {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return url;
-  }
 }
 
 async function probeEndpoint(url, signal) {
@@ -66,7 +59,7 @@ async function probeEndpoint(url, signal) {
 }
 
 export async function rankMirrors(urls, ctx) {
-  const origins = [...new Set(urls.map(originOf))];
+  const origins = [...new Set(urls.map(urlOrigin))];
   if (origins.length < 2) {
     return urls;
   }
@@ -79,7 +72,7 @@ export async function rankMirrors(urls, ctx) {
       measured.set(origin, cached.speed);
       continue;
     }
-    const representative = urls.find((url) => originOf(url) === origin);
+    const representative = urls.find((url) => urlOrigin(url) === origin);
     probes.push((async () => {
       try {
         const result = await probeEndpoint(representative, ctx.signal);
@@ -98,10 +91,10 @@ export async function rankMirrors(urls, ctx) {
     await Promise.all(probes);
   }
   const ordered = [...urls].sort((left, right) => {
-    const difference = (measured.get(originOf(right)) ?? 0) - (measured.get(originOf(left)) ?? 0);
+    const difference = (measured.get(urlOrigin(right)) ?? 0) - (measured.get(urlOrigin(left)) ?? 0);
     return difference !== 0 ? difference : urls.indexOf(left) - urls.indexOf(right);
   });
-  const fastest = ordered[0] === undefined ? "" : originOf(ordered[0]);
+  const fastest = ordered[0] === undefined ? "" : urlOrigin(ordered[0]);
   if (fastest !== "") {
     ctx.report({ phase: "测速镜像", detail: `选择 ${fastest}${formatSpeed(measured.get(fastest) ?? 0)}` });
   }

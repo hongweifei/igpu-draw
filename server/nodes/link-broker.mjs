@@ -9,7 +9,7 @@ const POLL_TIMEOUT_MS = 22000;
 const states = new Map();
 const requests = new Map();
 
-export class LinkBrokerError extends Error {
+class LinkBrokerError extends Error {
   constructor(message, status = 502) {
     super(message);
     this.name = "LinkBrokerError";

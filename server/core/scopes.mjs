@@ -16,7 +16,7 @@ export function scopeKey(scope) {
   return scope.userId;
 }
 
-export function defaultScope() {
+function defaultScope() {
   return { ...DEFAULT_SCOPE };
 }
 

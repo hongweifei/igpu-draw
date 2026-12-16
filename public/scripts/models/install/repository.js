@@ -1,6 +1,7 @@
 // 从 ModelScope / Hugging Face 仓库安装模型的表单。
 import { create } from "../../core/ui.js";
-import { inferRepositoryRelative, inputField } from "../shared.js";
+import { inputField } from "../form.js";
+import { inferRepositoryRelative } from "../shared.js";
 import { installRepository, rootField } from "./shared.js";
 
 export function buildRepositoryInstall(roots) {

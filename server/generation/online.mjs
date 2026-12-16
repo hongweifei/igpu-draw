@@ -3,6 +3,7 @@
 // 文本统一交给上游网关适配 OpenAI、Anthropic 与 Gemini；
 // 图片、视频使用各供应商对应的协议，供应商地址与密钥来自统一在线模型配置。
 
+import { cleanMedia, formatDataUrl, mediaKind, sniffImageMime } from "../core/media.mjs";
 import { sleep } from "../core/util.mjs";
 import { errorDetail, joinUrl } from "../gateway/upstream/base.mjs";
 import { chatCompletion } from "../gateway/upstream/index.mjs";
@@ -46,43 +47,12 @@ function mediaHeaders(provider, url) {
   }
 }
 
-function cleanMedia(value) {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const media = [];
-  for (const item of value.slice(0, MAX_MEDIA)) {
-    if (typeof item !== "object" || item === null) {
-      continue;
-    }
-    const mime = typeof item.mime === "string" ? item.mime.trim().toLowerCase() : "";
-    const data = typeof item.data === "string" ? item.data.trim() : "";
-    if (data === "" || (!mime.startsWith("image/") && !mime.startsWith("video/"))) {
-      continue;
-    }
-    media.push({ mime, data });
-  }
-  return media;
-}
-
-function mediaKind(item) {
-  return item.mime.startsWith("video/") ? "video" : "image";
-}
-
 function imageFromBuffer(buffer) {
-  if (buffer.length >= 8 && buffer[0] === 0x89 && buffer.toString("ascii", 1, 4) === "PNG") {
-    return { mime: "image/png", data: buffer.toString("base64") };
+  const mime = sniffImageMime(buffer);
+  if (mime === "") {
+    throw new Error("图片接口返回了无法识别的图片格式");
   }
-  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
-    return { mime: "image/jpeg", data: buffer.toString("base64") };
-  }
-  if (buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") {
-    return { mime: "image/webp", data: buffer.toString("base64") };
-  }
-  if (buffer.length >= 6 && buffer.toString("ascii", 0, 3) === "GIF") {
-    return { mime: "image/gif", data: buffer.toString("base64") };
-  }
-  throw new Error("图片接口返回了无法识别的图片格式");
+  return { mime, data: buffer.toString("base64") };
 }
 
 function parseB64(value) {
@@ -114,7 +84,7 @@ function mediaContentParts(prompt, media) {
     content.push({ type: "text", text: prompt });
   }
   for (const item of media) {
-    const url = `data:${item.mime};base64,${item.data}`;
+    const url = formatDataUrl(item.mime, item.data);
     content.push(mediaKind(item) === "video"
       ? { type: "video_url", video_url: { url } }
       : { type: "image_url", image_url: { url } });

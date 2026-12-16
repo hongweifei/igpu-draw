@@ -3,7 +3,8 @@
 import { getJson, postJson } from "../core/api.js";
 import { showToast } from "../core/toast.js";
 import { create, makeButton } from "../core/ui.js";
-import { badge, formatBytes, statusText } from "./shared.js";
+import { formatBytes } from "../core/format.js";
+import { badge, statusText } from "./shared.js";
 import { modelState } from "./state.js";
 
 function reloadWorkflowLibrary() {

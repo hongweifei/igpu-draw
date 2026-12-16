@@ -15,11 +15,8 @@ import { loraSpecifier } from "../loras/paths.mjs";
 import { hardwareProfile } from "../core/hardware.mjs";
 import { ENGINE_MANIFEST, engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { detectTarget } from "../engines/thenoise-release.mjs";
-import {
-  IS_WINDOWS,
-  portableLauncher,
-  portablePythonLayout,
-} from "../engines/platform.mjs";
+import { IS_WINDOWS } from "../core/platform.mjs";
+import { portableLauncher, portablePythonLayout } from "../engines/platform.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
 import { sleep } from "../core/util.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
@@ -223,7 +220,7 @@ function launchEnvironment(directory) {
 
 // Windows 用包内 python.exe 直接运行模块；Linux 用 bin/thenoise 启动器，
 // 它已经执行 python3 -m thenoise，因此不能再传 -s / -m thenoise。
-export function launchCommand(directory, args) {
+function launchCommand(directory, args) {
   const command = portableLauncher(directory);
   return { command, args: IS_WINDOWS ? ["-s", "-m", "thenoise", ...args] : args };
 }

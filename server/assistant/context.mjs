@@ -10,12 +10,12 @@ const TOOL_OVERHEAD = 1200;
 const SAFETY_MARGIN = 512;
 const MEDIA_TOKENS = 1000;
 
-export function contextWindowOf(model) {
+function contextWindowOf(model) {
   const value = Number(model?.contextWindow);
   return Number.isFinite(value) ? clampContextWindow(value) : DEFAULT_CONTEXT_WINDOW;
 }
 
-export function estimateTokens(value) {
+function estimateTokens(value) {
   const text = typeof value === "string" ? value : "";
   let cjk = 0;
   let other = 0;

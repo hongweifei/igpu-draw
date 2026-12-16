@@ -2,9 +2,10 @@
 
 import { postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
+import { formatSeconds } from "../core/format.js";
 import { state } from "../core/store.js";
 import { create } from "../core/ui.js";
-import { channelLabel } from "../generation/catalog.js";
+import { channelLabel } from "../generation/catalog/channels.js";
 import {
   copyResultPrompt,
   deleteResult,
@@ -14,7 +15,7 @@ import {
   toggleResultFavorite,
   useResultAsReference,
 } from "./actions.js";
-import { cardKey, formatDuration, gallery, toggleSelection, updateCount } from "./gallery-state.js";
+import { cardKey, gallery, toggleSelection, updateCount } from "./gallery-state.js";
 import { isNsfwHidden, revealNsfw } from "./privacy.js";
 import { closeViewer, openViewer } from "./viewer.js";
 
@@ -163,7 +164,7 @@ function createCard(result, index) {
   const info = create("div", "card-meta");
   info.append(
     create("span", "", `${isVideo ? "视频" : "图片"} · ${result.presetLabel}`),
-    create("span", "", `${result.width}×${result.height} · 总用时 ${formatDuration(result.durationMs)}`),
+    create("span", "", `${result.width}×${result.height} · 总用时 ${formatSeconds(result.durationMs)}`),
     create("span", "", `种子 ${result.seed}`),
   );
   if (result.imageCount > 1) {

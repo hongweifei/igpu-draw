@@ -4,7 +4,8 @@ import { submitDownloadRequest } from "../../core/requests.js";
 import { isAdmin } from "../../core/session.js";
 import { el, setStatus } from "../../core/dom.js";
 import { create, makeButton } from "../../core/ui.js";
-import { badge, formatBytes, roots, statusText } from "../shared.js";
+import { formatBytes } from "../../core/format.js";
+import { badge, roots, statusText } from "../shared.js";
 
 export const MODEL_FILE_PATTERN = /\.(safetensors|ckpt|pt|pth|gguf|bin)$/i;
 

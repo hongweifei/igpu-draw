@@ -4,7 +4,8 @@ import { postJson } from "../core/api.js";
 import { setStatus } from "../core/dom.js";
 import { showToast } from "../core/toast.js";
 import { create, makeButton } from "../core/ui.js";
-import { fileNameFromAddress, formatBytes, localPathHint, localPathPlaceholder, statusText } from "./shared.js";
+import { formatBytes } from "../core/format.js";
+import { fileNameFromAddress, localPathHint, localPathPlaceholder, statusText } from "./shared.js";
 
 const LORA_PATTERN = /\.safetensors$/i;
 

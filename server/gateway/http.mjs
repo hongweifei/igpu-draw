@@ -4,7 +4,8 @@
 // 模型、结果与文件都按该账号隔离。接口返回 OpenAI 风格的错误对象。
 
 import { randomUUID } from "node:crypto";
-import { readBodyBuffer } from "../core/http.mjs";
+import { bearerToken, readBodyBuffer } from "../core/http.mjs";
+import { sniffImageMime } from "../core/media.mjs";
 import { withScope } from "../core/scopes.mjs";
 import { getResultImage, getResultVideo } from "../results/index.mjs";
 import { writeResultImage } from "../results/media.mjs";
@@ -33,13 +34,8 @@ function gatewayError(response, error) {
   }));
 }
 
-function bearer(request) {
-  const authorization = String(request.headers.authorization ?? "");
-  return authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-}
-
 function requireScope(request) {
-  const token = bearer(request);
+  const token = bearerToken(request).trim();
   if (token === "") {
     throw new GatewayError(401, "缺少网关密钥", "authentication_error");
   }
@@ -116,21 +112,8 @@ function parseMultipart(buffer, contentType) {
   return parts;
 }
 
-function sniffImage(buffer) {
-  if (buffer.length >= 8 && buffer[0] === 0x89 && buffer.toString("ascii", 1, 4) === "PNG") {
-    return "image/png";
-  }
-  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
-    return "image/jpeg";
-  }
-  if (buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") {
-    return "image/webp";
-  }
-  return "image/png";
-}
-
 function imagePart(part) {
-  const mime = part.type.startsWith("image/") ? part.type : sniffImage(part.data);
+  const mime = part.type.startsWith("image/") ? part.type : (sniffImageMime(part.data) || "image/png");
   return { mime, data: part.data.toString("base64") };
 }
 
@@ -209,6 +192,27 @@ function streamChunk(id, model, delta, finishReason = null) {
     model,
     choices: [{ index: 0, delta, finish_reason: finishReason }],
   };
+}
+
+async function completeMediaGeneration(request, response, scope, body, output) {
+  const route = await resolveRoute(scope, body.model, output);
+  const generated = await trackRoute(
+    scope,
+    route,
+    () => routeMedia(route, body, output),
+    (value) => ({ media: value.media.length }),
+  );
+  const responseFormat = body.response_format === "url" ? "url" : "b64_json";
+  response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  response.end(JSON.stringify({
+    created: Math.floor(Date.now() / 1000),
+    data: mediaResponse(originOf(request), generated.media, responseFormat, output),
+  }));
+}
+
+function originOf(request) {
+  const host = String(request.headers.host ?? "127.0.0.1:8765").replace(/[^\w.:[\]-]/g, "");
+  return `http://${host}`;
 }
 
 async function trackRoute(scope, route, operation, extra = null) {
@@ -314,7 +318,7 @@ async function streamChat(response, request, route, body, scope) {
   }
 }
 
-async function handle(request, response, url, origin, scope) {
+async function handle(request, response, url, scope) {
   if (request.method === "GET" && url.pathname === "/v1/models") {
     const data = await gatewayModels(scope);
     response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -352,56 +356,17 @@ async function handle(request, response, url, origin, scope) {
   }
 
   if (request.method === "POST" && url.pathname === "/v1/images/generations") {
-    const body = await readJson(request);
-    const route = await resolveRoute(scope, body.model, "image");
-    const generated = await trackRoute(
-      scope,
-      route,
-      () => routeMedia(route, body, "image"),
-      (value) => ({ media: value.media.length }),
-    );
-    const responseFormat = body.response_format === "url" ? "url" : "b64_json";
-    response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-    response.end(JSON.stringify({
-      created: Math.floor(Date.now() / 1000),
-      data: mediaResponse(origin, generated.media, responseFormat, "image"),
-    }));
+    await completeMediaGeneration(request, response, scope, await readJson(request), "image");
     return;
   }
 
   if (request.method === "POST" && url.pathname === "/v1/images/edits") {
-    const body = await multipartBody(request);
-    const route = await resolveRoute(scope, body.model, "image");
-    const generated = await trackRoute(
-      scope,
-      route,
-      () => routeMedia(route, body, "image"),
-      (value) => ({ media: value.media.length }),
-    );
-    const responseFormat = body.response_format === "url" ? "url" : "b64_json";
-    response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-    response.end(JSON.stringify({
-      created: Math.floor(Date.now() / 1000),
-      data: mediaResponse(origin, generated.media, responseFormat, "image"),
-    }));
+    await completeMediaGeneration(request, response, scope, await multipartBody(request), "image");
     return;
   }
 
   if (request.method === "POST" && url.pathname === "/v1/videos/generations") {
-    const body = await readJson(request);
-    const route = await resolveRoute(scope, body.model, "video");
-    const generated = await trackRoute(
-      scope,
-      route,
-      () => routeMedia(route, body, "video"),
-      (value) => ({ media: value.media.length }),
-    );
-    const responseFormat = body.response_format === "url" ? "url" : "b64_json";
-    response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-    response.end(JSON.stringify({
-      created: Math.floor(Date.now() / 1000),
-      data: mediaResponse(origin, generated.media, responseFormat, "video"),
-    }));
+    await completeMediaGeneration(request, response, scope, await readJson(request), "video");
     return;
   }
 
@@ -426,9 +391,7 @@ export async function handleGateway(request, response, url) {
   }
   try {
     const scope = requireScope(request);
-    const host = String(request.headers.host ?? "127.0.0.1:8765").replace(/[^\w.:[\]-]/g, "");
-    const origin = `http://${host}`;
-    await withScope(scope, () => handle(request, response, url, origin, scope));
+    await withScope(scope, () => handle(request, response, url, scope));
   } catch (error) {
     gatewayError(response, error);
   }

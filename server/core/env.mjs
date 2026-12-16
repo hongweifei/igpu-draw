@@ -4,22 +4,10 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { ROOT } from "./root.mjs";
+import { unquote } from "./util.mjs";
 
-const PROJECT_ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
-
-function unquote(value) {
-  if (value.length >= 2) {
-    const first = value[0];
-    const last = value[value.length - 1];
-    if ((first === "\"" && last === "\"") || (first === "'" && last === "'")) {
-      return value.slice(1, -1);
-    }
-  }
-  return value;
-}
-
-export function loadEnv(file = path.join(PROJECT_ROOT, ".env")) {
+export function loadEnv(file = path.join(ROOT, ".env")) {
   let text;
   try {
     text = readFileSync(file, "utf8");

@@ -157,3 +157,8 @@ export function bearerToken(request) {
   const authorization = String(request.headers.authorization ?? "");
   return authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
 }
+
+export function requestContentLength(request) {
+  const value = Number(request.headers["content-length"] ?? 0);
+  return Number.isSafeInteger(value) && value > 0 ? value : 0;
+}

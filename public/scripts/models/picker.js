@@ -2,8 +2,8 @@
 
 import { el, setStatus } from "../core/dom.js";
 import { isAdmin } from "../core/session.js";
-import { selectModelPreset } from "../generation/catalog.js";
-import { loadModelById } from "../generation/generator.js";
+import { selectModelPreset } from "../generation/catalog/model-select.js";
+import { loadModelById } from "../generation/generator/run.js";
 import { openEnginePanel } from "../engines/index.js";
 import { openModelManager } from "./manager.js";
 import { groupModels, variantLabel } from "./shared.js";

@@ -4,15 +4,15 @@ import { el, setStatus } from "../../core/dom.js";
 import { isAdmin } from "../../core/session.js";
 import { openEnginePanel } from "../../engines/index.js";
 import { revealTab } from "../../core/layout.js";
-import { locateLora } from "../../loras/index.js";
+import { locateLora } from "../../loras/load.js";
 import { openLoraDetail } from "../../sites/lora-detail.js";
-import { openLoraSite } from "../../sites/lora-site.js";
+import { openLoraSite } from "../../sites/lora-site/lifecycle.js";
 import { state } from "../../core/store.js";
 import { create, makeButton } from "../../core/ui.js";
-import { refreshLoras } from "../../generation/catalog.js";
+import { refreshLoras } from "../../generation/catalog/sync.js";
+import { formatBytes } from "../../core/format.js";
 import {
   badge,
-  formatBytes,
   hideModelManager,
   sectionTitle,
   statusText,
@@ -20,7 +20,16 @@ import {
 } from "../shared.js";
 import { modelState } from "../state.js";
 import { buildLoraImport } from "../lora-import.js";
-import { loadLoras } from "./load.js";
+import { fetchLoras } from "./load.js";
+
+export async function loadLoras(options = {}) {
+  statusText("正在读取 LoRA 清单…");
+  const payload = await fetchLoras(options);
+  if (payload !== null && modelState.activeTab === "loras") {
+    renderLoras();
+    statusText("LoRA 清单已更新");
+  }
+}
 
 const VIGENFLOW_STATUS = {
 
@@ -407,7 +416,7 @@ function currentData() {
   };
 }
 
-export function renderLoras() {
+function renderLoras() {
   el.modelBody.innerHTML = "";
   if (modelState.loraView === null) {
     el.modelBody.append(create("p", "resource-empty", "尚未读取 LoRA 清单。"));

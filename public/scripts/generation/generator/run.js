@@ -6,7 +6,7 @@ import { MODES, currentPreset, state } from "../../core/store.js";
 import { buildRequest } from "../params.js";
 import { hidePreview } from "../preview.js";
 import { refreshStatus } from "../status.js";
-import { syncControls } from "../catalog.js";
+import { syncControls } from "../catalog/controls.js";
 import {
   beginJobUi,
   endJobUi,
@@ -84,7 +84,7 @@ export async function cancelCurrent() {
 }
 
 // 单独装载模型的作业；装载期间同样可以停止。
-export async function loadPresetModel(preset, channel) {
+async function loadPresetModel(preset, channel) {
 
   if (preset === null) {
     throw new Error("请先选择模型");

@@ -5,12 +5,12 @@
 
 import { findModelInRoot } from "../roots.mjs";
 import { nunchakuCatalog } from "../nunchaku-catalog.mjs";
-import { comfyHome, managerEntries, readManagerSource } from "./source.mjs";
+import { comfyuiHomeForRoot, insideRoot } from "./paths.mjs";
+import { managerEntries, readManagerSource } from "./source.mjs";
 import { readTemplateSource, templateEntries } from "./templates.mjs";
-import { insideRoot } from "./paths.mjs";
 
 export function catalogFor(root) {
-  const home = comfyHome(root);
+  const home = comfyuiHomeForRoot(root);
   const source = home === null ? null : readManagerSource(home);
   const manager = managerEntries(root, source);
   const entries = manager.entries;

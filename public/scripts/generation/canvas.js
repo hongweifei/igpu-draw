@@ -2,6 +2,7 @@
 
 import { getJson } from "../core/api.js";
 import { el } from "../core/dom.js";
+import { formatSeconds } from "../core/format.js";
 import { revealTab } from "../core/layout.js";
 import { currentPreset, state } from "../core/store.js";
 import { create } from "../core/ui.js";
@@ -37,11 +38,6 @@ function placeActions() {
   } else if (infoHost !== null && actionsHost.parentElement !== infoHost) {
     infoHost.append(actionsHost);
   }
-}
-
-function formatDuration(milliseconds) {
-  const seconds = Number(milliseconds) / 1000;
-  return Number.isFinite(seconds) ? `${seconds.toFixed(1)} 秒` : "";
 }
 
 function buildEmpty() {
@@ -202,7 +198,7 @@ function buildFrame(result) {
       [
         result.presetLabel,
         `${result.width}×${result.height}`,
-        `总用时 ${formatDuration(result.durationMs)}`,
+        `总用时 ${formatSeconds(result.durationMs)}`,
         `种子 ${result.seed}`,
       ].filter((value) => typeof value === "string" && value !== "").join(" · "),
     ),

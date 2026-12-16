@@ -5,6 +5,7 @@
 
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { urlHostname } from "../core/url.mjs";
 import { webProviderConfig } from "./web-config.mjs";
 
 const FIRECRAWL_BASE = "https://api.firecrawl.dev";
@@ -80,7 +81,7 @@ function privateAddress(address) {
   return true;
 }
 
-export async function assertPublicUrl(value) {
+async function assertPublicUrl(value) {
   let url;
   try {
     url = new URL(value);
@@ -112,14 +113,6 @@ export async function assertPublicUrl(value) {
   return url;
 }
 
-function hostnameOf(url) {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return "";
-  }
-}
-
 function searchItems(results) {
   return results
     .filter((item) => item !== null && typeof item === "object"
@@ -128,7 +121,7 @@ function searchItems(results) {
       title: trimText(item.title, 240),
       url: item.url,
       snippet: trimText(item.snippet ?? item.description, 700),
-      source: item.source ?? hostnameOf(item.url),
+      source: item.source ?? urlHostname(item.url),
     }));
 }
 

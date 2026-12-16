@@ -12,24 +12,16 @@ import path from "node:path";
 import { apiJson, baseModelSlug, downloadRequest } from "../../integrations/civitai.mjs";
 import { registerLora } from "../../backends/vigenflow-loras.mjs";
 import { siteBaseModelsForModel } from "../../models/catalog.mjs";
-import { downloadFile, enqueue, taskBySubject } from "../../downloads/index.mjs";
+import { enqueue, taskBySubject } from "../../downloads/manager.mjs";
+import { downloadFile } from "../../downloads/transfer.mjs";
 import { LORA_DIR } from "../../core/paths.mjs";
-import { safeFileName as sanitizeFileName } from "../../models/filenames.mjs";
+import { safeLoraFileName as safeFileName } from "../../models/filenames.mjs";
 import { validateSafetensors } from "../../core/safetensors.mjs";
 import { readLoraMetadata, writeLoraMetadata } from "../metadata.mjs";
 import { isLoraFile, resolveModelInfo } from "./model-info.mjs";
 import { siteState } from "./state.mjs";
 
 const DOWNLOAD_SUBDIR = "civitai";
-
-function safeFileName(name) {
-  let safe = sanitizeFileName(name, "lora.safetensors");
-  if (!safe.toLowerCase().endsWith(".safetensors")) {
-    safe = `${safe}.safetensors`;
-  }
-  const stem = safe.slice(0, -".safetensors".length).slice(0, 120) || "lora";
-  return `${stem}.safetensors`;
-}
 
 function sameFile(meta, versionId, fileName) {
   return (

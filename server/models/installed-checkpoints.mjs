@@ -7,26 +7,13 @@
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import path from "node:path";
+import { checkpointDirectories } from "./comfyui/paths.mjs";
 import { modelRoots } from "./roots.mjs";
 import { walkModelFiles } from "./scan-sync.mjs";
 
 const EXTENSIONS = new Set([".safetensors", ".ckpt", ".pt", ".pth"]);
 const CACHE_MS = 1500;
 let cache = null;
-
-function checkpointDirectories() {
-  const root = modelRoots().find((item) => item.id === "comfyui");
-  if (root === undefined) {
-    return [];
-  }
-  const directories = [path.join(root.directory, "checkpoints")];
-  for (const extra of root.extraPaths ?? []) {
-    if (extra.category === "checkpoints") {
-      directories.push(extra.directory);
-    }
-  }
-  return [...new Set(directories)];
-}
 
 function directorySignature(directories) {
   return directories.map((directory) => {
@@ -93,7 +80,11 @@ function checkpointSettings(label) {
 }
 
 export function installedCheckpointPresets() {
-  const directories = checkpointDirectories();
+  const root = modelRoots().find((item) => item.id === "comfyui");
+  if (root === undefined) {
+    return [];
+  }
+  const directories = checkpointDirectories(root);
   if (directories.length === 0) {
     return [];
   }

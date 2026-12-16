@@ -1,11 +1,12 @@
 // 生成结果的通用操作：下载、作参考图、复用参数与复制提示词。
 
-import { selectModelPreset, syncChannel, syncUi } from "../generation/catalog.js";
+import { selectModelPreset } from "../generation/catalog/model-select.js";
+import { syncChannel, syncUi } from "../generation/catalog/sync.js";
 import { postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
 import { revealTab } from "../core/layout.js";
-import { addReferences } from "../generation/references.js";
-import { rememberLoraWeights } from "../loras/index.js";
+import { addReferences } from "../generation/references/actions.js";
+import { rememberLoraWeights } from "../loras/weights.js";
 import { writeSettings } from "../core/settings.js";
 import { MODES, currentPreset, state } from "../core/store.js";
 

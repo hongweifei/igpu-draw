@@ -3,12 +3,12 @@
 import { postJson } from "../core/api.js";
 import { setStatus } from "../core/dom.js";
 import { openEnginePanel } from "../engines/index.js";
-import { loadModelById } from "../generation/generator.js";
+import { loadModelById } from "../generation/generator/run.js";
 import { unloadAll as unloadModels } from "../generation/status.js";
 import { state } from "../core/store.js";
 import { showToast } from "../core/toast.js";
-import { deleteCustomPreset, openCustomEditor } from "./custom.js";
-import { buildRequirement } from "./install.js";
+import { deleteCustomPreset, openCustomEditor } from "./custom/editor.js";
+import { buildRequirement } from "./install/shared.js";
 import { buildModelCard } from "./card.js";
 import { openModelSettings } from "./settings.js";
 import { hideModelManager, statusText, variantLabel } from "./shared.js";

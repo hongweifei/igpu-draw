@@ -5,20 +5,16 @@
 
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
-import { downloadFromMirrors, enqueue } from "../downloads/index.mjs";
+import { enqueue } from "../downloads/manager.mjs";
+import { downloadFromMirrors } from "../downloads/transfer.mjs";
 import { isOpenvinoModelDirectory, openvinoModelRoot } from "./openvino/paths.mjs";
 import { invalidateOpenvinoCache } from "./presets/openvino.mjs";
 import { openvinoCatalogModel } from "./presets/openvino-catalog.mjs";
 import { huggingFaceEndpoints, repositoryUrls } from "./sources.mjs";
 import { enqueueOpenvinoConversion } from "./openvino-convert.mjs";
+import { timeoutSignal } from "../core/util.mjs";
 
 const FETCH_TIMEOUT_MS = 30000;
-
-function fetchSignal(signal) {
-  return signal === undefined
-    ? AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    : AbortSignal.any([signal, AbortSignal.timeout(FETCH_TIMEOUT_MS)]);
-}
 
 async function modelFiles(repo, signal) {
   let lastError = null;
@@ -26,7 +22,7 @@ async function modelFiles(repo, signal) {
     try {
       const response = await fetch(`${endpoint}/api/models/${repo}/tree/main?recursive=true`, {
         headers: { "user-agent": "iGPU Draw" },
-        signal: fetchSignal(signal),
+        signal: timeoutSignal(FETCH_TIMEOUT_MS, signal),
       });
       if (!response.ok) {
         lastError = new Error(`读取 Hugging Face 模型清单失败：HTTP ${response.status}`);

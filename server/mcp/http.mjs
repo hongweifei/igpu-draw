@@ -1,8 +1,8 @@
 // MCP Streamable HTTP：Bearer 网关令牌换取账号范围，JSON-RPC 请求走 POST。
 
 import { randomUUID } from "node:crypto";
+import { bearerToken, readBodyBuffer } from "../core/http.mjs";
 import { scopeFromGatewayKey } from "../gateway/keys.mjs";
-import { readBodyBuffer } from "../core/http.mjs";
 import { handleRpc } from "./server.mjs";
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -37,11 +37,8 @@ function unauthorized(response) {
 }
 
 function scopeForRequest(request) {
-  const authorization = String(request.headers.authorization ?? "");
-  if (!authorization.startsWith("Bearer ")) {
-    return null;
-  }
-  return scopeFromGatewayKey(authorization.slice(7).trim());
+  const token = bearerToken(request).trim();
+  return token === "" ? null : scopeFromGatewayKey(token);
 }
 
 function sessionId(request) {

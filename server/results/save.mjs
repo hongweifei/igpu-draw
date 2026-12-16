@@ -6,7 +6,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { channelLabel } from "../models/catalog.mjs";
+import { channelLabel } from "../models/channels.mjs";
 import { detectNsfw } from "./nsfw.mjs";
 import { currentScope } from "../core/scopes.mjs";
 import { decodeMedia, imageDimensions, imageMime, videoFormat } from "./media.mjs";

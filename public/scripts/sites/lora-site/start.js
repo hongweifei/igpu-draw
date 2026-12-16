@@ -1,6 +1,6 @@
 // LoRA 站点弹窗的事件绑定与初始化。
 import { el } from "../../core/dom.js";
-import { closeLoraSite, openLoraSite } from "./actions.js";
+import { closeLoraSite, openLoraSite, viewDownload } from "./lifecycle.js";
 import {
   cancelSearch,
   currentPage,
@@ -20,6 +20,8 @@ import {
   saveToken,
   toggleToken,
 } from "./prefs.js";
+import { applyPreview } from "./render.js";
+import { cards } from "./state.js";
 
 export function startLoraSite() {
   restoreToken();
@@ -51,7 +53,15 @@ export function startLoraSite() {
     saveProxy();
     scheduleSearch();
   });
-  el.loraSitePreview.addEventListener("change", savePreviewMode);
+  el.loraSitePreview.addEventListener("change", () => {
+    savePreviewMode();
+    for (const entry of cards) {
+      applyPreview(entry);
+    }
+  });
+  document.addEventListener("lora-site-view-download", (event) => {
+    void viewDownload(event.detail);
+  });
   el.loraSitePrev.addEventListener("click", () => {
     cancelSearch();
     void loadPage(currentPage - 1);

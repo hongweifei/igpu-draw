@@ -1,40 +1,13 @@
-// 模型站点卡片：版本/文件选择、预览、下载状态渲染与卡片构建。
-import { el } from "../../core/dom.js";
-import { isAdmin } from "../../core/session.js";
+// 模型站点卡片：预览、版本/文件联动与卡片构建。
 import { create } from "../../core/ui.js";
+import { formatCount, formatSizeKB } from "../../core/format.js";
 import { MODEL_CATEGORIES } from "../../models/shared.js";
-import { formatCount, formatSizeKB } from "../common.js";
 import { openModelDetail } from "./detail.js";
-import { attachDownload, download } from "./polling.js";
+import { attachDownload, download, renderDownload } from "./downloads.js";
+import { defaultCategory, defaultRoot, selectedFile, selectedVersion } from "./selection.js";
 import { previewMode, roots } from "./state.js";
 
-export function selectedVersion(entry) {
-
-  return entry.model.versions[entry.versionIndex] ?? entry.model.versions[0];
-}
-
-export function selectedFile(entry) {
-
-  const version = selectedVersion(entry);
-  return version.files[entry.fileIndex] ?? version.files[0] ?? null;
-}
-
-function defaultRoot() {
-  return roots.find((root) => root.id === "comfyui" && root.available)?.id
-    ?? roots.find((root) => root.available)?.id
-    ?? "workbench";
-}
-
-function defaultCategory(fileName) {
-  return String(fileName).toLowerCase().endsWith(".gguf") ? "diffusion_models" : "checkpoints";
-}
-
-export function setStatusText(text) {
-
-  el.modelSiteStatus.textContent = text;
-}
 export function showPreview(entry) {
-
   const model = entry.model;
   const preview = entry.refs.preview;
   preview.innerHTML = "";
@@ -70,66 +43,6 @@ export function showPreview(entry) {
     image.replaceWith(create("div", "site-preview-empty", "没有预览"));
   });
   preview.append(image);
-}
-
-export function renderDownload(entry) {
-
-  const { button, attach, state, progress, fill } = entry.refs;
-  const download = entry.download;
-  const file = selectedFile(entry);
-  const installed = file?.installed === true;
-  progress.hidden = true;
-  button.disabled = false;
-  attach.hidden = true;
-  attach.disabled = false;
-  state.className = "site-download-state";
-  if (download?.request === true) {
-    button.textContent = "已提交申请";
-    button.disabled = true;
-    state.textContent = "等待管理员审批";
-    return;
-  }
-  if (download === undefined) {
-    button.textContent = isAdmin() ? "下载到本地" : "申请下载";
-    state.textContent = isAdmin()
-      ? (installed
-        ? "模型目录中已有同名文件；下载会使用版本后缀，不覆盖原文件"
-        : "选择模型目录和类别后下载")
-      : "选择模型目录和类别后提交申请";
-    return;
-  }
-  if (download.running) {
-    button.textContent = "下载中";
-    button.disabled = true;
-    const total = Number(download.total) || 0;
-    const received = Number(download.received) || 0;
-    const percent = total > 0 ? Math.min(100, (received / total) * 100) : 0;
-    progress.hidden = false;
-    fill.style.width = `${percent.toFixed(1)}%`;
-    state.textContent = `${download.phase}${total > 0 ? ` · ${percent.toFixed(1)}%` : ""}`;
-    return;
-  }
-  if (download.done) {
-    button.textContent = "已下载";
-    button.disabled = true;
-    state.classList.add("done");
-    state.textContent = download.file === null ? "下载完成" : `已保存：${download.file}`;
-    attach.hidden = download.file === null || entry.attached === true;
-    return;
-  }
-  if (download.paused) {
-    button.textContent = "继续下载";
-    state.textContent = "已暂停，继续由下载管理器执行";
-    return;
-  }
-  if (download.error !== null) {
-    button.textContent = "重试下载";
-    state.classList.add("error");
-    state.textContent = download.error;
-    return;
-  }
-  button.textContent = "下载到本地";
-  state.textContent = download.phase;
 }
 
 function renderCard(entry) {
@@ -170,7 +83,6 @@ function renderCard(entry) {
 }
 
 export function buildCard(model) {
-
   const card = create("article", "site-card");
   const entry = {
     card,

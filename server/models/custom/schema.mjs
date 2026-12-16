@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { cleanText } from "../../core/util.mjs";
 import { engineCompatible, findEngine } from "../../engines/registry.mjs";
+import { channelEngineId } from "../channels.mjs";
 import {
   CHECKPOINT_ACCELERATORS,
   modelTypeOptions,
@@ -15,12 +16,14 @@ import {
 import { workflowExists } from "../../workflows/index.mjs";
 
 const CHANNELS = new Set(["comfyui", "thenoise", "sd-cpp", "npu"]);
-const CHANNEL_ENGINES = { comfyui: "comfyui", thenoise: "thenoise", "sd-cpp": "sd-cpp", npu: "vigenflow" };
 const CHAT_STYLES = new Set(["tags", "natural"]);
 
 export function assertChannelHardware(channel) {
-  const engineId = CHANNEL_ENGINES[channel];
-  if (engineId === undefined) {
+  if (!CHANNELS.has(channel)) {
+    return;
+  }
+  const engineId = channelEngineId(channel);
+  if (engineId === null) {
     return;
   }
   const engine = findEngine(engineId);

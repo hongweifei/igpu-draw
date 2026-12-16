@@ -67,7 +67,7 @@ export const CHANNELS = [
 ];
 
 // 通道与引擎标识的对应关系：平台支持与就绪状态都按它判断。
-export const ENGINE_BY_CHANNEL = {
+const ENGINE_BY_CHANNEL = {
   thenoise: "thenoise",
   comfyui: "comfyui",
   openvino: "openvino",

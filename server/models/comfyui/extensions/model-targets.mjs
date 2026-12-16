@@ -2,10 +2,12 @@
 //
 // 这里只读取模型文件索引与自定义模型配置，不启动 ComfyUI，也不发起构建任务。
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { customPresets, saveCustomPreset } from "../../custom/index.mjs";
 import { rootById } from "../../roots.mjs";
+import { walkModelFiles } from "../../scan-sync.mjs";
+import { checkpointDirectories } from "../paths.mjs";
 import { suggestedModelType } from "./model-meta.mjs";
 import { tensorRTEngines } from "./tensorrt-store.mjs";
 
@@ -13,67 +15,28 @@ const CHECKPOINT_EXTENSIONS = new Set([".safetensors", ".ckpt", ".pt", ".pth", "
 const MAX_CHECKPOINTS = 200;
 const MAX_DEPTH = 4;
 
-function checkpointDirectories() {
+export function listCheckpointFiles() {
   let root;
   try {
     root = rootById("comfyui");
   } catch {
     return [];
   }
-  const directories = [];
-  const primary = path.join(root.directory, "checkpoints");
-  if (existsSync(primary)) {
-    directories.push(primary);
-  }
-  for (const extra of root.extraPaths ?? []) {
-    if (extra.category === "checkpoints" && existsSync(extra.directory)) {
-      directories.push(extra.directory);
-    }
-  }
-  return [...new Set(directories)];
-}
-
-function collectFiles(directory, base, depth, output) {
-  if (depth > MAX_DEPTH || output.length >= MAX_CHECKPOINTS) {
-    return;
-  }
-  let entries;
-  try {
-    entries = readdirSync(directory, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    if (output.length >= MAX_CHECKPOINTS) {
-      return;
-    }
-    if (entry.name.startsWith(".")) {
-      continue;
-    }
-    const full = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      collectFiles(full, base, depth + 1, output);
-      continue;
-    }
-    if (!entry.isFile() || !CHECKPOINT_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
-      continue;
-    }
-    const relative = path.relative(base, full).split(path.sep).join("/");
-    if (relative !== "" && !relative.startsWith("..")) {
-      output.push(relative);
-    }
-  }
-}
-
-export function listCheckpointFiles() {
   const files = [];
-  for (const directory of checkpointDirectories()) {
-    collectFiles(directory, directory, 0, files);
+  for (const directory of checkpointDirectories(root)) {
+    if (!existsSync(directory)) {
+      continue;
+    }
+    walkModelFiles(directory, { maxDepth: MAX_DEPTH, extensions: CHECKPOINT_EXTENSIONS }, ({ relative }) => {
+      if (files.length < MAX_CHECKPOINTS) {
+        files.push(relative);
+      }
+    });
   }
   return [...new Set(files)].sort((left, right) => left.localeCompare(right)).slice(0, MAX_CHECKPOINTS);
 }
 
-export function tensorRTEngineExists(home, engine) {
+function tensorRTEngineExists(home, engine) {
   if (home === "" || typeof engine !== "string" || engine === "") {
     return false;
   }

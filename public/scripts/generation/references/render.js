@@ -1,17 +1,22 @@
 // 参考图网格、卡片菜单与拖拽交互。
 import { el, setStatus } from "../../core/dom.js";
+import { formatBytes } from "../../core/format.js";
 import { state } from "../../core/store.js";
 import { create } from "../../core/ui.js";
-import {
-  formatBytes,
-  moveReference,
-  promoteReference,
-  removeReference,
-} from "./list.js";
+import { syncChannel } from "../catalog/sync.js";
+import { moveReference, promoteReference, removeReference } from "./collection.js";
 
 let draggedReferenceIndex = null;
 
 let referenceMenuButton = null;
+
+function updateReference(action) {
+  if (!action()) {
+    return;
+  }
+  renderReferences();
+  void syncChannel();
+}
 
 function closeReferenceMenu() {
   if (el.referenceMenu.hidden) {
@@ -50,13 +55,13 @@ function openReferenceMenu(button, index) {
   referenceMenuButton = button;
   button.setAttribute("aria-expanded", "true");
   el.referenceMenu.replaceChildren();
-  referenceMenuItem("移到最前", () => promoteReference(index), index === 0);
-  referenceMenuItem("左移", () => moveReference(index, index - 1), index === 0);
-  referenceMenuItem("右移", () => moveReference(index, index + 1), index >= state.references.length - 1);
+  referenceMenuItem("移到最前", () => updateReference(() => promoteReference(index)), index === 0);
+  referenceMenuItem("左移", () => updateReference(() => moveReference(index, index - 1)), index === 0);
+  referenceMenuItem("右移", () => updateReference(() => moveReference(index, index + 1)), index >= state.references.length - 1);
   const divider = create("div", "card-menu-divider");
   divider.setAttribute("role", "separator");
   el.referenceMenu.append(divider);
-  referenceMenuItem("移除", () => removeReference(index), false, true);
+  referenceMenuItem("移除", () => updateReference(() => removeReference(index)), false, true);
   el.referenceMenu.hidden = false;
 
   const anchor = button.getBoundingClientRect();
@@ -115,7 +120,7 @@ export function renderReferences() {
       const from = draggedReferenceIndex;
       draggedReferenceIndex = null;
       card.classList.remove("drop-target");
-      moveReference(from, index);
+      updateReference(() => moveReference(from, index));
     });
 
     const image = document.createElement("img");
@@ -125,11 +130,11 @@ export function renderReferences() {
     image.tabIndex = 0;
     image.setAttribute("role", "button");
     image.setAttribute("aria-label", `参考图 ${index + 1}，点击设为主图`);
-    image.addEventListener("click", () => promoteReference(index));
+    image.addEventListener("click", () => updateReference(() => promoteReference(index)));
     image.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        promoteReference(index);
+        updateReference(() => promoteReference(index));
       }
     });
     image.addEventListener("load", () => {
@@ -145,7 +150,7 @@ export function renderReferences() {
       const currentIndex = state.references.indexOf(item);
       setStatus("参考图无法读取", "请更换 PNG、JPEG 或 WebP 图片");
       if (currentIndex >= 0) {
-        removeReference(currentIndex);
+        updateReference(() => removeReference(currentIndex));
       }
     });
 
@@ -158,7 +163,7 @@ export function renderReferences() {
     remove.className = "reference-remove";
     remove.textContent = "×";
     remove.title = "移除这张";
-    remove.addEventListener("click", () => removeReference(index));
+    remove.addEventListener("click", () => updateReference(() => removeReference(index)));
 
     const menu = document.createElement("button");
     menu.type = "button";

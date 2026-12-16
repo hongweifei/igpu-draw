@@ -16,7 +16,7 @@ import { MODEL_CATEGORIES, startModelDownload } from "../models/site.mjs";
 import { startDownload } from "../loras/civitai/download.mjs";
 import { downloadLoras } from "../loras/vigenflow-downloads.mjs";
 
-export class RequestError extends Error {
+class RequestError extends Error {
   constructor(message, status = 400) {
     super(message);
     this.name = "RequestError";

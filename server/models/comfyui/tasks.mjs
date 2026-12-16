@@ -1,6 +1,6 @@
 // ComfyUI 模型下载任务视图：把统一下载管理器的任务映射为模型库条目状态。
 
-import { listTasks } from "../../downloads/index.mjs";
+import { listTasks } from "../../downloads/manager.mjs";
 import { huggingFaceEndpoints } from "../sources.mjs";
 
 export function taskMap() {

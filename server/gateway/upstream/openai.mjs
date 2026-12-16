@@ -1,9 +1,15 @@
 // OpenAI 兼容上游：文本对话、工具调用与流式增量。
 
+import { timeoutSignal } from "../../core/util.mjs";
 import { reasoningParams, reasoningText, splitContent } from "../../generation/reasoning.mjs";
-import { errorDetail, jsonHeaders, joinUrl, sseJson, timeoutSignal } from "./base.mjs";
-
-const REQUEST_TIMEOUT_MS = 180000;
+import {
+  DEFAULT_TIMEOUT_MS,
+  fetchUpstream,
+  jsonHeaders,
+  joinUrl,
+  postJsonEndpoint,
+  sseJson,
+} from "./base.mjs";
 
 function body(provider, model, request, stream) {
   const payload = {
@@ -44,22 +50,15 @@ function messageResult(message) {
 }
 
 export async function chatCompletion(provider, model, request) {
-  const response = await fetch(joinUrl(provider.baseUrl, "chat/completions"), {
-    method: "POST",
-    headers: jsonHeaders(provider),
-    body: JSON.stringify(body(provider, model, request, false)),
-    signal: timeoutSignal(request.timeoutMs ?? REQUEST_TIMEOUT_MS, request.signal ?? null),
-  });
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(errorDetail(text, response.status));
-  }
-  let payload;
-  try {
-    payload = JSON.parse(text);
-  } catch {
-    throw new Error("文本接口返回的不是 JSON");
-  }
+  const payload = await postJsonEndpoint(
+    joinUrl(provider.baseUrl, "chat/completions"),
+    {
+      headers: jsonHeaders(provider),
+      body: body(provider, model, request, false),
+      signal: timeoutSignal(request.timeoutMs ?? DEFAULT_TIMEOUT_MS, request.signal ?? null),
+    },
+    "文本接口",
+  );
   const choice = payload.choices?.[0] ?? {};
   const result = messageResult(choice.message ?? {});
   result.finishReason = choice.finish_reason ?? null;
@@ -68,15 +67,11 @@ export async function chatCompletion(provider, model, request) {
 }
 
 export async function openChatStream(provider, model, request) {
-  const response = await fetch(joinUrl(provider.baseUrl, "chat/completions"), {
-    method: "POST",
+  const response = await fetchUpstream(joinUrl(provider.baseUrl, "chat/completions"), {
     headers: jsonHeaders(provider),
-    body: JSON.stringify(body(provider, model, request, true)),
-    signal: timeoutSignal(request.timeoutMs ?? REQUEST_TIMEOUT_MS, request.signal ?? null),
+    body: body(provider, model, request, true),
+    signal: timeoutSignal(request.timeoutMs ?? DEFAULT_TIMEOUT_MS, request.signal ?? null),
   });
-  if (!response.ok) {
-    throw new Error(errorDetail(await response.text(), response.status));
-  }
   return readStream(response);
 }
 

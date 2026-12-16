@@ -7,8 +7,8 @@ import { findPreset } from "../models/catalog.mjs";
 import { byEngine } from "../backends/index.mjs";
 import { installEngine, installState } from "./installer.mjs";
 import { enginePriority, hardwareProfile } from "../core/hardware.mjs";
+import { PLATFORM, platformLabel } from "../core/platform.mjs";
 import { ENGINES, configureEnginePath, engineCompatible, engineStates, engineSupported, findEngine } from "./registry.mjs";
-import { PLATFORM, platformLabel } from "./platform.mjs";
 import { installedVersion } from "./version.mjs";
 import { prepareStates, prepareWeights, weightModels } from "./weights.mjs";
 

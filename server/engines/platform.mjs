@@ -6,19 +6,7 @@
 
 import { readdirSync } from "node:fs";
 import path from "node:path";
-
-export const PLATFORM = process.platform;
-export const IS_WINDOWS = PLATFORM === "win32";
-
-const PLATFORM_LABELS = {
-  win32: "Windows",
-  linux: "Linux",
-  darwin: "macOS",
-};
-
-export function platformLabel(platform = PLATFORM) {
-  return PLATFORM_LABELS[platform] ?? platform;
-}
+import { IS_WINDOWS, PLATFORM } from "../core/platform.mjs";
 
 // 按平台声明一个值，例如 platformValue({ win32: "python.exe", linux: "bin/thenoise" })。
 export function platformValue(values) {

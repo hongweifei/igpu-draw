@@ -4,21 +4,14 @@
 // 公共镜像不能访问受限文件，因此令牌不会发送到公共镜像。
 
 import { runtimeSettings } from "./runtime-settings.mjs";
+import { urlHostname } from "./url.mjs";
 
 const OFFICIAL_HOSTS = new Set(["huggingface.co", "www.huggingface.co", "hf.co"]);
 const PUBLIC_MIRROR_HOSTS = new Set(["hf-mirror.com", "hf-mirror.net"]);
 
-function hostOf(value) {
-  try {
-    return new URL(value).hostname.toLowerCase();
-  } catch {
-    return "";
-  }
-}
-
 function configuredHost(network, key) {
   const value = typeof network?.[key] === "string" ? network[key].trim() : "";
-  return value === "" ? "" : hostOf(value);
+  return value === "" ? "" : urlHostname(value);
 }
 
 function knownHosts(network) {
@@ -36,9 +29,9 @@ function knownHosts(network) {
 }
 
 // 令牌只用于官方域名与管理员配置的端点；公共镜像不接收令牌。
-export function huggingFaceRequestHeaders(network, url) {
+function huggingFaceRequestHeaders(network, url) {
   const token = typeof network?.hfToken === "string" ? network.hfToken.trim() : "";
-  const host = hostOf(url);
+  const host = urlHostname(url);
   if (token === "" || host === "") {
     return {};
   }
@@ -50,11 +43,11 @@ export function huggingFaceRequestHeaders(network, url) {
   return allowed.has(host) ? { Authorization: `Bearer ${token}` } : {};
 }
 
-export function huggingFaceAccessHint(network, url, status) {
+function huggingFaceAccessHint(network, url, status) {
   if (status !== 401 && status !== 403) {
     return "";
   }
-  const host = hostOf(url);
+  const host = urlHostname(url);
   if (host === "" || !knownHosts(network).has(host)) {
     return "";
   }

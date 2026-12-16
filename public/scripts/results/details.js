@@ -1,6 +1,6 @@
 // 生成结果详情：事实、提示词与 LoRA 的统一渲染。
 
-import { channelLabel } from "../generation/catalog.js";
+import { channelLabel } from "../generation/catalog/channels.js";
 import { create } from "../core/ui.js";
 
 function fact(label, value) {

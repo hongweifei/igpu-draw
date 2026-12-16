@@ -9,8 +9,8 @@ import { rm } from "node:fs/promises";
 import { openPath, platformLabel, PLATFORM } from "../core/platform.mjs";
 import { findEngine, engineSupported } from "../engines/registry.mjs";
 import { weightsReady } from "../backends/vigenflow.mjs";
-import { allPresets, channelLabel, presetLoraLimit, presetModelId, presetModelLabel, presetReferenceLimit, resolutionOptions } from "./catalog.mjs";
-import { channelEngineId } from "./channels.mjs";
+import { allPresets, presetLoraLimit, presetReferenceLimit, resolutionOptions } from "./catalog.mjs";
+import { channelEngineId, channelLabel, presetModelId, presetModelLabel } from "./channels.mjs";
 import { findModelInRoot, modelRoots, rootById, rootForPreset, safeModelPath } from "./roots.mjs";
 import { presetRequirements } from "./requirements.mjs";
 import {

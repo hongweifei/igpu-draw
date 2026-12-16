@@ -1,18 +1,17 @@
 // ComfyUI 模型路径规则：把目录条目转换为 ComfyUI 模型搜索路径下的相对路径。
 
+import { existsSync } from "node:fs";
 import path from "node:path";
+import { cleanText } from "../../core/util.mjs";
+import { engineHome, findEngine, locateEngine } from "../../engines/registry.mjs";
 import { MODEL_EXTENSIONS, TYPE_DIRECTORIES } from "./types.mjs";
 
-export function textOf(value, maximum = 2000) {
-  return typeof value === "string" ? value.trim().slice(0, maximum) : "";
-}
-
 export function lowerType(value) {
-  return textOf(value, 80).toLowerCase();
+  return cleanText(value, 80).toLowerCase();
 }
 
 export function parseSize(value) {
-  const match = /^\s*([\d.]+)\s*(B|KB|MB|GB|TB)\s*$/i.exec(textOf(value, 40));
+  const match = /^\s*([\d.]+)\s*(B|KB|MB|GB|TB)\s*$/i.exec(cleanText(value, 40));
   if (match === null) {
     return 0;
   }
@@ -21,7 +20,7 @@ export function parseSize(value) {
 }
 
 export function httpsUrl(value) {
-  const text = textOf(value, 4000);
+  const text = cleanText(value, 4000);
   if (text === "") {
     return null;
   }
@@ -33,8 +32,8 @@ export function httpsUrl(value) {
   }
 }
 
-export function directoryOf(value) {
-  const text = textOf(value, 500).replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+function directoryOf(value) {
+  const text = cleanText(value, 500).replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
   if (text === "") {
     return null;
   }
@@ -48,7 +47,7 @@ export function directoryOf(value) {
 }
 
 export function relativeTarget(savePath, type, filename) {
-  const rawName = textOf(filename, 500).replace(/\\/g, "/");
+  const rawName = cleanText(filename, 500).replace(/\\/g, "/");
   const name = path.posix.basename(rawName);
   if (name === "" || name.startsWith(".") || name.includes(":")) {
     return null;
@@ -57,7 +56,7 @@ export function relativeTarget(savePath, type, filename) {
   if (!MODEL_EXTENSIONS.has(extension)) {
     return null;
   }
-  const rawDirectory = textOf(savePath, 500).replace(/\\/g, "/");
+  const rawDirectory = cleanText(savePath, 500).replace(/\\/g, "/");
   const directory = rawDirectory === "" || rawDirectory.toLowerCase() === "default"
     ? TYPE_DIRECTORIES.get(type) ?? null
     : directoryOf(rawDirectory);
@@ -69,7 +68,7 @@ export function relativeTarget(savePath, type, filename) {
 
 export function templateRelative(directory, name) {
   const targetDirectory = directoryOf(directory);
-  const cleanName = textOf(name, 500).replace(/\\/g, "/").replace(/^\/+/, "");
+  const cleanName = cleanText(name, 500).replace(/\\/g, "/").replace(/^\/+/, "");
   if (targetDirectory === null || cleanName === "") {
     return null;
   }
@@ -85,4 +84,25 @@ export function templateRelative(directory, name) {
 export function insideRoot(directory, file) {
   const relative = path.relative(directory, file);
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+export function installedComfyuiHome() {
+  const home = engineHome("comfyui");
+  return home !== "" && existsSync(home) ? home : "";
+}
+
+export function comfyuiHomeForRoot(root) {
+  const engine = findEngine("comfyui");
+  const location = engine === null ? null : locateEngine(engine);
+  return location?.directory ?? (root === null ? null : path.dirname(root.directory));
+}
+
+export function checkpointDirectories(root) {
+  const directories = [path.join(root.directory, "checkpoints")];
+  for (const extra of root.extraPaths ?? []) {
+    if (extra.category === "checkpoints") {
+      directories.push(extra.directory);
+    }
+  }
+  return [...new Set(directories)];
 }

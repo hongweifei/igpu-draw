@@ -20,14 +20,15 @@ import { TMP_DIR } from "../core/paths.mjs";
 import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { loadWorkflow } from "../workflows/index.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
-import { IS_WINDOWS, venvLayout } from "../engines/platform.mjs";
+import { IS_WINDOWS } from "../core/platform.mjs";
+import { venvLayout } from "../engines/platform.mjs";
 import { killTree, portOwnerPid } from "../engines/processes.mjs";
 import { sleep } from "../core/util.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
-import { applyLoras, resolveLoraFiles } from "./comfyui-lora.mjs";
-import { applyMIGraphX, applyRocmNinodes, applyTensorRTLoader } from "./comfyui-acceleration.mjs";
 import { cleanupComfyFiles, deleteComfyHistory } from "./comfyui-cleanup.mjs";
-import { resolveTensorRTEngine } from "../models/comfyui/extensions/tensorrt-store.mjs";
+import { resolveLoraFiles } from "./comfyui-lora.mjs";
+import { openPreviewSocket } from "./comfyui-preview.mjs";
+import { buildWorkflow, outputImages } from "./comfyui-workflow.mjs";
 import { extensionById } from "../models/comfyui/extensions/catalog.mjs";
 import { extensionLaunchEnv } from "../models/comfyui/extensions/runtime.mjs";
 
@@ -358,7 +359,7 @@ export async function load(preset = null, context = null) {
   }
   if (preset !== null) {
     if (loadedPresetId !== null && loadedPresetId !== preset.id) {
-      await request("/free", { unload_models: true, free_memory: true }, 30000);
+      await apiRequest("/free", { unload_models: true, free_memory: true }, 30000);
     }
     loadedPresetId = preset.id;
   }
@@ -370,7 +371,7 @@ export async function unload() {
   if (!(await probe())) {
     return;
   }
-  await request("/free", { unload_models: true, free_memory: true }, 30000);
+  await apiRequest("/free", { unload_models: true, free_memory: true }, 30000);
 }
 
 export async function runtime() {
@@ -388,11 +389,7 @@ async function resolveLoras(loras) {
   return resolveLoraFiles(loras, names);
 }
 
-export function apiRequest(route, body, timeoutMs = 120000) {
-  return request(route, body, timeoutMs);
-}
-
-async function request(route, body, timeoutMs = 120000) {
+export async function apiRequest(route, body, timeoutMs = 120000) {
   const response = await fetch(BASE + route, {
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
@@ -406,11 +403,6 @@ async function request(route, body, timeoutMs = 120000) {
     throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
   }
   return payload;
-}
-
-// 读取工作流模板。模板里的 meta 指明要替换的节点位置。
-function loadTemplate(name) {
-  return loadWorkflow(name);
 }
 
 // 上传参考图，返回 ComfyUI 侧的图片名。
@@ -439,167 +431,12 @@ async function fetchImage(image) {
   return Buffer.from(await response.arrayBuffer()).toString("base64");
 }
 
-// ComfyUI 的预览帧走 WebSocket：消息前 4 字节是事件类型，随后 4 字节是图片格式，
-// 其余是图片字节。采样进度以 JSON 事件送达。
-function readPreviewFrame(buffer) {
-  if (buffer.byteLength < 8) {
-    return null;
-  }
-  const view = new DataView(buffer);
-  if (view.getUint32(0) !== 1) {
-    return null;
-  }
-  const format = view.getUint32(4);
-  if (format !== 1 && format !== 2) {
-    return null;
-  }
-  const bytes = new Uint8Array(buffer, 8);
-  return {
-    mime: format === 1 ? "image/jpeg" : "image/png",
-    base64: Buffer.from(bytes).toString("base64"),
-  };
-}
-
-function handlePreviewMessage(event, context) {
-  const data = event.data;
-  if (typeof data === "string") {
-    let message;
-    try {
-      message = JSON.parse(data);
-    } catch {
-      return;
-    }
-    if (message.type === "progress" && message.data !== undefined) {
-      const value = Number(message.data.value);
-      const total = Number(message.data.max);
-      if (Number.isFinite(value) && Number.isFinite(total)) {
-        context.progress({ stage: "sampling", completed: value, total, detail: "采样中" });
-      }
-    }
-    return;
-  }
-  if (data instanceof ArrayBuffer) {
-    const frame = readPreviewFrame(data);
-    if (frame !== null) {
-      context.preview(frame.base64, frame.mime);
-    }
-  }
-}
-
-// 预览连接失败不影响生成；没有中间帧时仍按历史接口取最终图片。
-async function openPreviewSocket(clientId, context) {
-  if (typeof WebSocket !== "function") {
-    return null;
-  }
-  return await new Promise((resolve) => {
-    const socket = new WebSocket(`ws://127.0.0.1:${PORT}/ws?clientId=${encodeURIComponent(clientId)}`);
-    socket.binaryType = "arraybuffer";
-    let settled = false;
-    let timer = null;
-
-    const settle = (value) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      if (timer !== null) {
-        clearTimeout(timer);
-      }
-      resolve(value);
-    };
-
-    timer = setTimeout(() => {
-      settle(null);
-      try {
-        socket.close();
-      } catch {
-      }
-    }, 3000);
-
-    socket.addEventListener("open", () => {
-      settle(socket);
-    });
-    socket.addEventListener("message", (event) => {
-      handlePreviewMessage(event, context);
-    });
-    socket.addEventListener("error", () => {
-      settle(null);
-    });
-    socket.addEventListener("close", () => {
-      settle(null);
-    });
-  });
-}
-
 // 停止当前工作流：执行中的任务用 interrupt 打断，排队中的任务从队列移除。
 async function cancelPrompt(promptId) {
   await Promise.allSettled([
-    request("/interrupt", {}, 10000),
-    request("/queue", { delete: [promptId] }, 10000),
+    apiRequest("/interrupt", {}, 10000),
+    apiRequest("/queue", { delete: [promptId] }, 10000),
   ]);
-}
-
-// 提交工作流并等待完成，返回图片的 base64 列表。
-function applyGgufLoaders(workflow, meta, values) {
-  if (meta.unet !== undefined && typeof values.unet === "string" && values.unet.toLowerCase().endsWith(".gguf")) {
-    const node = workflow[meta.unet[0]];
-    if (node !== undefined) {
-      node.class_type = "UnetLoaderGGUF";
-      delete node.inputs.weight_dtype;
-      delete node.inputs.device;
-    }
-  }
-  if (meta.clip !== undefined && typeof values.clip === "string" && values.clip.toLowerCase().endsWith(".gguf")) {
-    const node = workflow[meta.clip[0]];
-    if (node !== undefined) {
-      node.class_type = "CLIPLoaderGGUF";
-      delete node.inputs.device;
-    }
-  }
-  if (typeof values.checkpoint === "string" && values.checkpoint.toLowerCase().endsWith(".gguf")) {
-    throw new Error("GGUF 检查点不受支持，请按扩散模型与文本编码器分别选择 GGUF 文件");
-  }
-}
-
-function applyEasyCache(workflow, modelSource, config) {
-  if (config.enabled !== true || !Array.isArray(modelSource) || typeof modelSource[0] !== "string") {
-    return;
-  }
-  const lazy = config.kind === "lazy";
-  const id = lazy ? "lazycache-1" : "easycache-1";
-  workflow[id] = {
-    class_type: lazy ? "LazyCache" : "EasyCache",
-    inputs: {
-      model: modelSource,
-      reuse_threshold: config.threshold,
-      start_percent: config.startPercent,
-      end_percent: config.endPercent,
-      verbose: false,
-    },
-  };
-  for (const [nodeId, node] of Object.entries(workflow)) {
-    if (nodeId === id) {
-      continue;
-    }
-    for (const [input, value] of Object.entries(node.inputs ?? {})) {
-      if (!Array.isArray(value) || value.length !== 2) {
-        continue;
-      }
-      if (value[0] === modelSource[0] && value[1] === modelSource[1]) {
-        node.inputs[input] = [id, 0];
-      }
-    }
-  }
-}
-
-function outputImages(entry) {
-  const images = [];
-  for (const output of Object.values(entry.outputs ?? {})) {
-    for (const image of output.images ?? []) {
-      images.push(image);
-    }
-  }
-  return images;
 }
 
 async function cleanupTransientPrompt(promptId, images, context) {
@@ -610,99 +447,13 @@ async function cleanupTransientPrompt(promptId, images, context) {
   await deleteComfyHistory(BASE, promptId);
 }
 
+// 提交工作流并等待完成，返回图片的 base64 列表。
 async function runWorkflow(template, values, context, clientId) {
-  const workflow = structuredClone(template.workflow);
-  const meta = template.meta;
-
-  const setInput = (nodeId, key, value) => {
-    const node = workflow[nodeId];
-    if (node === undefined) {
-      throw new Error(`工作流模板缺少节点 ${nodeId}`);
-    }
-    node.inputs[key] = value;
-  };
-  const setPrompt = (nodeId, value, label) => {
-    const node = workflow[nodeId];
-    if (node === undefined) {
-      throw new Error(`工作流模板缺少${label}节点 ${nodeId}`);
-    }
-    if (Object.hasOwn(node.inputs, "text")) {
-      node.inputs.text = value;
-      return;
-    }
-    if (Object.hasOwn(node.inputs, "value")) {
-      node.inputs.value = value;
-      return;
-    }
-    throw new Error(`工作流模板的${label}节点 ${nodeId} 没有文本输入`);
-  };
-
-  if (meta.positive !== undefined) {
-    setPrompt(meta.positive, values.prompt, "正向提示词");
-  }
-  if (meta.negative !== undefined) {
-    setPrompt(meta.negative, values.negativePrompt, "负向提示词");
-  }
-  // inputs 逐项声明变量要写进哪个节点的哪个输入。
-  // 一个变量可以同时写入多个节点，例如采样尺寸与空潜变量尺寸。
-  for (const [name, target] of Object.entries(meta.inputs ?? {})) {
-    if (values[name] === undefined) {
-      continue;
-    }
-    const targets = Array.isArray(target[0]) ? target : [target];
-    for (const [nodeId, key] of targets) {
-      setInput(nodeId, key, values[name]);
-    }
-  }
-  if (meta.prefix !== undefined) {
-    setInput(meta.prefix, "filename_prefix", values.filenamePrefix);
-  }
-  if (meta.image !== undefined) {
-    setInput(meta.image, "image", values.referenceImage);
-  }
-  if (meta.mask !== undefined) {
-    setInput(meta.mask, "image", values.maskImage);
-  }
-  if (meta.checkpoint !== undefined) {
-    setInput(meta.checkpoint[0], meta.checkpoint[1], values.checkpoint);
-  }
-  for (const name of ["unet", "clip", "vae"]) {
-    if (meta[name] !== undefined && values[name] !== undefined) {
-      setInput(meta[name][0], meta[name][1], values[name]);
-    }
-  }
-  applyGgufLoaders(workflow, meta, values);
-  if (values.accelerator === "tensorrt" && (values.loras ?? []).length > 0) {
-    throw new Error("TensorRT 加速模型暂不支持 LoRA");
-  }
-  const modelOutput = applyLoras(workflow, meta, values.loras ?? []);
-  let modelSource = modelOutput.model;
-  if (values.accelerator === "rocm-ninodes") {
-    applyRocmNinodes(workflow);
-    if (!Object.values(workflow).some((node) => typeof node.class_type === "string" && node.class_type.startsWith("ROCm"))) {
-      throw new Error("当前工作流不含 ROCm Ninodes 可替换的采样或解码节点");
-    }
-  } else if (values.accelerator === "tensorrt") {
-    const engine = resolveTensorRTEngine({
-      checkpoint: typeof values.checkpoint === "string" ? values.checkpoint : "",
-      engine: typeof values.acceleratorEngine === "string" ? values.acceleratorEngine : "",
-    });
-    modelSource = applyTensorRTLoader(workflow, modelSource, engine);
-  } else if (values.accelerator === "migraphx") {
-    modelSource = applyMIGraphX(workflow, modelSource, {
-      modelType: values.acceleratorModelType,
-      batchSize: values.batchSize,
-      width: values.width,
-      height: values.height,
-      context: values.acceleratorContext === true,
-    });
-  }
-  applyEasyCache(workflow, modelSource, readLaunchConfig().easyCache);
-
+  const workflow = buildWorkflow(template, values);
   if (context.cancelled) {
     throw new Error("作业已取消");
   }
-  const submitted = await request("/prompt", { prompt: workflow, client_id: clientId });
+  const submitted = await apiRequest("/prompt", { prompt: workflow, client_id: clientId });
   const promptId = submitted.prompt_id;
   context.external(promptId, () => cancelPrompt(promptId));
   const deadline = Date.now() + WORKFLOW_TIMEOUT_MS;
@@ -710,7 +461,7 @@ async function runWorkflow(template, values, context, clientId) {
     if (context.cancelled) {
       throw new Error("作业已取消");
     }
-    const history = await request(`/history/${promptId}`, undefined, 60000);
+    const history = await apiRequest(`/history/${promptId}`, undefined, 60000);
     const entry = history[promptId];
     if (entry !== undefined) {
       const status = entry.status ?? {};
@@ -757,7 +508,7 @@ export async function generate(preset, options, context) {
   if (name === undefined) {
     throw new Error(mask ? `${preset.label} 没有局部重绘工作流` : `${preset.label} 没有可用的 ComfyUI 工作流`);
   }
-  const template = loadTemplate(name);
+  const template = loadWorkflow(name);
   const values = {
     checkpoint: config.checkpoint,
     unet: config.unet,

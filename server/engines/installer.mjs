@@ -10,10 +10,12 @@ import { chmod, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/prom
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { restoreVigenflowLoras } from "../backends/vigenflow-loras.mjs";
-import { downloadFromMirrors, enqueue, taskBySubject } from "../downloads/index.mjs";
+import { enqueue, taskBySubject } from "../downloads/manager.mjs";
+import { downloadFromMirrors } from "../downloads/transfer.mjs";
 import { runtimeSettings } from "../core/runtime-settings.mjs";
+import { IS_WINDOWS, platformLabel } from "../core/platform.mjs";
 import { killTree } from "./processes.mjs";
-import { archiveKind, IS_WINDOWS, platformLabel, venvLayout } from "./platform.mjs";
+import { archiveKind, venvLayout } from "./platform.mjs";
 import { ENGINE_MANIFEST, engineHome, engineSupported, enginesDir, findEngine } from "./registry.mjs";
 
 function downloadsDir() {

@@ -4,8 +4,8 @@ import { el } from "../../core/dom.js";
 import { state } from "../../core/store.js";
 import { create } from "../../core/ui.js";
 import { clearSiteSkeletons, showSiteSkeletons, siteError } from "../common.js";
-import { poll } from "./actions.js";
-import { createCard } from "./entry.js";
+import { createCard } from "./card.js";
+import { poll } from "./downloads.js";
 import { cards } from "./state.js";
 
 export let currentPage = 1;

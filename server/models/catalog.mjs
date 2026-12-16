@@ -14,8 +14,6 @@ import { openvinoPresets } from "./presets/openvino.mjs";
 import { thenoisePresets } from "./presets/thenoise.mjs";
 import { remotePresets } from "../nodes/presets.mjs";
 
-export { channelLabel, presetModelId, presetModelLabel, promptStyleLabel } from "./channels.mjs";
-
 function localPreset(preset) {
   return {
     ...preset,
@@ -195,7 +193,7 @@ export function resolutionOptions(preset) {
 }
 
 // 分辨率校验：宽高必须是整数、满足最小尺寸与倍数，并符合固定尺寸或官方清单。
-export function resolutionRejection(preset, width, height) {
+function resolutionRejection(preset, width, height) {
   const nextWidth = Number(width);
   const nextHeight = Number(height);
   if (!Number.isInteger(nextWidth) || !Number.isInteger(nextHeight) || nextWidth <= 0 || nextHeight <= 0) {

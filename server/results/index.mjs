@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { db, transaction } from "../core/database.mjs";
-import { channelLabel } from "../models/catalog.mjs";
+import { channelLabel } from "../models/channels.mjs";
 import { detectNsfw } from "./nsfw.mjs";
 import { currentScope, resultsDir, scopeKey } from "../core/scopes.mjs";
 import { allResults, pruneResultParents, readResult, resultDirectory } from "./store.mjs";

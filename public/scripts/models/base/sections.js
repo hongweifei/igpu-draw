@@ -1,12 +1,10 @@
 // 模型页签来源映射与导入/安装分区。
 import { isAdmin } from "../../core/session.js";
 
-import {
-  buildCustomInstall,
-  buildImportInstall,
-  buildOpenvinoConvert,
-  buildRepositoryInstall,
-} from "../install.js";
+import { buildCustomInstall } from "../install/custom.js";
+import { buildImportInstall } from "../install/import.js";
+import { buildOpenvinoConvert } from "../install/openvino.js";
+import { buildRepositoryInstall } from "../install/repository.js";
 import { sectionTitle } from "../shared.js";
 import { modelState } from "../state.js";
 

@@ -3,9 +3,10 @@ import { getJson } from "../../core/api.js";
 import { el } from "../../core/dom.js";
 import { create } from "../../core/ui.js";
 import { clearSiteSkeletons, showSiteSkeletons, siteError } from "../common.js";
-import { buildCard, setStatusText } from "./cards.js";
+import { buildCard } from "./cards.js";
+import { startPolling } from "./downloads.js";
 import { authHeaders } from "./prefs.js";
-import { startPolling } from "./polling.js";
+import { setStatusText } from "./selection.js";
 import { cards, setRoots } from "./state.js";
 
 export let currentPage = 1;

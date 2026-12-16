@@ -4,11 +4,7 @@
 // 的系统证书库重试。查询结果在进程内缓存，版本检查与安装共用。
 
 import { spawnSync } from "node:child_process";
-import {
-  IS_WINDOWS,
-  PLATFORM,
-  platformLabel,
-} from "./platform.mjs";
+import { IS_WINDOWS, PLATFORM, platformLabel } from "../core/platform.mjs";
 import { runtimeSettings } from "../core/runtime-settings.mjs";
 
 const CACHE_MS = 10 * 60 * 1000;

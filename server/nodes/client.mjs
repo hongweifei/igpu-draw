@@ -7,7 +7,7 @@
 import { enqueueLinkRequest } from "./link-broker.mjs";
 import { MAX_NODE_FORWARD_DEPTH, clampForwardDepth } from "./forward-depth.mjs";
 
-export class NodeClientError extends Error {
+class NodeClientError extends Error {
   constructor(message, status = 502) {
     super(message);
     this.name = "NodeClientError";

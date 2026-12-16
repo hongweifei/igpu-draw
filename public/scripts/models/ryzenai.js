@@ -8,7 +8,8 @@ import { setStatus } from "../core/dom.js";
 import { isAdmin } from "../core/session.js";
 import { submitDownloadRequest } from "../core/requests.js";
 import { buildModelCard, renderModelCard } from "./card.js";
-import { formatBytes, statusText, variantLabel } from "./shared.js";
+import { formatBytes } from "../core/format.js";
+import { statusText, variantLabel } from "./shared.js";
 import { modelState } from "./state.js";
 
 let view = { items: [], installs: {} };

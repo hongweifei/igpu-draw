@@ -15,7 +15,7 @@ const INSTRUCTIONS = [
   "生成结果会保存到当前账号的内容库，并可用 list_results 与 get_result 查询。",
 ].join("\n");
 
-export class RpcError extends Error {
+class RpcError extends Error {
   constructor(code, message) {
     super(message);
     this.code = code;

@@ -2,7 +2,9 @@
 import { blobToBase64, el, setStatus } from "../../core/dom.js";
 import { writeSettings } from "../../core/settings.js";
 import { currentPreset, state } from "../../core/store.js";
-import { syncUi } from "../catalog.js";
+import { syncUi } from "../catalog/sync.js";
+
+const MAX_REFERENCE_EDGE = 2048;
 
 function closestAllowedSize(preset, width, height) {
 

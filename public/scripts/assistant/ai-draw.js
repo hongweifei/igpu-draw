@@ -7,8 +7,8 @@ import { el, setStatus } from "../core/dom.js";
 import { revealTab } from "../core/layout.js";
 import { writeSettings } from "../core/settings.js";
 import { CHAT_KEY, removeStored, state } from "../core/store.js";
-import { selectModelPreset } from "../generation/catalog.js";
-import { addReferences } from "../generation/references.js";
+import { selectModelPreset } from "../generation/catalog/model-select.js";
+import { addReferences } from "../generation/references/actions.js";
 import { loadOnlineOptions } from "../models/online-options.js";
 import {
   addCandidates,

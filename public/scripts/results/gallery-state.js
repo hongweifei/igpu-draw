@@ -20,11 +20,6 @@ export const gallery = {
   selectedIds: new Set(),
 };
 
-export function formatDuration(milliseconds) {
-  const seconds = Number(milliseconds) / 1000;
-  return Number.isFinite(seconds) ? `${seconds.toFixed(1)} 秒` : "";
-}
-
 export function cardKey(result, index) {
   return `result-${result.id}-${index}`;
 }

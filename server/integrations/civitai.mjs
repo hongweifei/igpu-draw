@@ -58,7 +58,7 @@ function errorDetail(text) {
 }
 
 // 最近一次成功的主机，没有成功记录时为 null。
-export function activeApiHost() {
+function activeApiHost() {
   return activeHost;
 }
 

@@ -6,7 +6,7 @@
 import { getJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
 import { create } from "../core/ui.js";
-import { addReferences } from "./references.js";
+import { addReferences } from "./references/actions.js";
 import { currentPreset, state } from "../core/store.js";
 import { isNsfwHidden, revealNsfw } from "../results/privacy.js";
 

@@ -5,8 +5,8 @@
 
 import { readMachineSetting, writeMachineSetting } from "../core/machine-settings.mjs";
 
-export const CONFIG_KEY = "compute-nodes";
-export const CACHE_KEY = "compute-node-catalog";
+const CONFIG_KEY = "compute-nodes";
+const CACHE_KEY = "compute-node-catalog";
 
 export function readConfig() {
   const raw = readMachineSetting(CONFIG_KEY, null);
