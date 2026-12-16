@@ -56,8 +56,9 @@ function buildEmpty() {
   const hint = create(
     "p",
     "hint",
-    "在右侧写下提示词，选择模型、尺寸与参数。生成进度、实时预览和完成的作品都会出现在这里。",
+    "写下提示词，选择模型、尺寸与参数。生成进度、实时预览和完成的作品都会出现在这里。",
   );
+
   const action = create("button", "primary small creation-empty-action", "开始写提示词");
   action.type = "button";
   action.addEventListener("click", () => {

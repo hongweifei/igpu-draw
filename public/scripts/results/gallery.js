@@ -295,6 +295,7 @@ export function startGallery() {
   });
   document.addEventListener("view-change", () => {
     setLibraryFiltersOpen(false);
+    updateCount();
   });
   el.librarySort.addEventListener("change", () => {
     gallery.sortMode = el.librarySort.value;

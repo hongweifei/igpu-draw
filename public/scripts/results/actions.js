@@ -4,7 +4,7 @@ import { selectModelPreset } from "../generation/catalog/model-select.js";
 import { syncChannel, syncUi } from "../generation/catalog/sync.js";
 import { postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
-import { revealTab } from "../core/layout.js";
+import { revealTab, syncMobileDock } from "../core/layout.js";
 import { addReferences } from "../generation/references/actions.js";
 import { rememberLoraWeights } from "../loras/weights.js";
 import { writeSettings } from "../core/settings.js";
@@ -178,6 +178,7 @@ export async function replayResult(result) {
   if (typeof result.negativePrompt === "string") {
     el.negativePrompt.value = result.negativePrompt;
   }
+  syncMobileDock();
   setNumeric(el.width, result.width);
   setNumeric(el.height, result.height);
   setNumeric(el.steps, result.steps);

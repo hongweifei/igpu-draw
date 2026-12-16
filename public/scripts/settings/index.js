@@ -36,8 +36,8 @@ function renderActive() {
 
 function revealActiveSection() {
   const active = el.settingsNav.querySelector("[data-settings-section].active");
-  const sidebar = el.settingsNav.closest(".settings-sidebar");
-  if (active === null || sidebar === null || sidebar.scrollWidth <= sidebar.clientWidth + 1) {
+  const nav = el.settingsNav;
+  if (active === null || nav === null || nav.scrollWidth <= nav.clientWidth + 1) {
     return;
   }
   active.scrollIntoView({ block: "nearest", inline: "nearest" });

@@ -143,8 +143,10 @@
   color: inherit;
 }
 
-.site-name a:hover {
-  color: var(--accent);
+@media (hover: hover) {
+  .site-name a:hover {
+    color: var(--accent);
+  }
 }
 
 .site-title-row {

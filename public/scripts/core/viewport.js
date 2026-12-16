@@ -42,17 +42,13 @@ export function startViewport() {
 
   const apply = () => {
     frame = 0;
-    if (!coarse.matches) {
-      root.style.removeProperty("--vvh");
-      root.style.removeProperty("--kb");
-      return;
-    }
     const height = viewport?.height ?? window.innerHeight;
     const offsetTop = viewport?.offsetTop ?? 0;
-    const keyboard = Math.max(0, window.innerHeight - height - offsetTop);
+    const keyboard = coarse.matches ? Math.max(0, window.innerHeight - height - offsetTop) : 0;
     root.style.setProperty("--vvh", `${Math.round(height)}px`);
     root.style.setProperty("--kb", `${Math.round(keyboard)}px`);
   };
+
 
   const schedule = () => {
     if (frame === 0) {

@@ -14,6 +14,7 @@ import { startNodeContext } from "./nodes/context.js";
 import { startDownloads } from "./downloads/index.js";
 import { startInspector } from "./core/inspector.js";
 import { startLayout } from "./core/layout.js";
+import { startSheets } from "./core/sheet.js";
 import { startViews } from "./core/views.js";
 import { bindLoraDetail } from "./sites/lora-detail.js";
 import { startLoraSite } from "./sites/lora-site/start.js";
@@ -111,7 +112,9 @@ async function initialize(account) {
   startAiDraw();
   startInspector();
   startLayout();
+  startSheets();
   startWorkflowPage();
+
   startViews();
   startLoraSite();
   bindLoraDetail();

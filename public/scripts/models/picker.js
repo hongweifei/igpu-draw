@@ -267,6 +267,9 @@ function refresh() {
 function openPicker() {
   el.modelPickerSearch.value = "";
   el.modelPickerPanel.hidden = false;
+  if (el.modelPickerBackdrop !== null) {
+    el.modelPickerBackdrop.hidden = false;
+  }
   el.modelPickerToggle.setAttribute("aria-expanded", "true");
   renderList();
   if (!coarsePointer.matches) {
@@ -279,6 +282,9 @@ function closePicker() {
     return;
   }
   el.modelPickerPanel.hidden = true;
+  if (el.modelPickerBackdrop !== null) {
+    el.modelPickerBackdrop.hidden = true;
+  }
   el.modelPickerToggle.setAttribute("aria-expanded", "false");
   el.modelPickerSearch.value = "";
 }
@@ -301,9 +307,16 @@ export function startModelPicker() {
     document.dispatchEvent(new CustomEvent("open-model-site"));
   });
   document.addEventListener("pointerdown", (event) => {
-    if (!el.modelPickerPanel.hidden && event.target.closest("#modelPicker") === null) {
-      closePicker();
+    if (el.modelPickerPanel.hidden) {
+      return;
     }
+    if (
+      event.target.closest("#modelPickerPanel") !== null
+      || event.target.closest("#modelPickerToggle") !== null
+    ) {
+      return;
+    }
+    closePicker();
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !el.modelPickerPanel.hidden) {

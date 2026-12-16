@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#eef1f6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#090c12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f1f4f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d13" media="(prefers-color-scheme: dark)">
 <title>iGPU Draw</title>
 <link rel="stylesheet" href="styles/tokens.css">
 <link rel="stylesheet" href="styles/base.css">
@@ -45,7 +45,7 @@
   </div>
 </div>
 
-<div class="app-shell">
+<div class="app-shell" id="appShell">
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"></span>
@@ -63,7 +63,7 @@
           <span id="profileScopeName">个人空间</span>
         </span>
       </button>
-      <div class="profile-popover" id="profilePopover" hidden></div>
+      <div class="profile-popover" id="profilePopover" role="dialog" aria-label="账号菜单" hidden></div>
     </div>
 
     <div class="node-switcher" id="nodeSwitcher">
@@ -79,9 +79,30 @@
     </div>
 
     <nav class="primary-nav" id="primaryNav" aria-label="工作区">
-      <button class="primary-nav-item active" data-view="create" type="button" aria-current="page" title="创作 · Alt + Shift + 1">创作</button>
-      <button class="primary-nav-item" data-view="library" type="button" title="内容库 · Alt + Shift + 2">内容库<span class="nav-count" id="libraryNavCount" hidden>0</span></button>
-      <button class="primary-nav-item" data-view="workflows" type="button" title="工作流 · Alt + Shift + 3">工作流</button>
+      <button class="primary-nav-item active" data-view="create" type="button" aria-current="page" title="创作 · Alt + Shift + 1">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3.5l1.8 4.4 4.4 1.8-4.4 1.8L12 15.9l-1.8-4.4-4.4-1.8 4.4-1.8L12 3.5z"></path>
+          <path d="M18.8 14.6l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8.8-1.9z"></path>
+        </svg>
+        <span>创作</span>
+      </button>
+      <button class="primary-nav-item" data-view="library" type="button" title="内容库 · Alt + Shift + 2">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3.5" y="3.5" width="7" height="7" rx="1.8"></rect>
+          <rect x="13.5" y="3.5" width="7" height="7" rx="1.8"></rect>
+          <rect x="3.5" y="13.5" width="7" height="7" rx="1.8"></rect>
+          <rect x="13.5" y="13.5" width="7" height="7" rx="1.8"></rect>
+        </svg>
+        <span>内容库</span><span class="nav-count" id="libraryNavCount" hidden>0</span>
+      </button>
+      <button class="primary-nav-item" data-view="workflows" type="button" title="工作流 · Alt + Shift + 3">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 4.5h12a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2z"></path>
+          <path d="M6 13.5h12a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2z"></path>
+          <path d="M8 6.5h.01M8 15.5h.01"></path>
+        </svg>
+        <span>工作流</span>
+      </button>
     </nav>
     <div class="topbar-actions">
       <button class="icon-button download-button" id="downloadToggle" type="button" title="下载管理器" aria-label="下载管理器" data-admin-only>
@@ -98,6 +119,7 @@
   </header>
 
   <main class="workspace" id="workspace" data-view="create">
+  <h1 class="sr-only">iGPU Draw 本地图像生成工作台</h1>
 
   <section class="stage">
     <div class="stage-head">
@@ -183,6 +205,7 @@
                 <button class="ghost small" id="modelPickerSite" type="button">模型站点</button>
               </div>
             </div>
+            <div class="model-picker-backdrop" id="modelPickerBackdrop" hidden></div>
           </div>
           <select id="modelSelect" hidden aria-hidden="true" tabindex="-1"></select>
         </div>
@@ -203,6 +226,21 @@
           <div class="job-track"><span class="job-fill" id="jobFill"></span></div>
         </div>
       </div>
+      <div class="mobile-create-dock" id="mobileCreateDock">
+        <button class="mobile-prompt-trigger" id="mobilePromptOpen" type="button" aria-haspopup="dialog" aria-controls="inspectorBody">
+          <span class="mobile-prompt-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 6.5h16M4 12h10M4 17.5h7"></path>
+            </svg>
+          </span>
+          <span class="mobile-prompt-copy">
+            <span class="mobile-prompt-label">提示词与参数</span>
+            <span class="mobile-prompt-text" id="mobilePromptSummary">写下你想画的内容…</span>
+          </span>
+          <span class="mobile-prompt-edit" aria-hidden="true">调整</span>
+        </button>
+        <button class="primary mobile-generate" id="mobileGenerate" type="button">生成</button>
+      </div>
     </section>
 
     <div class="stage-body">
@@ -217,6 +255,7 @@
   </section>
 
   <aside class="inspector" aria-label="控制面板">
+    <div class="sheet-grabber" id="inspectorGrabber" aria-hidden="true"></div>
     <div class="inspector-head">
       <div class="inspector-tabs" id="inspectorTabs" role="tablist" aria-label="控制面板">
         <button class="tab active" id="tab-compose" data-tab="compose" role="tab" aria-selected="true" aria-controls="panel-compose" title="Alt + 1" type="button">提示词</button>

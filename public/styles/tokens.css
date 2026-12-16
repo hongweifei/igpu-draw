@@ -1,78 +1,107 @@
-/* 设计令牌：颜色、间距、圆角、阴影与字号。
-   浅色与深色主题只在颜色上不同，结构与层次保持一致。 */
+/* 设计令牌：颜色、间距、圆角、阴影、字号与动效。
+   浅色与深色主题只在颜色上不同，结构与层次保持一致。
+   响应式断点由 responsive.css 统一管理：桌面 ≥1101，平板/手机壳 ≤900，手机 ≤720。 */
 
 :root {
   color-scheme: light;
 
-  --font-sans: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
-  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, "Courier New", monospace;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+    "PingFang SC", "Noto Sans SC", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", "JetBrains Mono", Consolas, "Courier New", monospace;
 
-  --radius-xs: 5px;
-  --radius-sm: 8px;
+  /* 圆角 */
+  --radius-xs: 6px;
+  --radius-sm: 9px;
   --radius-md: 12px;
   --radius-lg: 16px;
   --radius-xl: 20px;
   --radius-full: 999px;
 
+  /* 间距 */
+  --space-1: 4px;
   --space-2: 8px;
+  --space-3: 12px;
   --space-4: 16px;
-  --space-5: 22px;
+  --space-5: 20px;
+  --space-6: 24px;
 
-  --text-xs: 10px;
-  --text-sm: 11px;
+  /* 字号（桌面保持紧凑，手机在断点内放大一档） */
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
   --text-base: 13px;
   --text-md: 14px;
   --text-lg: 16px;
   --text-xl: 20px;
 
-  --bg-app: #eef1f6;
-  --bg-surface: #ffffff;
-  --bg-surface-2: #f6f8fc;
-  --bg-inset: #edf0f6;
-  --bg-hover: rgba(16, 24, 40, 0.05);
-  --bg-overlay: rgba(10, 16, 28, 0.46);
+  /* 控件尺寸 */
+  --control-h: 36px;
+  --control-h-sm: 30px;
+  --control-h-lg: 44px;
+  --tap: 44px;
 
-  --border: #dfe5ee;
-  --border-strong: #c5cfdd;
+  /* 布局尺寸 */
+  --topbar-h: 56px;
+  --statusbar-h: 30px;
+  --inspector-w: 420px;
+  --bottom-nav-h: 60px;
+
+  /* 颜色：浅色 */
+  --bg-app: #f1f4f9;
+  --bg-surface: #ffffff;
+  --bg-surface-2: #f7f9fc;
+  --bg-inset: #edf0f6;
+  --bg-hover: rgba(15, 23, 42, 0.055);
+  --bg-active: rgba(15, 23, 42, 0.085);
+  --bg-overlay: rgba(11, 16, 28, 0.48);
+
+  --border: #e1e6ef;
+  --border-strong: #c7d0de;
   --border-subtle: #ecf0f6;
 
-  --text: #101828;
-  --text-2: #475467;
-  --text-3: #8a94a6;
+  --text: #0f172a;
+  --text-2: #46536a;
+  --text-3: #667085;
   --text-invert: #ffffff;
 
-  --accent: #4d6bfe;
-  --accent-strong: #3a57e8;
-  --accent-soft: rgba(77, 107, 254, 0.1);
-  --accent-border: rgba(77, 107, 254, 0.28);
-  --accent-gradient: linear-gradient(135deg, #5a78ff 0%, #7a5cf0 100%);
+  --accent: #3b57e8;
+  --accent-strong: #2f49d1;
+  --accent-soft: rgba(59, 87, 232, 0.1);
+  --accent-soft-strong: rgba(59, 87, 232, 0.17);
+  --accent-border: rgba(59, 87, 232, 0.32);
+  --accent-gradient: linear-gradient(135deg, #3b57e8 0%, #5a4fd8 100%);
+  --brand-gradient: linear-gradient(135deg, #3b57e8 0%, #5a4fd8 100%);
 
-  --ok: #0b8a55;
-  --ok-soft: rgba(11, 138, 85, 0.12);
-  --warn: #a56406;
-  --warn-soft: rgba(165, 100, 6, 0.13);
-  --danger: #c43d33;
-  --danger-soft: rgba(196, 61, 51, 0.12);
+  --ok: #0b7a4b;
+  --ok-soft: rgba(11, 122, 75, 0.12);
+  --warn: #9c5a00;
+  --warn-soft: rgba(156, 90, 0, 0.13);
+  --danger: #c0362c;
+  --danger-soft: rgba(192, 54, 44, 0.12);
 
-  --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --shadow-2: 0 10px 28px rgba(16, 24, 40, 0.1);
-  --shadow-3: 0 28px 70px rgba(16, 24, 40, 0.22);
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.02);
+  --shadow-2: 0 8px 24px -8px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --shadow-3: 0 24px 64px -12px rgba(15, 23, 42, 0.28), 0 4px 14px rgba(15, 23, 42, 0.08);
+  --shadow-sheet: 0 -18px 48px -12px rgba(15, 23, 42, 0.3);
 
-  --topbar-h: 60px;
-  --statusbar-h: 34px;
-  --inspector-w: 424px;
-
-  /* 刘海屏安全区；桌面浏览器解析为 0。 */
+  /* 安全区（刘海屏）；桌面浏览器解析为 0。 */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
-  --tap: 44px;
 
-  /* 由 visualViewport 更新；不支持时回退到 1dvh。 */
+  /* 由 visualViewport 更新；不支持时回退到 100dvh。 */
   --vvh: 100dvh;
   --kb: 0px;
 
+  /* 动效 */
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-1: 0.14s;
+  --dur-2: 0.24s;
+  --dur-3: 0.32s;
+
+  /* 层级 */
   --z-topbar: 40;
   --z-statusbar: 40;
   --z-bulk: 45;
@@ -91,36 +120,57 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg-app: #090c12;
-  --bg-surface: #11161f;
-  --bg-surface-2: #151b26;
-  --bg-inset: #0c1119;
-  --bg-hover: rgba(255, 255, 255, 0.055);
-  --bg-overlay: rgba(3, 6, 11, 0.68);
+  --bg-app: #0a0d13;
+  --bg-surface: #121822;
+  --bg-surface-2: #171e29;
+  --bg-inset: #0d121a;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-active: rgba(255, 255, 255, 0.1);
+  --bg-overlay: rgba(2, 5, 10, 0.7);
 
-  --border: #232c3b;
-  --border-strong: #354158;
-  --border-subtle: #1b2330;
+  --border: #242e3e;
+  --border-strong: #36445b;
+  --border-subtle: #1b2331;
 
-  --text: #e8edf7;
-  --text-2: #a5b1c5;
-  --text-3: #6f7d92;
-  --text-invert: #0a0e15;
+  --text: #e9eef8;
+  --text-2: #a9b5c9;
+  --text-3: #8a97ad;
+  --text-invert: #ffffff;
 
-  --accent: #6d8dff;
-  --accent-strong: #86a1ff;
-  --accent-soft: rgba(109, 141, 255, 0.15);
-  --accent-border: rgba(109, 141, 255, 0.36);
-  --accent-gradient: linear-gradient(135deg, #5a78ff 0%, #8a63ff 100%);
+  --accent: #86a2ff;
+  --accent-strong: #a2b8ff;
+  --accent-soft: rgba(134, 162, 255, 0.14);
+  --accent-soft-strong: rgba(134, 162, 255, 0.22);
+  --accent-border: rgba(134, 162, 255, 0.38);
+  --accent-gradient: linear-gradient(135deg, #5a7bff 0%, #8763f5 100%);
 
-  --ok: #3ccb90;
-  --ok-soft: rgba(60, 203, 144, 0.14);
-  --warn: #e2a844;
-  --warn-soft: rgba(226, 168, 68, 0.15);
-  --danger: #f47c72;
-  --danger-soft: rgba(244, 124, 114, 0.15);
+  --ok: #46d29a;
+  --ok-soft: rgba(70, 210, 154, 0.14);
+  --warn: #e8b055;
+  --warn-soft: rgba(232, 176, 85, 0.15);
+  --danger: #ff8a80;
+  --danger-soft: rgba(255, 138, 128, 0.15);
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-2: 0 12px 30px rgba(0, 0, 0, 0.42);
-  --shadow-3: 0 30px 80px rgba(0, 0, 0, 0.62);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 10px 28px -6px rgba(0, 0, 0, 0.5);
+  --shadow-3: 0 28px 72px -8px rgba(0, 0, 0, 0.66), 0 4px 14px rgba(0, 0, 0, 0.3);
+  --shadow-sheet: 0 -18px 48px -10px rgba(0, 0, 0, 0.65);
+}
+
+/* 手机使用更易读的字号档位与更宽松的控件高度。 */
+@media (max-width: 720px) {
+  :root {
+    --text-2xs: 10px;
+    --text-xs: 11px;
+    --text-sm: 12px;
+    --text-base: 14px;
+    --text-md: 15px;
+    --text-lg: 17px;
+    --text-xl: 22px;
+    --control-h: 44px;
+    --control-h-sm: 38px;
+    --topbar-h: 54px;
+    --statusbar-h: 26px;
+    --bottom-nav-h: 60px;
+  }
 }

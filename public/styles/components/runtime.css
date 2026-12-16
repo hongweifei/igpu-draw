@@ -40,8 +40,3 @@
   align-items: start;
 }
 
-@media (max-width: 760px) {
-  .runtime-group .field-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}

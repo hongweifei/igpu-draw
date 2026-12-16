@@ -1,8 +1,15 @@
 // 页面元素引用：按界面区域分组，启动时缓存一次。
 
 export const el = {
+  appShell: document.getElementById("appShell"),
   workspace: document.getElementById("workspace"),
   primaryNav: document.getElementById("primaryNav"),
+  mobileCreateDock: document.getElementById("mobileCreateDock"),
+  mobilePromptOpen: document.getElementById("mobilePromptOpen"),
+  mobilePromptSummary: document.getElementById("mobilePromptSummary"),
+  mobileGenerate: document.getElementById("mobileGenerate"),
+  inspectorGrabber: document.getElementById("inspectorGrabber"),
+  modelPickerBackdrop: document.getElementById("modelPickerBackdrop"),
   libraryNavCount: document.getElementById("libraryNavCount"),
   workflowPage: document.getElementById("workflowPage"),
   creationViewport: document.querySelector(".creation-viewport"),

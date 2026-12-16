@@ -1,6 +1,7 @@
 // LoRA 面板渲染：已选条目、强度控件、触发词与清单按钮。
 import { postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
+import { syncMobileDock } from "../core/layout.js";
 import { isAdmin } from "../core/session.js";
 import { submitDownloadRequest } from "../core/requests.js";
 import {
@@ -40,8 +41,10 @@ function appendTrigger(trigger) {
     return;
   }
   el.prompt.value = current === "" ? text : `${current}, ${text}`;
+  syncMobileDock();
   writeSettings();
   setStatus("触发词已加入提示词", text);
+
 }
 
 async function downloadLora(item, button, status) {

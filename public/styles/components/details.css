@@ -1,7 +1,7 @@
-/* 生成详情 -------------------------------------------------------------- */
+/* 生成详情查看器与结果卡片菜单。 */
 
 .viewer-overlay {
-  background: rgba(5, 8, 14, 0.9);
+  background: rgba(5, 8, 14, 0.92);
   backdrop-filter: blur(6px);
 }
 
@@ -21,8 +21,10 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  flex: 0 0 auto;
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
 }
 
 .viewer-head .modal-actions {
@@ -146,20 +148,23 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(8, 12, 20, 0.6);
+  background: rgba(8, 12, 20, 0.62);
   color: #ffffff;
   font-size: 24px;
   line-height: 1;
   transform: translateY(-50%);
   backdrop-filter: blur(5px);
+  transition: background-color var(--dur-1) ease;
 }
 
-.viewer-nav:hover {
-  background: rgba(8, 12, 20, 0.85);
+@media (hover: hover) {
+  .viewer-nav:hover {
+    background: rgba(8, 12, 20, 0.88);
+  }
 }
 
 .viewer-nav:disabled {
@@ -167,11 +172,11 @@
 }
 
 .viewer-nav.prev {
-  left: 16px;
+  left: 14px;
 }
 
 .viewer-nav.next {
-  right: 16px;
+  right: 14px;
 }
 
 .viewer-tools {
@@ -186,21 +191,24 @@
   padding: 4px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: var(--radius-md);
-  background: rgba(8, 12, 20, 0.72);
+  background: rgba(8, 12, 20, 0.74);
   backdrop-filter: blur(8px);
 }
 
 .viewer-tools .ghost {
-  min-width: 40px;
+  min-width: 42px;
+  min-height: 36px;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(255, 255, 255, 0.9);
   border-color: transparent;
   background: transparent;
 }
 
-.viewer-tools .ghost:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+@media (hover: hover) {
+  .viewer-tools .ghost:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+  }
 }
 
 .viewer-tools .ghost:disabled {
@@ -210,7 +218,7 @@
 .viewer-zoom-value {
   min-width: 0;
   padding: 2px 0;
-  color: rgba(255, 255, 255, 0.65);
+  color: rgba(255, 255, 255, 0.68);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   line-height: 18px;
@@ -227,18 +235,20 @@
   background: var(--bg-surface-2);
   border-left: 1px solid var(--border);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .viewer-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px;
 }
 
 .viewer-facts {
   display: grid;
   grid-template-columns: 1fr;
   gap: 0;
+  margin: 0;
   padding: 8px 10px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -249,7 +259,7 @@
   display: grid;
   grid-template-columns: 76px minmax(0, 1fr);
   gap: 8px;
-  padding: 4px 0;
+  padding: 5px 0;
   border-bottom: 1px solid var(--border-subtle);
   font-size: var(--text-sm);
 }
@@ -263,18 +273,20 @@
 }
 
 .viewer-fact dd {
+  margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .viewer-text-block h4 {
-  margin-bottom: 3px;
+  margin-bottom: 4px;
   font-size: var(--text-sm);
+  font-weight: 650;
   color: var(--text-2);
 }
 
 .viewer-text-block p {
-  padding: 7px 9px;
+  padding: 8px 10px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -295,7 +307,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px;
-  padding: 5px 8px;
+  padding: 6px 8px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -305,6 +317,7 @@
 .viewer-lora-trigger {
   color: var(--text-3);
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 
 .viewer-lora-strength {
@@ -317,9 +330,11 @@
 .viewer-meta {
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   overflow-wrap: anywhere;
 }
+
+/* 卡片菜单 -------------------------------------------------------------- */
 
 .card-media .card-menu-button,
 .card-media .card-favorite {
@@ -328,11 +343,12 @@
 
 .card-favorite {
   position: absolute;
-  top: 8px;
-  right: 42px;
-  color: var(--warn);
+  top: 10px;
+  right: 44px;
+  color: #ffd166;
   font-size: 16px;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
 }
 
 .card-menu-button {
@@ -343,8 +359,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.26);
   border-radius: 50%;
@@ -355,20 +371,29 @@
   opacity: 0;
   pointer-events: none;
   transform: translateY(-3px);
-  transition: opacity 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
+  transition: opacity var(--dur-1) ease, transform var(--dur-1) ease, background-color var(--dur-1) ease;
   backdrop-filter: blur(5px);
 }
 
-.card:hover .card-menu-button,
-.card:focus-within .card-menu-button {
+@media (hover: hover) {
+  .card:hover .card-menu-button {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+}
+
+.card:focus-within .card-menu-button,
+.card-menu-button[aria-expanded="true"] {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0);
 }
 
-.card-menu-button:hover,
-.card-menu-button[aria-expanded="true"] {
-  background: rgba(8, 12, 20, 0.92);
+@media (hover: hover) {
+  .card-menu-button:hover {
+    background: rgba(8, 12, 20, 0.92);
+  }
 }
 
 .card-menu {
@@ -376,7 +401,7 @@
   z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
-  min-width: 176px;
+  min-width: 184px;
   padding: 5px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
@@ -387,7 +412,8 @@
 .card-menu-item {
   display: block;
   width: 100%;
-  padding: 7px 10px;
+  min-height: 36px;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
@@ -397,9 +423,18 @@
   white-space: nowrap;
 }
 
-.card-menu-item:hover,
+@media (hover: hover) {
+  .card-menu-item:hover {
+    background: var(--bg-hover);
+  }
+}
+
 .card-menu-item:focus-visible {
   background: var(--bg-hover);
+}
+
+.card-menu-item:active:not(:disabled) {
+  background: var(--bg-active);
 }
 
 .card-menu-item:disabled {

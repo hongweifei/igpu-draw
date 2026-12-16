@@ -150,8 +150,10 @@
   border-radius: var(--radius-md);
 }
 
-.model-card:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  .model-card:hover {
+    border-color: var(--border-strong);
+  }
 }
 
 .model-card-head {
@@ -417,9 +419,11 @@
   color: var(--accent);
 }
 
-.resource-download:hover:not(:disabled) {
-  background: var(--accent);
-  color: #ffffff;
+@media (hover: hover) {
+  .resource-download:hover:not(:disabled) {
+    background: var(--accent);
+    color: #ffffff;
+  }
 }
 
 .resource-trigger {
@@ -1336,9 +1340,11 @@
   cursor: pointer;
 }
 
-.online-modality:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
+@media (hover: hover) {
+  .online-modality:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
 }
 
 .online-modality input {
@@ -1390,28 +1396,4 @@
   margin-top: 8px;
 }
 
-@media (max-width: 640px) {
-  .resource-heading-bar {
-    align-items: flex-start;
-  }
 
-  .resource-heading-actions {
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .resource-file {
-    flex-wrap: wrap;
-  }
-
-  .resource-file .resource-row-actions {
-    width: 100%;
-    margin-left: 0;
-    justify-content: flex-end;
-  }
-
-  .resource-file-toolbar select {
-    flex: 1 1 100%;
-    width: 100%;
-  }
-}

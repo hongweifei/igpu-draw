@@ -4,7 +4,7 @@
 // 流式请求在 draw-stream.js；本模块负责打开关闭、配置刷新与工具调用执行。
 
 import { el, setStatus } from "../core/dom.js";
-import { revealTab } from "../core/layout.js";
+import { revealTab, syncMobileDock } from "../core/layout.js";
 import { writeSettings } from "../core/settings.js";
 import { CHAT_KEY, removeStored, state } from "../core/store.js";
 import { selectModelPreset } from "../generation/catalog/model-select.js";
@@ -101,6 +101,8 @@ function applyToolCall(result, call, options = {}) {
   }
   el.prompt.value = args.prompt;
   el.negativePrompt.value = typeof args.negativePrompt === "string" ? args.negativePrompt : "";
+  syncMobileDock();
+
   if (Number.isInteger(args.width) && args.width >= 64) {
     el.width.value = String(args.width);
   }

@@ -23,7 +23,7 @@ function applyTheme(id) {
   const resolved = resolvedTheme(id);
   document.documentElement.dataset.theme = resolved;
   for (const meta of themeColors) {
-    meta.content = resolved === "dark" ? "#090c12" : "#eef1f6";
+    meta.content = resolved === "dark" ? "#0a0d13" : "#f1f4f9";
   }
   const theme = THEMES.find((item) => item.id === id) ?? THEMES[0];
   el.themeToggle.textContent = theme.icon;

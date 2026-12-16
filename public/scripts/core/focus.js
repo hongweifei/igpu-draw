@@ -23,6 +23,29 @@ function visibleOverlay() {
 export function bindOverlayFocus() {
   let current = null;
   let returnFocus = null;
+  let lastOutside = null;
+
+  // 记录最后一次在浮层外获得焦点/被点击的控件，供浮层内部同步聚焦（如 PIN、搜索框）
+  // 时仍能正确归还焦点。
+  const rememberOutside = (target) => {
+    if (
+      target instanceof HTMLElement
+      && target !== document.body
+      && !target.closest(".overlay")
+    ) {
+      lastOutside = target;
+    }
+  };
+  document.addEventListener("focusin", (event) => rememberOutside(event.target), true);
+  document.addEventListener("pointerdown", (event) => {
+    if (!(event.target instanceof Element)) {
+      return;
+    }
+    const control = event.target.closest("button, a[href], input, select, textarea, [tabindex]");
+    if (control !== null) {
+      rememberOutside(control);
+    }
+  }, true);
 
   const sync = () => {
     const overlay = visibleOverlay();
@@ -31,8 +54,18 @@ export function bindOverlayFocus() {
     }
     if (overlay !== null) {
       const active = document.activeElement;
-      if (active instanceof HTMLElement && !overlay.contains(active)) {
+      const outside = active instanceof HTMLElement
+        && active !== document.body
+        && !active.closest(".overlay");
+      if (outside) {
         returnFocus = active;
+      } else if (
+        (returnFocus === null || !returnFocus.isConnected)
+        && lastOutside instanceof HTMLElement
+        && lastOutside.isConnected
+        && !overlay.contains(lastOutside)
+      ) {
+        returnFocus = lastOutside;
       }
       requestAnimationFrame(() => {
         if (overlay.hidden || overlay.contains(document.activeElement)) {
@@ -49,6 +82,7 @@ export function bindOverlayFocus() {
     } else if (returnFocus instanceof HTMLElement && returnFocus.isConnected) {
       returnFocus.focus({ preventScroll: true });
       returnFocus = null;
+      lastOutside = null;
     }
     current = overlay;
   };
