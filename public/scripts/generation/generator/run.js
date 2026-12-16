@@ -16,13 +16,14 @@ import {
 } from "./job.js";
 import { activeJobId, setActiveJobId } from "./state.js";
 
-export async function generate() {
+export async function generate(options = {}) {
+  const onSubmitted = typeof options?.onSubmitted === "function" ? options.onSubmitted : null;
   if (state.busy) {
-    return;
+    return { ok: false, error: "当前有作业正在运行" };
   }
   if (state.loraChecking) {
     setStatus("正在确认 LoRA 支持", "当前模型还在核对已选 LoRA，稍候再生成");
-    return;
+    return { ok: false, error: "正在确认 LoRA 支持，请稍候再生成" };
   }
 
   let payload;
@@ -32,7 +33,7 @@ export async function generate() {
     const detail = String(error.message || "参数不完整");
     setStatus("参数不完整", detail);
     showToast("无法开始生成", { detail, kind: "error", timeout: 12000 });
-    return;
+    return { ok: false, error: detail };
   }
 
   const preset = currentPreset();
@@ -48,19 +49,36 @@ export async function generate() {
   el.generate.classList.remove("stop-mode");
 
   let jobId = null;
+  let outcome = { ok: false, error: "生成失败" };
   try {
     const submitted = await postJson("/api/generate", payload);
     jobId = submitted.jobId;
     setActiveJobId(jobId);
     el.cancelJob.hidden = false;
     syncControls();
-    await finishGeneration(jobId);
+    if (onSubmitted !== null) {
+      try {
+        onSubmitted(jobId);
+      } catch {
+        // 回调异常不影响已经提交的生成作业。
+      }
+    }
+    const job = await finishGeneration(jobId);
+    if (job.status === "completed") {
+      outcome = { ok: true, result: job.result };
+    } else if (job.status === "cancelled") {
+      outcome = { ok: false, cancelled: true, error: "已停止生成" };
+    } else {
+      outcome = { ok: false, error: job.error ?? "后端生成失败" };
+    }
   } catch (error) {
     handleGenerationError(error, jobId);
+    outcome = { ok: false, error: String(error.message || "后端生成失败") };
   } finally {
     endJobUi();
   }
   await refreshStatus();
+  return outcome;
 }
 
 export async function cancelCurrent() {

@@ -1,8 +1,9 @@
 // AI 帮画的界面渲染：灵感卡片、消息气泡、工具调用、思考过程与流式状态。
 
 import { el } from "../core/dom.js";
-import { state } from "../core/store.js";
+import { currentPreset } from "../core/store.js";
 import { create } from "../core/ui.js";
+import { actionDetail, actionLabel, STATUS_LABELS } from "./actions/labels.js";
 import { drawState, INSPIRATIONS } from "./draw-state.js";
 import { assistantConfigured } from "./settings-store.js";
 
@@ -46,7 +47,7 @@ function intro() {
   const box = create("div", "ai-draw-intro");
   box.append(
     create("p", "ai-draw-greeting", greeting()),
-    create("p", "hint", "直接说白话即可。我会写英文提示词与负向词，并使用你选择的图像模型。"),
+    create("p", "hint", "直接说白话即可。我可以写提示词、切换模型与参数、管理 LoRA 和参考图、查找并整理内容库结果，也能直接生成图片。"),
   );
   if (!assistantConfigured()) {
     box.append(
@@ -76,61 +77,91 @@ function intro() {
   return box;
 }
 
-function toolCard(result, call, hooks) {
-  if (call === null || typeof call !== "object" || typeof call.name !== "string") {
+function actionCard(result, action, hooks) {
+  if (action === null || typeof action !== "object" || typeof action.name !== "string") {
     return null;
   }
-  const box = create("div", "ai-tool-call");
+  const execution = action.execution;
+  const status = execution?.status;
+  const box = create("div", `ai-tool-call${typeof status === "string" ? ` is-${status}` : ""}`);
   const head = create("div", "ai-tool-call-head");
-  const status = call.executed === "generate"
-    ? "已执行"
-    : call.executed === "prompt" ? "已填入画布" : "等待执行";
+  const statusText = typeof status === "string" && STATUS_LABELS[status] !== undefined
+    ? STATUS_LABELS[status]
+    : action.error ? "失败" : "等待执行";
   head.append(
-    create("span", "ai-tool-call-badge", "TOOL"),
-    create("strong", "", call.name),
-    create("span", "ai-tool-call-status", status),
+    create("span", "ai-tool-call-badge", "操作"),
+    create("strong", "", actionLabel(action)),
+    create("span", "ai-tool-call-status", statusText),
   );
-  box.append(
-    head,
-    create("span", "ai-tool-call-detail", call.name === "generate_image" ? "调用本地图像生成工具" : "把提示词与参数填入画布"),
-  );
-  const chips = [];
-  const preset = state.catalog.presets.find((item) => item.id === state.presetId);
-  if (preset !== undefined) {
-    chips.push(create("span", "ai-message-model", `使用 ${preset.label}`));
+  box.append(head);
+  const detail = actionDetail(action);
+  if (detail !== "") {
+    box.append(create("span", "ai-tool-call-detail", detail));
   }
-  if (result.mediaFallback) {
-    chips.push(create("span", "ai-message-model is-warning", "附件未发送 · 模型不支持"));
-  } else if (result.candidateCount > 0 && call.arguments?.useImages === true) {
-    chips.push(create("span", "ai-message-model", "已参考候选图片"));
+  const args = action.arguments ?? {};
+  if (action.name === "generate_image" || action.name === "write_prompt") {
+    const chips = [];
+    const preset = currentPreset();
+    if (preset !== null) {
+      chips.push(create("span", "ai-message-model", `模型 · ${preset.label}`));
+    }
+    if (result.mediaFallback) {
+      chips.push(create("span", "ai-message-model is-warning", "附件未发送 · 模型不支持"));
+    } else if (result.candidateCount > 0 && args.use_images === true) {
+      chips.push(create("span", "ai-message-model", "已参考候选图片"));
+    }
+    if (Array.isArray(args.reference_indices) && args.reference_indices.length > 0) {
+      chips.push(create("span", "ai-message-model", `候选参考图 ${args.reference_indices.length} 张`));
+    }
+    if (chips.length > 0) {
+      const row = create("div", "ai-message-chips");
+      row.append(...chips);
+      box.append(row);
+    }
+    if (typeof args.prompt === "string" && args.prompt.trim() !== "") {
+      box.append(create("pre", "ai-message-prompt", args.prompt));
+    }
+    if (typeof args.negative_prompt === "string" && args.negative_prompt.trim() !== "") {
+      const negative = create("details", "ai-message-negative");
+      negative.append(
+        create("summary", "", "负向词"),
+        create("p", "", args.negative_prompt),
+      );
+      box.append(negative);
+    }
   }
-  if (Array.isArray(call.arguments?.referenceIndices) && call.arguments.referenceIndices.length > 0) {
-    chips.push(create("span", "ai-message-model", call.referencesApplied ? "已加入参考图" : `加入参考图 ${call.arguments.referenceIndices.length} 张`));
+  if (execution !== undefined && typeof execution.message === "string" && execution.message !== "") {
+    box.append(create("p", "ai-action-message", execution.message));
   }
-  if (chips.length > 0) {
-    const row = create("div", "ai-message-chips");
-    row.append(...chips);
-    box.append(row);
+  if (execution !== undefined && Array.isArray(execution.details) && execution.details.length > 0) {
+    const list = create("ul", "ai-action-details");
+    for (const item of execution.details) {
+      list.append(create("li", "", item));
+    }
+    box.append(list);
   }
-  const prompt = create("pre", "ai-message-prompt", call.arguments?.prompt ?? "");
-  box.append(prompt);
-  if (typeof call.arguments?.negativePrompt === "string" && call.arguments.negativePrompt !== "") {
-    const negative = create("details", "ai-message-negative");
-    negative.append(
-      create("summary", "", "负向词"),
-      create("p", "", call.arguments.negativePrompt),
+  if (status === "awaiting") {
+    const buttons = create("div", "ai-action-buttons");
+    const confirm = create(
+      "button",
+      execution?.danger === true ? "primary small ai-action-confirm is-danger" : "primary small ai-action-confirm",
+      execution?.confirmLabel ?? "确认",
     );
-    box.append(negative);
-  }
-  if (call.executed === undefined) {
-    const run = create("button", "primary small", call.name === "generate_image" ? "执行绘图" : "填入画布");
-    run.type = "button";
-    run.addEventListener("click", () => {
-      if (hooks.applyToolCall(result, call, { generate: call.name === "generate_image", close: true })) {
-        renderChat(hooks);
+    confirm.type = "button";
+    confirm.addEventListener("click", () => {
+      if (typeof hooks?.confirmAction === "function") {
+        void hooks.confirmAction(result, action);
       }
     });
-    box.append(run);
+    const cancel = create("button", "ghost small", execution?.cancelLabel ?? "取消");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => {
+      if (typeof hooks?.cancelAction === "function") {
+        void hooks.cancelAction(result, action);
+      }
+    });
+    buttons.append(confirm, cancel);
+    box.append(buttons);
   }
   return box;
 }
@@ -179,6 +210,26 @@ function webDetails(webSteps) {
       }
       details.append(block);
     }
+  }
+  return details;
+}
+
+function libraryDetails(librarySteps) {
+  if (!Array.isArray(librarySteps) || librarySteps.length === 0) {
+    return null;
+  }
+  const details = create("details", "ai-message-web");
+  details.append(create("summary", "", "内容库查询"));
+  for (const step of librarySteps) {
+    const block = create("div", "ai-web-step");
+    const query = typeof step.query === "string" && step.query !== "" ? `：${step.query}` : "";
+    block.append(create("strong", "", `查询${query}`));
+    if (typeof step.error === "string" && step.error !== "") {
+      block.append(create("p", "ai-web-error", step.error));
+    } else {
+      block.append(create("span", "hint", `匹配 ${Number(step.total) || 0} 条`));
+    }
+    details.append(block);
   }
   return details;
 }
@@ -239,10 +290,14 @@ function resultBubble(result, hooks) {
   if (files !== null) {
     message.append(files);
   }
+  const library = libraryDetails(result.librarySteps);
+  if (library !== null) {
+    message.append(library);
+  }
   message.append(create("p", "ai-message-reply", result.reply || "已准备好结果。"));
-  const calls = Array.isArray(result.toolCalls) ? result.toolCalls : [];
-  for (const call of calls) {
-    const card = toolCard(result, call, hooks);
+  const actions = Array.isArray(result.actions) ? result.actions : [];
+  for (const action of actions) {
+    const card = actionCard(result, action, hooks);
     if (card !== null) {
       message.append(card);
     }
@@ -294,11 +349,12 @@ export function updateStreaming() {
   }
   nodes.status.textContent = streaming.webStatus
     ?? streaming.readStatus
+    ?? streaming.libraryStatus
     ?? (streaming.mediaFallback
       ? "附件未发送，正在改用文字…"
       : hasReasoning && !hasReply
         ? "正在思考…"
-        : "正在生成…");
+        : "正在处理…");
   el.aiDrawChat.scrollTop = el.aiDrawChat.scrollHeight;
 }
 

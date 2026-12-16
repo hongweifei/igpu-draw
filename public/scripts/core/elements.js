@@ -103,7 +103,6 @@ export const el = {
   assistantToolMode: document.getElementById("assistantToolMode"),
   assistantWebEnabled: document.getElementById("assistantWebEnabled"),
   assistantReadEnabled: document.getElementById("assistantReadEnabled"),
-  assistantReadRoots: document.getElementById("assistantReadRoots"),
   assistantWebSettings: document.getElementById("assistantWebSettings"),
   webSearchBody: document.getElementById("webSearchBody"),
   webSearchStatus: document.getElementById("webSearchStatus"),

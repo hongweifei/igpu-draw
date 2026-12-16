@@ -73,7 +73,11 @@ export function updateAssistantImageModel(presetId) {
   if (!assistantImagePresets().some((preset) => preset.id === presetId)) {
     return;
   }
-  const next = { ...storedSettings(), imagePresetId: presetId };
+  const current = storedSettings();
+  if (current.imagePresetId === presetId) {
+    return;
+  }
+  const next = { ...current, imagePresetId: presetId };
   writeStored(ASSISTANT_KEY, next);
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: next }));
 }

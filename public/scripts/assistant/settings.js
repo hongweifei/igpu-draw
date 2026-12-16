@@ -2,9 +2,9 @@
 //
 // 设置的读取与校验在 settings-store.js；面板只负责当前表单状态与反馈。
 
-import { getJson, postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
-import { ASSISTANT_KEY, removeStored, writeStored } from "../core/store.js";
+import { ASSISTANT_KEY, removeStored, state, writeStored } from "../core/store.js";
+import { selectModelPreset } from "../generation/catalog/model-select.js";
 import { openModelManager } from "../models/manager.js";
 import { closeSettings, isSettingsSection, registerSettingsSection, showSettings } from "../settings/index.js";
 import {
@@ -17,7 +17,6 @@ import {
 import { assistantImagePresets, assistantSettingsIssue, storedSettings } from "./settings-store.js";
 
 let previousFocus = null;
-let readRootsLoaded = false;
 
 function formSettings() {
   return {
@@ -132,19 +131,6 @@ function fillForm(settings) {
   clearError();
 }
 
-async function refreshReadRoots() {
-  readRootsLoaded = false;
-  try {
-    const payload = await getJson("/api/assistant/read-roots");
-    const roots = Array.isArray(payload.roots) ? payload.roots : [];
-    el.assistantReadRoots.value = roots.join("\n");
-    readRootsLoaded = true;
-  } catch (error) {
-    el.assistantReadRoots.value = "";
-    showError(`读取目录设置失败：${error.message}`, null);
-  }
-}
-
 async function refreshOptions(settings) {
   el.assistantModelCapabilities.textContent = "正在读取在线模型…";
   try {
@@ -166,7 +152,6 @@ export function openAssistantSettings(message = "", field = null) {
     showError(message, field);
   }
   void refreshOptions(settings);
-  void refreshReadRoots();
   if (!window.matchMedia("(pointer: coarse)").matches) {
     (field ?? el.assistantOnlineModel).focus();
   }
@@ -192,21 +177,12 @@ async function saveAssistantSettings() {
     focusField(issue.field);
     return;
   }
-  if (!readRootsLoaded) {
-    showError("读取目录设置尚未加载完成，请稍后重试。", null);
-    return;
-  }
-  const roots = el.assistantReadRoots.value.split(/\r?\n/).map((item) => item.trim()).filter((item) => item !== "");
-  try {
-    const saved = await postJson("/api/assistant/read-roots", { roots });
-    el.assistantReadRoots.value = saved.roots.join("\n");
-  } catch (error) {
-    showError(`读取目录保存失败：${error.message}`, null);
-    return;
-  }
   writeStored(ASSISTANT_KEY, settings);
   const resolved = onlineModelById(settings.onlineModelId);
   const preset = assistantImagePresets().find((item) => item.id === settings.imagePresetId);
+  if (preset !== undefined && state.presetId !== preset.id) {
+    selectModelPreset(preset.id);
+  }
   document.dispatchEvent(new CustomEvent("assistant-settings-changed", { detail: settings }));
   hideAssistantSettings();
   setStatus(
@@ -224,12 +200,6 @@ async function clearAssistantSettings() {
   el.assistantOnlineModel.value = "";
   el.assistantImageModel.value = "";
   el.assistantPromptStyle.value = "auto";
-  el.assistantReadRoots.value = "";
-  try {
-    await postJson("/api/assistant/read-roots", { roots: [] });
-  } catch {
-    // 清除本地助手设置仍然完成；目录配置可在下次打开时重新保存。
-  }
   hideAssistantSettings();
   setStatus("助手设置已清除", "");
 }

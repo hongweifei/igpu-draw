@@ -4,6 +4,8 @@ import { postEventStream } from "../core/api.js";
 import { blobToBase64, el, setStatus } from "../core/dom.js";
 import { MODES, state } from "../core/store.js";
 import { loadOnlineOptions } from "../models/online-options.js";
+import { buildAssistantContext } from "./actions/context.js";
+import { executeActions } from "./actions/executor.js";
 import { candidateKind, renderCandidates, renderContext, selectedImagePreset, selectedModel } from "./draw-attachments.js";
 import { drawState, historyText, persistChat } from "./draw-state.js";
 import { clearError, renderChat, showError, updateContextUsage, updateStreaming } from "./draw-view.js";
@@ -69,7 +71,7 @@ export async function sendMessage(hooks) {
   clearError();
   const previousMessages = drawState.messages.slice(-40).map((item) => ({
     role: item.role,
-    content: historyText(item) || (item.role === "assistant" ? "已生成提示词。" : item.content),
+    content: historyText(item) || (item.role === "assistant" ? "已处理请求。" : item.content),
   }));
   drawState.messages.push({ role: "user", content, media: candidateMedia });
   persistChat();
@@ -78,21 +80,25 @@ export async function sendMessage(hooks) {
   renderContext();
   el.aiDrawInput.value = "";
   el.aiDrawInput.style.height = "";
-  drawState.streaming = { reply: "", reasoning: "", mediaFallback: false, webStatus: null, readStatus: null };
+  drawState.streaming = {
+    reply: "",
+    reasoning: "",
+    mediaFallback: false,
+    webStatus: null,
+    readStatus: null,
+    libraryStatus: null,
+  };
   drawState.busy = true;
   el.aiDrawSend.disabled = true;
   el.aiDrawSend.textContent = "…";
-  el.aiDrawSend.title = "正在生成";
-  el.aiDrawSend.setAttribute("aria-label", "正在生成");
+  el.aiDrawSend.title = "正在处理";
+  el.aiDrawSend.setAttribute("aria-label", "正在处理");
   renderChat(hooks);
-  setStatus("AI 正在生成", "提示词与绘图参数会逐步显示");
+  setStatus("AI 正在处理", "助手可以操作模型、参数、LoRA、参考图与内容库");
 
   let finished = false;
-  let autoResult = null;
+  let assistantResult = null;
   try {
-    const loras = state.loras
-      .filter((item) => typeof item.trigger === "string" && item.trigger !== "")
-      .map((item) => ({ label: item.label, trigger: item.trigger }));
     await postEventStream("/api/assistant/draw/stream", {
       onlineModelId: settings.onlineModelId,
       style: settings.style,
@@ -101,15 +107,7 @@ export async function sendMessage(hooks) {
       description: content,
       history: previousMessages,
       media,
-      loras,
-      context: {
-        mode: MODES[state.mode].label,
-        width: Number(el.width.value),
-        height: Number(el.height.value),
-        referenceCount: state.references.length,
-        prompt: el.prompt.value.trim(),
-        negativePrompt: el.negativePrompt.value.trim(),
-      },
+      context: buildAssistantContext(candidateMedia),
     }, (event, data) => {
       if (event === "meta") {
         if (data.context !== undefined) {
@@ -131,6 +129,7 @@ export async function sendMessage(hooks) {
           if (data.value !== "") {
             drawState.streaming.webStatus = null;
             drawState.streaming.readStatus = null;
+            drawState.streaming.libraryStatus = null;
           }
         }
         updateStreaming();
@@ -151,6 +150,20 @@ export async function sendMessage(hooks) {
             drawState.streaming.readStatus = `已读取：${data.path ?? ""}`;
           } else if (data.phase === "error") {
             drawState.streaming.readStatus = `读取失败：${data.message ?? ""}`;
+          }
+          updateStreaming();
+        }
+        return;
+      }
+      if (event === "library") {
+        if (drawState.streaming !== null) {
+          const label = data.query === undefined || data.query === "" ? "" : `：${data.query}`;
+          if (data.phase === "running") {
+            drawState.streaming.libraryStatus = `正在查询内容库${label}`;
+          } else if (data.phase === "done") {
+            drawState.streaming.libraryStatus = `内容库查询完成${label}（匹配 ${data.total ?? 0} 条）`;
+          } else if (data.phase === "error") {
+            drawState.streaming.libraryStatus = `内容库查询失败：${data.message ?? ""}`;
           }
           updateStreaming();
         }
@@ -178,12 +191,13 @@ export async function sendMessage(hooks) {
         result.candidateImages = candidateImages;
         result.candidateCount = candidateImages.length;
         result.candidateMedia = candidateMedia;
+        result.actions = Array.isArray(result.actions) ? result.actions : [];
         if (result.mediaFallback) {
           renderContext();
         }
         drawState.messages.push({
           role: "assistant",
-          content: result.reply || "已生成提示词。",
+          content: result.reply || "已准备好结果。",
           result,
         });
         persistChat();
@@ -191,32 +205,25 @@ export async function sendMessage(hooks) {
         drawState.streamNodes = null;
         finished = true;
         renderChat(hooks);
-        if (Array.isArray(result.toolCalls) && result.toolCalls.length > 0) {
-          autoResult = result;
+        if (result.actions.length > 0) {
+          assistantResult = result;
         }
-        setStatus("AI 帮画已准备", result.reply || "提示词与图像参数已就绪");
+        setStatus("AI 帮画已准备", result.reply || "操作已整理");
       }
     });
     if (!finished) {
       throw new Error("助手响应流已结束，但没有收到完整结果");
     }
-    if (autoResult !== null) {
-      const calls = Array.isArray(autoResult.toolCalls) ? autoResult.toolCalls : [];
-      const write = calls.find((call) => call.name === "write_prompt");
-      if (write !== undefined) {
-        hooks.applyToolCall(autoResult, write, { generate: false, close: false });
-        renderChat(hooks);
-      }
-      const generate = calls.find((call) => call.name === "generate_image");
-      if (generate !== undefined && assistantSettings().toolMode === "auto") {
-        hooks.applyToolCall(autoResult, generate, { generate: true, close: true });
-      }
+    if (assistantResult !== null) {
+      await executeActions(assistantResult, hooks, {
+        autoGenerate: assistantSettings().toolMode === "auto",
+      });
     }
   } catch (error) {
     drawState.streaming = null;
     drawState.streamNodes = null;
     showError(error.message);
-    drawState.messages.push({ role: "assistant", content: `生成失败：${error.message}` });
+    drawState.messages.push({ role: "assistant", content: `处理失败：${error.message}` });
     persistChat();
     renderChat(hooks);
     setStatus("AI 帮画失败", error.message);

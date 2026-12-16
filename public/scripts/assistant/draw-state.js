@@ -1,6 +1,7 @@
 // AI 帮画：共享状态、灵感卡片常量与聊天记录持久化。
 
 import { CHAT_KEY, readStored, removeStored, writeStored } from "../core/store.js";
+import { actionDetail, actionLabel } from "./actions/labels.js";
 
 export const STYLE_OPTIONS = [
   { value: "auto", label: "自动", meta: "由助手判断" },
@@ -90,27 +91,145 @@ export const drawState = {
   stylePicker: null,
 };
 
-function toolHistoryText(call) {
-  const args = call?.arguments ?? {};
-  const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
-  return `[工具 ${call.name}：${prompt}]`;
+function clipped(value, maximum) {
+  const text = typeof value === "string" ? value : "";
+  return text.length <= maximum ? text : `${text.slice(0, maximum)}…`;
+}
+
+function actionHistoryText(action) {
+  const label = actionLabel(action);
+  const detail = actionDetail(action);
+  const head = `[操作 ${label}${detail === "" ? "" : `：${detail}`}]`;
+  const execution = action?.execution;
+  if (execution === undefined || execution === null) {
+    return head;
+  }
+  if (execution.status === "ok") {
+    return `${head} 已完成：${clipped(execution.message, 300)}`;
+  }
+  if (execution.status === "error") {
+    return `${head} 失败：${clipped(execution.message, 300)}`;
+  }
+  if (execution.status === "cancelled") {
+    return `${head} 已取消`;
+  }
+  if (execution.status === "awaiting") {
+    return `${head} 等待用户确认：${clipped(execution.message, 300)}`;
+  }
+  return `${head} 执行中：${clipped(execution.message ?? "", 300)}`;
+}
+
+function libraryHistoryText(step) {
+  const query = typeof step.query === "string" && step.query !== "" ? `“${clipped(step.query, 60)}”` : "";
+  if (typeof step.error === "string" && step.error !== "") {
+    return `[查询内容库${query}失败：${clipped(step.error, 120)}]`;
+  }
+  return `[查询内容库${query}：共 ${Number(step.total) || 0} 条匹配]`;
 }
 
 export function historyText(item) {
-  const text = typeof item.history === "string" && item.history !== ""
-    ? item.history
-    : item.result === undefined
-      ? item.content ?? ""
-      : [
-        item.result.reply ?? "",
-        ...(Array.isArray(item.result.toolCalls)
-          ? item.result.toolCalls.map(toolHistoryText).filter((value) => value !== "")
-          : []),
-        ...(Array.isArray(item.result.readSteps)
-          ? item.result.readSteps.map((step) => `[读取 ${step.path ?? ""}${step.error === undefined ? "" : "：失败"}]`)
-          : []),
-      ].filter((value) => value !== "").join("\n");
-  return text.replace(/\[工具 ([A-Za-z0-9_-]+) · [^：]+：/g, "[工具 $1：");
+  if (typeof item.history === "string" && item.history !== "") {
+    return item.history;
+  }
+  if (item.result === undefined) {
+    return item.content ?? "";
+  }
+  const result = item.result;
+  const parts = [result.reply ?? ""];
+  for (const action of Array.isArray(result.actions) ? result.actions : []) {
+    parts.push(actionHistoryText(action));
+  }
+  for (const step of Array.isArray(result.librarySteps) ? result.librarySteps : []) {
+    parts.push(libraryHistoryText(step));
+  }
+  for (const step of Array.isArray(result.readSteps) ? result.readSteps : []) {
+    parts.push(`[读取 ${step.path ?? ""}${step.error === undefined ? "" : "：失败"}]`);
+  }
+  return parts.filter((value) => value !== "").join("\n");
+}
+
+function cleanArguments(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  try {
+    const text = JSON.stringify(value);
+    if (text.length > 8000) {
+      return {};
+    }
+    const parsed = JSON.parse(text);
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function cleanExecution(value) {
+  if (value === null || typeof value !== "object") {
+    return { status: "error", message: "执行状态缺失" };
+  }
+  const status = ["running", "ok", "error", "awaiting", "cancelled"].includes(value.status)
+    ? value.status
+    : "error";
+  const execution = {
+    status,
+    message: clipped(typeof value.message === "string" ? value.message : "", 1000),
+  };
+  if (Array.isArray(value.details)) {
+    const details = value.details
+      .filter((item) => typeof item === "string" && item !== "")
+      .slice(0, 12)
+      .map((item) => clipped(item, 240));
+    if (details.length > 0) {
+      execution.details = details;
+    }
+  }
+  if (typeof value.confirmLabel === "string" && value.confirmLabel !== "") {
+    execution.confirmLabel = clipped(value.confirmLabel, 30);
+  }
+  if (typeof value.cancelLabel === "string" && value.cancelLabel !== "") {
+    execution.cancelLabel = clipped(value.cancelLabel, 30);
+  }
+  if (value.danger === true) {
+    execution.danger = true;
+  }
+  return execution;
+}
+
+function cleanAction(value) {
+  if (value === null || typeof value !== "object" || typeof value.name !== "string" || value.name === "") {
+    return null;
+  }
+  const action = {
+    id: typeof value.id === "string" ? clipped(value.id, 80) : "",
+    name: value.name,
+    label: typeof value.label === "string" ? clipped(value.label, 60) : "",
+    arguments: cleanArguments(value.arguments),
+  };
+  if (typeof value.error === "string" && value.error !== "") {
+    action.error = clipped(value.error, 600);
+  }
+  if (value.execution !== undefined) {
+    action.execution = cleanExecution(value.execution);
+  }
+  return action;
+}
+
+function cleanLibrarySteps(value) {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const steps = value
+    .filter((step) => step !== null && typeof step === "object")
+    .slice(0, 8)
+    .map((step) => ({
+      type: "library",
+      query: clipped(typeof step.query === "string" ? step.query : "", 120),
+      total: Number.isFinite(Number(step.total)) ? Number(step.total) : 0,
+      count: Number.isFinite(Number(step.count)) ? Number(step.count) : 0,
+      ...(typeof step.error === "string" && step.error !== "" ? { error: clipped(step.error, 400) } : {}),
+    }));
+  return steps.length > 0 ? steps : undefined;
 }
 
 export function persistChat() {
@@ -122,13 +241,19 @@ export function persistChat() {
       if (content === "" && history === "") {
         return null;
       }
+      const actions = Array.isArray(item.result?.actions)
+        ? item.result.actions.map(cleanAction).filter((action) => action !== null)
+        : [];
+      const librarySteps = cleanLibrarySteps(item.result?.librarySteps);
       return {
         role: item.role,
-        content: content.slice(0, 12000),
-        history: history.slice(0, 16000),
-        ...(item.result?.reasoning === undefined ? {} : { reasoning: item.result.reasoning.slice(0, 16000) }),
-        ...(Array.isArray(item.result?.webSteps) ? { webSteps: item.result.webSteps } : {}),
-        ...(Array.isArray(item.result?.readSteps) ? { readSteps: item.result.readSteps } : {}),
+        content: clipped(content, 12000),
+        history: clipped(history, 16000),
+        ...(item.result?.reasoning === undefined ? {} : { reasoning: clipped(item.result.reasoning, 16000) }),
+        ...(actions.length > 0 ? { actions } : {}),
+        ...(Array.isArray(item.result?.webSteps) ? { webSteps: item.result.webSteps.slice(0, 8) } : {}),
+        ...(Array.isArray(item.result?.readSteps) ? { readSteps: item.result.readSteps.slice(0, 8) } : {}),
+        ...(librarySteps === undefined ? {} : { librarySteps }),
       };
     })
     .filter((item) => item !== null);
@@ -152,16 +277,25 @@ export function restoreChat() {
       if (item.role === "user") {
         return { role: "user", content, history };
       }
+      const actions = Array.isArray(item.actions)
+        ? item.actions.map(cleanAction).filter((action) => action !== null)
+        : [];
+      for (const action of actions) {
+        if (action.execution?.status === "running") {
+          action.execution = { status: "error", message: "上次执行被中断，请重新发起" };
+        }
+      }
       return {
         role: "assistant",
         content,
         history,
         result: {
           reply: content,
-          toolCalls: [],
+          actions,
           ...(typeof item.reasoning === "string" && item.reasoning !== "" ? { reasoning: item.reasoning } : {}),
           ...(Array.isArray(item.webSteps) ? { webSteps: item.webSteps } : {}),
           ...(Array.isArray(item.readSteps) ? { readSteps: item.readSteps } : {}),
+          ...(Array.isArray(item.librarySteps) ? { librarySteps: item.librarySteps } : {}),
         },
       };
     });

@@ -1,21 +1,18 @@
 // 助手本地文件读取：目录、文本行范围、图片与二进制元数据。
 //
-// 读取范围限制在项目根目录与显式配置的附加目录；路径先解析真实路径再检查
-// 边界，避免通过符号链接读到允许目录之外。读取结果不包含二进制内容。
+// 可以读取服务进程有权限访问的任意本地路径；相对路径按项目根目录解析。
+// 读取结果不包含二进制内容。
 
 import { open, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { ROOT } from "../core/paths.mjs";
 import { expandHome } from "../core/platform.mjs";
-import { readExtraRoots } from "./read-roots.mjs";
 
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_DIRECTORY_ENTRIES = 300;
 const MAX_TEXT_LINES = 1000;
 const MAX_TEXT_CHARS = 24000;
 const MAX_PATH_LENGTH = 2000;
-const IGNORED_DIRECTORIES = new Set([".git", ".tmp", "node_modules", "dist", "venv", ".venv", "__pycache__"]);
-const SENSITIVE_FILES = /(^\.env(?:\.|$)|\.(?:pem|key|p12|pfx)$|^id_(?:rsa|dsa|ecdsa|ed25519)$|credential|secret)/i;
 const TEXT_EXTENSIONS = new Set([
   ".c", ".cc", ".cfg", ".conf", ".cpp", ".cs", ".css", ".csv", ".env", ".go", ".h", ".hpp",
   ".html", ".ini", ".java", ".js", ".json", ".jsx", ".kt", ".log", ".lua", ".md", ".mjs",
@@ -36,55 +33,28 @@ const MIME_TYPES = {
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
-async function configuredRoots() {
-  return [...new Set([ROOT, ...(await readExtraRoots())])];
-}
-
-function inside(root, target) {
-  const relative = path.relative(root, target);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-}
-
 async function resolvePath(value) {
   const text = typeof value === "string" ? value.trim() : "";
   if (text === "" || text.length > MAX_PATH_LENGTH || text.includes("\0")) {
     throw new Error("文件路径不正确");
   }
   const candidate = path.resolve(text.startsWith("~") ? expandHome(text) : path.isAbsolute(text) ? text : path.join(ROOT, text));
-  let target;
   try {
-    target = await realpath(candidate);
+    return await realpath(candidate);
   } catch {
-    throw new Error(`文件或目录不存在：${text}`);
+    throw new Error(`文件或目录不存在或无法访问：${text}`);
   }
-  if (SENSITIVE_FILES.test(path.basename(target))) {
-    throw new Error("该文件属于敏感文件，助手不能读取");
-  }
-  const allowed = [];
-  for (const root of await configuredRoots()) {
-    try {
-      allowed.push(await realpath(root));
-    } catch {
-      // 不存在的附加目录不参与允许范围。
-    }
-  }
-  if (!allowed.some((root) => inside(root, target))) {
-    throw new Error("该路径不在助手允许读取的目录内");
-  }
-  return target;
 }
 
-function ignored(name, includeIgnored) {
-  return includeIgnored !== true && IGNORED_DIRECTORIES.has(name);
-}
-
-async function directoryListing(target, includeIgnored) {
-  const entries = await readdir(target, { withFileTypes: true });
+async function directoryListing(target) {
+  let entries;
+  try {
+    entries = await readdir(target, { withFileTypes: true });
+  } catch {
+    throw new Error(`无法读取目录：${target}`);
+  }
   const visible = [];
   for (const entry of entries) {
-    if (ignored(entry.name, includeIgnored) || SENSITIVE_FILES.test(entry.name)) {
-      continue;
-    }
     const entryPath = path.join(target, entry.name);
     let info = null;
     try {
@@ -227,11 +197,16 @@ async function textResult(target, info, offset, limit, buffer) {
   };
 }
 
-export async function readAssistantFile({ path: requested, offset, limit, includeIgnored } = {}) {
+export async function readAssistantFile({ path: requested, offset, limit } = {}) {
   const target = await resolvePath(requested);
-  const info = await stat(target);
+  let info;
+  try {
+    info = await stat(target);
+  } catch {
+    throw new Error(`文件或目录无法访问：${requested}`);
+  }
   if (info.isDirectory()) {
-    return await directoryListing(target, includeIgnored === true);
+    return await directoryListing(target);
   }
   if (!info.isFile()) {
     throw new Error("只能读取普通文件或目录");

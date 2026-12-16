@@ -15,6 +15,8 @@ export const gallery = {
   sortMode: "newest",
   mediaFilter: "all",
   channelFilter: "all",
+  dateFrom: "",
+  dateTo: "",
   selectionMode: false,
   bulkBusy: false,
   selectedIds: new Set(),
@@ -35,7 +37,7 @@ export function matchesContentFilter(result) {
 }
 
 export function emptyMessage() {
-  if (gallery.query !== "" || gallery.mediaFilter !== "all" || gallery.channelFilter !== "all") {
+  if (gallery.query !== "" || gallery.mediaFilter !== "all" || gallery.channelFilter !== "all" || gallery.dateFrom !== "" || gallery.dateTo !== "") {
     return "没有匹配的内容，调整搜索或筛选条件后再试";
   }
   const label = gallery.contentFilter === "nsfw" ? "NSFW" : gallery.contentFilter === "sfw" ? "SFW" : "";
@@ -56,7 +58,9 @@ export function hasActiveFilters() {
     || gallery.mediaFilter !== "all"
     || gallery.channelFilter !== "all"
     || gallery.contentFilter !== "all"
-    || gallery.favoriteOnly;
+    || gallery.favoriteOnly
+    || gallery.dateFrom !== ""
+    || gallery.dateTo !== "";
 }
 
 export function matchesLibraryQuery(result) {

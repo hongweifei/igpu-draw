@@ -1,15 +1,13 @@
-// AI 帮画：对话生成提示词与负向词，并使用手动选定的图像模型。
+// AI 帮画：对话操作工作台，并使用手动选定的图像模型。
 //
 // 状态与聊天记录在 draw-state.js，渲染在 draw-view.js，附件在 draw-attachments.js，
-// 流式请求在 draw-stream.js；本模块负责打开关闭、配置刷新与工具调用执行。
+// 流式请求在 draw-stream.js，动作执行在 actions/executor.js；本模块负责打开关闭与配置刷新。
 
-import { el, setStatus } from "../core/dom.js";
-import { revealTab, syncMobileDock } from "../core/layout.js";
-import { writeSettings } from "../core/settings.js";
-import { CHAT_KEY, removeStored, state } from "../core/store.js";
+import { el } from "../core/dom.js";
+import { CHAT_KEY, currentPreset, removeStored, state } from "../core/store.js";
 import { selectModelPreset } from "../generation/catalog/model-select.js";
-import { addReferences } from "../generation/references/actions.js";
 import { loadOnlineOptions } from "../models/online-options.js";
+import { confirmAction, cancelAction } from "./actions/executor.js";
 import {
   addCandidates,
   clearCandidates,
@@ -32,7 +30,12 @@ import {
 } from "./settings-store.js";
 import { createPicker } from "./select.js";
 
-const hooks = { applyToolCall };
+const hooks = {
+  rerender: () => renderChat(hooks),
+  closeAssistant: closeAiDraw,
+  confirmAction: (result, call) => confirmAction(result, call, hooks),
+  cancelAction: (result, call) => cancelAction(result, call, hooks),
+};
 
 function renderImageModelOptions() {
   if (drawState.imagePicker === null) {
@@ -59,7 +62,16 @@ function applyImagePreset(preset) {
 }
 
 function refreshConfig() {
-  const settings = assistantSettings();
+  const current = currentPreset();
+  let settings = assistantSettings();
+  if (
+    current !== null
+    && assistantImagePresets().some((preset) => preset.id === current.id)
+    && settings.imagePresetId !== current.id
+  ) {
+    updateAssistantImageModel(current.id);
+    settings = assistantSettings();
+  }
   filterCandidates(settings);
   drawState.stylePicker?.setValue(["auto", "tags", "natural"].includes(settings.style) ? settings.style : "auto");
   renderImageModelOptions();
@@ -68,69 +80,6 @@ function refreshConfig() {
   if (drawState.messages.length === 0) {
     renderChat(hooks);
   }
-}
-
-function applyToolCall(result, call, options = {}) {
-  const args = call.arguments ?? {};
-  const generate = options.generate === true;
-  if (generate && state.busy) {
-    setStatus("当前有作业正在运行", "结束或停止后再执行");
-    return false;
-  }
-  const preset = selectedImagePreset();
-  if (preset === null) {
-    setStatus("未选择图像模型", "请在 AI 帮画或助手设置中选择图像模型");
-    openAssistantSettings("请选择图像模型。", el.assistantImageModel);
-    return false;
-  }
-  if (preset.id !== state.presetId) {
-    applyImagePreset(preset);
-    setStatus("AI 已切换到选定模型", preset.label);
-  }
-  if (preset.fixedBatch === true) {
-    el.count.value = "1";
-  }
-  if (!call.referencesApplied && Array.isArray(args.referenceIndices) && args.referenceIndices.length > 0) {
-    const chosen = args.referenceIndices
-      .map((index) => result.candidateImages?.[index])
-      .filter((item) => item !== undefined);
-    if (chosen.length > 0) {
-      addReferences(chosen.map((item) => item.file));
-    }
-    call.referencesApplied = true;
-  }
-  el.prompt.value = args.prompt;
-  el.negativePrompt.value = typeof args.negativePrompt === "string" ? args.negativePrompt : "";
-  syncMobileDock();
-
-  if (Number.isInteger(args.width) && args.width >= 64) {
-    el.width.value = String(args.width);
-  }
-  if (Number.isInteger(args.height) && args.height >= 64) {
-    el.height.value = String(args.height);
-  }
-  if (preset.fixedBatch !== true && Number.isInteger(args.count) && args.count >= 1 && args.count <= 8) {
-    el.count.value = String(args.count);
-  }
-  writeSettings();
-  renderContext();
-  if (generate) {
-    call.executed = "generate";
-    revealTab("compose");
-    closeAiDraw();
-    setStatus("AI 已调用绘图工具", "正在开始生成");
-    el.generate.click();
-    return true;
-  }
-  call.executed = "prompt";
-  if (options.close === true) {
-    revealTab("compose");
-    closeAiDraw();
-    setStatus("AI 提示词已填入", "可以继续修改或直接生成");
-  } else {
-    setStatus("AI 提示词已自动填入", "可以继续修改或直接生成");
-  }
-  return true;
 }
 
 function openAiDraw() {
@@ -246,5 +195,5 @@ export function startAiDraw() {
   document.addEventListener("assistant-settings-changed", refreshConfig);
   document.addEventListener("online-options-changed", refreshConfig);
   document.addEventListener("catalog-updated", refreshConfig);
-  document.addEventListener("model-selected", renderContext);
+  document.addEventListener("model-selected", refreshConfig);
 }

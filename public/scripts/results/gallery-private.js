@@ -34,14 +34,31 @@ function openPrivateModal() {
   el.privatePin.focus();
 }
 
-function setScope(next) {
+function setScope(next, options = {}) {
   gallery.scope = next === "private" ? "private" : "public";
   state.resultScope = gallery.scope;
   el.stageTitle.textContent = gallery.scope === "private" ? "私密空间" : state.view === "library" ? "内容库" : "生成结果";
   el.privateSpace.textContent = gallery.scope === "private" ? "退出私密" : "私密空间";
   el.privateSpace.setAttribute("aria-pressed", String(gallery.scope === "private"));
   setSelectionMode(false);
-  void reload();
+  if (options.reload !== false) {
+    void reload();
+  }
+}
+
+// 供助手导航使用：进入私密空间必须已经通过 PIN 解锁，绝不绕过本地锁。
+export function applyLibraryScope(next, options = {}) {
+  const scope = next === "private" ? "private" : "public";
+  if (scope === "private" && gallery.scope !== "private" && !privateUnlocked()) {
+    return false;
+  }
+  if (scope === "public" && gallery.scope === "private") {
+    setPrivateUnlocked(false);
+  }
+  if (gallery.scope !== scope) {
+    setScope(scope, options);
+  }
+  return true;
 }
 
 async function submitPrivateForm(event) {

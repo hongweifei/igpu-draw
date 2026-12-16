@@ -880,3 +880,93 @@
 .ai-tool-call > .primary {
   align-self: flex-start;
 }
+
+.ai-tool-call.is-ok {
+  border-style: solid;
+  border-color: var(--border);
+}
+
+.ai-tool-call.is-error {
+  border-style: solid;
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.ai-tool-call.is-awaiting {
+  border-style: solid;
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.ai-tool-call.is-cancelled {
+  opacity: 0.7;
+}
+
+.ai-tool-call-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-tool-call.is-ok .ai-tool-call-badge {
+  background: var(--ok, var(--accent));
+}
+
+.ai-tool-call.is-error .ai-tool-call-badge {
+  background: var(--danger);
+}
+
+.ai-tool-call.is-awaiting .ai-tool-call-badge {
+  background: var(--warn);
+  color: #ffffff;
+}
+
+.ai-action-message {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ai-tool-call.is-error .ai-action-message {
+  color: var(--danger);
+}
+
+.ai-action-details {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+.ai-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ai-action-confirm.is-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.ai-action-confirm.is-danger:hover:not(:disabled) {
+  background: var(--danger);
+  filter: brightness(1.08);
+}
+
+@media (max-width: 720px) {
+  .ai-tool-call {
+    padding: 8px;
+  }
+
+  .ai-action-buttons {
+    width: 100%;
+  }
+
+  .ai-action-buttons button {
+    flex: 1 1 auto;
+  }
+}

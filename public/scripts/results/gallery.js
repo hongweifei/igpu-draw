@@ -16,7 +16,7 @@ import {
   updateFavoriteCards,
   updateResultFlags,
 } from "./gallery-cards.js";
-import { startPrivateSpace } from "./gallery-private.js";
+import { applyLibraryScope, startPrivateSpace } from "./gallery-private.js";
 import {
   emptyMessage,
   gallery,
@@ -55,12 +55,86 @@ function resetLibraryFilters() {
   gallery.channelFilter = "all";
   gallery.contentFilter = "all";
   gallery.favoriteOnly = false;
+  gallery.dateFrom = "";
+  gallery.dateTo = "";
   el.librarySearch.value = "";
   el.libraryMedia.value = "all";
   el.libraryChannel.value = "all";
   el.resultFavoriteOnly.setAttribute("aria-pressed", "false");
   updateContentFilterButtons();
   void loadResults(true);
+}
+
+function localTimeBoundary(value, end) {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (text === "") {
+    return "";
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (match !== null) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const date = end
+      ? new Date(year, month - 1, day, 23, 59, 59, 999)
+      : new Date(year, month - 1, day, 0, 0, 0, 0);
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+      throw new Error(`日期不合法：${text}`);
+    }
+    return date.toISOString();
+  }
+  const time = Date.parse(text);
+  if (Number.isNaN(time)) {
+    throw new Error(`时间格式不正确：${text}`);
+  }
+  return new Date(time).toISOString();
+}
+
+// 助手导航到内容库时应用筛选并刷新列表；私密空间必须已解锁。
+export async function applyLibraryView(filters = {}) {
+  if (filters.scope !== undefined) {
+    const ok = applyLibraryScope(filters.scope, { reload: false });
+    if (!ok) {
+      throw new Error("私密空间已锁定，请先在内容库用 PIN 解锁后再查看私密结果");
+    }
+  }
+  if (filters.query !== undefined) {
+    gallery.query = String(filters.query).trim();
+    el.librarySearch.value = gallery.query;
+  }
+  if (filters.favorite_only !== undefined) {
+    gallery.favoriteOnly = filters.favorite_only === true;
+    el.resultFavoriteOnly.setAttribute("aria-pressed", String(gallery.favoriteOnly));
+  }
+  if (filters.media !== undefined) {
+    gallery.mediaFilter = ["all", "image", "video"].includes(filters.media) ? filters.media : "all";
+    el.libraryMedia.value = gallery.mediaFilter;
+  }
+  if (filters.channel !== undefined) {
+    gallery.channelFilter = typeof filters.channel === "string" && filters.channel.trim() !== "" ? filters.channel.trim() : "all";
+    if ([...el.libraryChannel.options].some((option) => option.value === gallery.channelFilter)) {
+      el.libraryChannel.value = gallery.channelFilter;
+    }
+  }
+  if (filters.content !== undefined) {
+    gallery.contentFilter = ["all", "sfw", "nsfw"].includes(filters.content) ? filters.content : "all";
+    updateContentFilterButtons();
+  }
+  if (filters.sort !== undefined) {
+    gallery.sortMode = ["newest", "oldest", "duration", "resolution"].includes(filters.sort) ? filters.sort : "newest";
+    el.librarySort.value = gallery.sortMode;
+  }
+  if (filters.date_from !== undefined) {
+    gallery.dateFrom = localTimeBoundary(filters.date_from, false);
+  }
+  if (filters.date_to !== undefined) {
+    gallery.dateTo = localTimeBoundary(filters.date_to, true);
+  }
+  if (gallery.dateFrom !== "" && gallery.dateTo !== "" && gallery.dateFrom > gallery.dateTo) {
+    throw new Error("起始日期不能晚于结束日期");
+  }
+  gallery.offset = 0;
+  await loadResults(true);
 }
 
 export function addSavedResult(result) {
@@ -120,6 +194,12 @@ async function loadResults(reset) {
     }
     if (gallery.scope === "private") {
       params.set("scope", "private");
+    }
+    if (gallery.dateFrom !== "") {
+      params.set("from", gallery.dateFrom);
+    }
+    if (gallery.dateTo !== "") {
+      params.set("to", gallery.dateTo);
     }
     const payload = await getJson(`/api/results?${params.toString()}`);
     const items = payload.items ?? [];
