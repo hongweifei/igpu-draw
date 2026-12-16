@@ -1,0 +1,114 @@
+{
+  "meta": {
+    "unet": ["58", "model_name"],
+    "clip": ["39", "clip_name"],
+    "vae": ["40", "vae_name"],
+    "positive": "45",
+    "negative": "46",
+    "prefix": "9",
+    "image": "48",
+    "mask": "49",
+    "inputs": {
+      "clipType": ["39", "type"],
+      "cfgScale": ["44", "cfg"],
+      "seed": ["44", "seed"],
+      "steps": ["44", "steps"]
+    },
+    "loraModel": "58",
+    "loraClip": "39"
+  },
+  "workflow": {
+    "58": {
+      "class_type": "NunchakuZImageDiTLoader",
+      "inputs": {
+        "model_name": "svdq-fp4_r128-z-image-turbo.safetensors"
+      }
+    },
+    "39": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen_3_4b.safetensors",
+        "type": "lumina2",
+        "device": "default"
+      }
+    },
+    "40": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "ae.safetensors"
+      }
+    },
+    "45": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "clip": ["39", 0],
+        "text": ""
+      }
+    },
+    "46": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "clip": ["39", 0],
+        "text": ""
+      }
+    },
+    "48": {
+      "class_type": "LoadImage",
+      "inputs": {
+        "image": "reference.png"
+      }
+    },
+    "49": {
+      "class_type": "LoadImageMask",
+      "inputs": {
+        "image": "mask.png",
+        "channel": "red"
+      }
+    },
+    "50": {
+      "class_type": "VAEEncodeForInpaint",
+      "inputs": {
+        "pixels": ["48", 0],
+        "vae": ["40", 0],
+        "mask": ["49", 0],
+        "grow_mask_by": 8
+      }
+    },
+    "47": {
+      "class_type": "ModelSamplingAuraFlow",
+      "inputs": {
+        "model": ["58", 0],
+        "shift": 3
+      }
+    },
+    "44": {
+      "class_type": "KSampler",
+      "inputs": {
+        "model": ["47", 0],
+        "seed": 42,
+        "steps": 9,
+        "cfg": 1,
+        "sampler_name": "res_multistep",
+        "scheduler": "simple",
+        "positive": ["45", 0],
+        "negative": ["46", 0],
+        "latent_image": ["50", 0],
+        "denoise": 1
+      }
+    },
+    "43": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": ["44", 0],
+        "vae": ["40", 0]
+      }
+    },
+    "9": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": ["43", 0],
+        "filename_prefix": "igpu-draw/nunchaku-z-image-inpaint"
+      }
+    }
+  }
+}

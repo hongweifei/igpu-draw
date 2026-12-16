@@ -679,6 +679,9 @@ async function runWorkflow(template, values, context, clientId) {
   let modelSource = modelOutput.model;
   if (values.accelerator === "rocm-ninodes") {
     applyRocmNinodes(workflow);
+    if (!Object.values(workflow).some((node) => typeof node.class_type === "string" && node.class_type.startsWith("ROCm"))) {
+      throw new Error("当前工作流不含 ROCm Ninodes 可替换的采样或解码节点");
+    }
   } else if (values.accelerator === "tensorrt") {
     const engine = resolveTensorRTEngine({
       checkpoint: typeof values.checkpoint === "string" ? values.checkpoint : "",

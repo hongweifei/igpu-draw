@@ -17,12 +17,12 @@ export const MODEL_PROFILES = [
     pattern: /^diffusion_models\/svdq-(?:fp4|int4)_r\d+-z-image-turbo\.safetensors$/i,
     guide: {
       title: "Nunchaku Z-Image Turbo 说明",
-      detail: "已自动使用 Nunchaku 专用加载器工作流，并填入 Z-Image Turbo 的 CLIP、VAE 与步数、CFG。缺少组件时可以在下方直接加入下载任务。",
+      detail: "已自动配置文生图、图生图与局部重绘的 Nunchaku 专用加载器工作流，并填入 Z-Image Turbo 的 CLIP、VAE 与步数、CFG。缺少组件时可以在下方直接加入下载任务。",
     },
-    title: "Nunchaku Z-Image Turbo 文生图",
+    title: "Nunchaku Z-Image Turbo",
     workflow: "component-nunchaku-z-image-text-to-image.json",
-    referenceWorkflow: "",
-    inpaintWorkflow: "",
+    referenceWorkflow: "component-nunchaku-z-image-image-to-image.json",
+    inpaintWorkflow: "component-nunchaku-z-image-inpaint.json",
     companions: [
       {
         role: "CLIP",
