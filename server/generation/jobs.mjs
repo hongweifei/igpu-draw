@@ -77,6 +77,7 @@ export function startJob({ kind, channel, preset, options, run, persist = true, 
     kind,
     channel,
     nodeId: nodeId ?? preset.nodeId ?? "local",
+    transient: !persist,
     recipe: preset.recipe,
     status: "running",
     error: null,
@@ -97,6 +98,7 @@ export function startJob({ kind, channel, preset, options, run, persist = true, 
   jobs.set(job.id, job);
 
   const context = {
+    transient: !persist,
     get cancelled() {
       return job.cancelled;
     },

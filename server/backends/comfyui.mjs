@@ -25,6 +25,7 @@ import { killTree, portOwnerPid } from "../engines/processes.mjs";
 import { sleep } from "../core/util.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
 import { applyLoras, resolveLoraFiles } from "./comfyui-lora.mjs";
+import { cleanupComfyFiles, deleteComfyHistory } from "./comfyui-cleanup.mjs";
 
 export const channel = "comfyui";
 export const engineId = "comfyui";
@@ -574,6 +575,24 @@ function applyEasyCache(workflow, modelSource, config) {
   }
 }
 
+function outputImages(entry) {
+  const images = [];
+  for (const output of Object.values(entry.outputs ?? {})) {
+    for (const image of output.images ?? []) {
+      images.push(image);
+    }
+  }
+  return images;
+}
+
+async function cleanupTransientPrompt(promptId, images, context) {
+  if (context.transient !== true) {
+    return;
+  }
+  cleanupComfyFiles(engineHome("comfyui"), images);
+  await deleteComfyHistory(BASE, promptId);
+}
+
 async function runWorkflow(template, values, context, clientId) {
   const workflow = structuredClone(template.workflow);
   const meta = template.meta;
@@ -658,16 +677,16 @@ async function runWorkflow(template, values, context, clientId) {
         || (status.completed === false && status.messages !== undefined);
       if (failed) {
         const failure = (status.messages ?? []).find((message) => message[0] === "execution_error");
+        await cleanupTransientPrompt(promptId, outputImages(entry), context);
         throw new Error(failure?.[1]?.exception_message ?? "ComfyUI 工作流执行失败");
       }
-      const images = [];
-      for (const output of Object.values(entry.outputs ?? {})) {
-        for (const image of output.images ?? []) {
-          images.push(image);
-        }
-      }
+      const images = outputImages(entry);
       if (images.length > 0) {
-        return await Promise.all(images.map((image) => fetchImage(image)));
+        try {
+          return await Promise.all(images.map((image) => fetchImage(image)));
+        } finally {
+          await cleanupTransientPrompt(promptId, images, context);
+        }
       }
     }
     await sleep(POLL_INTERVAL_MS);
@@ -679,6 +698,7 @@ export async function generate(preset, options, context) {
   const config = preset.config;
   const references = options.references ?? [];
   const mask = typeof options.mask === "string" && options.mask !== "";
+  const uploads = [];
   context.progress({ stage: "loading", completed: 0, total: options.steps, detail: "启动 ComfyUI" });
   context.external("startup", () => stop());
   await ensure(context);
@@ -718,22 +738,24 @@ export async function generate(preset, options, context) {
     loras,
   };
 
-  if (references.length > 0) {
-    // 参考图要先传到 ComfyUI 的输入目录，工作流里的 LoadImage 才能取到。
-    const uploaded = await uploadImage(references[0], "reference.png");
-    values.referenceImage = uploaded.name;
-  }
-  if (mask) {
-    const uploaded = await uploadImage(options.mask, "mask.png");
-    values.maskImage = uploaded.name;
-  }
-
   const clientId = randomUUID();
-  const previewSocket = options.preview === true
-    ? await openPreviewSocket(clientId, context)
-    : null;
-  context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "等待采样" });
+  let previewSocket = null;
   try {
+    if (references.length > 0) {
+      // 参考图要先传到 ComfyUI 的输入目录，工作流里的 LoadImage 才能取到。
+      const uploaded = await uploadImage(references[0], `igpu-draw-reference-${randomUUID()}.png`);
+      uploads.push(uploaded);
+      values.referenceImage = uploaded.name;
+    }
+    if (mask) {
+      const uploaded = await uploadImage(options.mask, `igpu-draw-mask-${randomUUID()}.png`);
+      uploads.push(uploaded);
+      values.maskImage = uploaded.name;
+    }
+    previewSocket = options.preview === true
+      ? await openPreviewSocket(clientId, context)
+      : null;
+    context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "等待采样" });
     const images = await runWorkflow(template, values, context, clientId);
     if (images.length === 0) {
       throw new Error("ComfyUI 没有返回图片");
@@ -746,6 +768,12 @@ export async function generate(preset, options, context) {
         previewSocket.close();
       } catch {
       }
+    }
+    if (context.transient === true) {
+      cleanupComfyFiles(
+        engineHome("comfyui"),
+        uploads.map((item) => ({ type: "input", subfolder: item.subfolder, filename: item.name })),
+      );
     }
   }
 }
