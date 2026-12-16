@@ -6,6 +6,7 @@ import { createReadStream, createWriteStream, existsSync, statSync } from "node:
 import { mkdir, rename, rm, statfs } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
+import { expandGithubUrls } from "../core/github.mjs";
 import { huggingFaceAccessHintForUrl, huggingFaceHeadersForUrl } from "../core/huggingface.mjs";
 import { rankMirrors } from "./mirrors.mjs";
 import { pipeline } from "node:stream/promises";
@@ -287,8 +288,8 @@ export async function downloadFile(ctx, options) {
 }
 // 依次尝试同一文件的候选地址。镜像失败时保留 .part，下一个地址可以继续。
 export async function downloadFromMirrors(ctx, options) {
-  const urls = [...new Set((Array.isArray(options.urls) ? options.urls : [options.url])
-    .filter((url) => typeof url === "string" && url !== ""))];
+  const source = Array.isArray(options.urls) ? options.urls : [options.url];
+  const urls = expandGithubUrls(source.filter((url) => typeof url === "string" && url !== ""));
   if (urls.length === 0) {
     throw new Error("没有可用的下载地址");
   }
@@ -300,6 +301,7 @@ export async function downloadFromMirrors(ctx, options) {
     }
     try {
       const label = new URL(url).host;
+      ctx.update?.({ source: url });
       if (options.detail !== false) {
         ctx.report({ detail: label });
       }

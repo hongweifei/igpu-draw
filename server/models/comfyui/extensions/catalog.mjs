@@ -97,13 +97,13 @@ export function extensionById(id) {
   return EXTENSIONS.find((entry) => entry.id === id) ?? null;
 }
 
-// GitHub 源码归档地址：按分支从 codeload 下载 tar.gz，不使用 git clone。
-export function codeloadArchiveUrl(entry) {
+// GitHub 源码归档地址：按分支下载 tar.gz，不使用 git clone。
+export function repositoryArchiveUrl(entry) {
   const repository = new URL(entry.repository);
   const segments = repository.pathname.split("/").filter((segment) => segment !== "");
   if (segments.length < 2) {
     throw new Error(`无法解析扩展仓库地址：${entry.repository}`);
   }
   const [owner, name] = segments;
-  return `https://codeload.github.com/${owner}/${name}/tar.gz/refs/heads/${entry.branch}`;
+  return `https://github.com/${owner}/${name}/archive/refs/heads/${entry.branch}.tar.gz`;
 }

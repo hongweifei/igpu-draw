@@ -92,7 +92,6 @@ export async function resolveVigenflowInstall() {
     sha256: digest(asset),
     bytes: Number(asset.size) || 0,
     archive: "zip",
-    mirrors: ["https://ghfast.top/"],
     executables: IS_WINDOWS
       ? []
       : [
@@ -146,7 +145,6 @@ export async function resolveSdCppInstall() {
         sha256: digest(asset),
         bytes: Number(asset.size) || 0,
         archive: "zip",
-        mirrors: ["https://ghfast.top/"],
         executables: ["sd-server", "sd-cli"],
         target: candidate,
       };

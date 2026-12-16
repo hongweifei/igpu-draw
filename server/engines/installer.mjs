@@ -10,7 +10,7 @@ import { chmod, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/prom
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { restoreVigenflowLoras } from "../backends/vigenflow-loras.mjs";
-import { downloadFile, enqueue, taskBySubject } from "../downloads/index.mjs";
+import { downloadFromMirrors, enqueue, taskBySubject } from "../downloads/index.mjs";
 import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { killTree } from "./processes.mjs";
 import { archiveKind, IS_WINDOWS, platformLabel, venvLayout } from "./platform.mjs";
@@ -31,27 +31,6 @@ function idleState(id) {
     error: null,
     done: false,
   };
-}
-
-// 下载源测速：并发取一小段，比出当前最快的地址。
-async function pickSource(url, mirrors, signal) {
-  const candidates = [url, ...mirrors.map((prefix) => prefix + url)];
-  const measured = await Promise.all(candidates.map(async (candidate) => {
-    const started = Date.now();
-    try {
-      const response = await fetch(candidate, {
-        headers: { Range: "bytes=0-262143" },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
-      });
-      const bytes = (await response.arrayBuffer()).byteLength;
-      const seconds = Math.max((Date.now() - started) / 1000, 0.001);
-      return { url: candidate, speed: bytes / 1024 / seconds };
-    } catch {
-      return { url: candidate, speed: 0 };
-    }
-  }));
-  measured.sort((left, right) => right.speed - left.speed);
-  return measured[0].speed > 0 ? measured[0].url : url;
 }
 
 async function resolveInstallRoot(directory, marker) {
@@ -362,10 +341,8 @@ export async function installEngine(id) {
       });
       if (parts.length === 1) {
         ctx.report({ phase: "下载" });
-        const source = await pickSource(parts[0].url, install.mirrors ?? [], ctx.signal);
-        ctx.update({ source });
-        await downloadFile(ctx, {
-          url: source,
+        await downloadFromMirrors(ctx, {
+          url: parts[0].url,
           target: archive,
           expectedSha256: parts[0].sha256 ?? null,
           expectedBytes: Number(parts[0].bytes) || 0,
@@ -374,10 +351,8 @@ export async function installEngine(id) {
       } else {
         for (const [index, part] of parts.entries()) {
           ctx.report({ phase: `下载分片 ${index + 1}/${parts.length}` });
-          const source = await pickSource(part.url, install.mirrors ?? [], ctx.signal);
-          ctx.update({ source });
-          await downloadFile(ctx, {
-            url: source,
+          await downloadFromMirrors(ctx, {
+            url: part.url,
             target: partFiles[index],
             expectedSha256: part.sha256 ?? null,
             expectedBytes: Number(part.bytes) || 0,

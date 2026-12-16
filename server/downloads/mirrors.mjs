@@ -9,6 +9,16 @@ const PROBE_TIMEOUT_MS = 6000;
 const PROBE_CACHE_MS = 5 * 60 * 1000;
 const endpointSpeeds = new Map();
 
+function formatSpeed(bytesPerSecond) {
+  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) {
+    return "";
+  }
+  const megabytes = bytesPerSecond / 1024 / 1024;
+  return megabytes >= 1
+    ? `（${megabytes.toFixed(1)} MB/s）`
+    : `（${Math.max(1, Math.round(bytesPerSecond / 1024))} KB/s）`;
+}
+
 function originOf(url) {
   try {
     return new URL(url).origin;
@@ -93,7 +103,7 @@ export async function rankMirrors(urls, ctx) {
   });
   const fastest = ordered[0] === undefined ? "" : originOf(ordered[0]);
   if (fastest !== "") {
-    ctx.report({ phase: "测速镜像", detail: `选择 ${fastest}` });
+    ctx.report({ phase: "测速镜像", detail: `选择 ${fastest}${formatSpeed(measured.get(fastest) ?? 0)}` });
   }
   return ordered;
 }

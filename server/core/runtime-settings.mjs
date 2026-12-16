@@ -7,6 +7,7 @@ import path from "node:path";
 import { DATA_DIR, ROOT } from "./paths.mjs";
 import { HttpError } from "./http.mjs";
 import { deleteMachineSetting, readMachineSetting, writeMachineSetting } from "./machine-settings.mjs";
+import { DEFAULT_GITHUB_MIRRORS, normalizeGithubMirror } from "./github-mirrors.mjs";
 import { expandHome } from "./platform.mjs";
 
 const SETTING_KEY = "runtime";
@@ -27,6 +28,7 @@ function defaults() {
       hfEndpoint: "",
       hfMirror: "https://hf-mirror.com",
       hfToken: "",
+      githubMirrors: DEFAULT_GITHUB_MIRRORS.join(","),
     },
     comfyui: {
       backend: "auto",
@@ -100,6 +102,23 @@ function urlOf(value, fallback, label) {
   return text;
 }
 
+function mirrorListOf(value, fallback, label) {
+  const text = typeof value === "string" ? value.trim() : "";
+  const parts = (text === "" ? fallback : text).split(/[\s,]+/).filter((part) => part !== "");
+  const normalized = [];
+  for (const part of parts) {
+    const mirror = normalizeGithubMirror(part);
+    if (mirror === "") {
+      throw new HttpError(400, `${label}只支持合法的 http 或 https 地址`);
+    }
+    normalized.push(mirror);
+  }
+  if (normalized.length === 0) {
+    throw new HttpError(400, `请至少填写一个${label}`);
+  }
+  return [...new Set(normalized)].join(",");
+}
+
 function hostOf(value, fallback) {
   const text = textOf(value, fallback, 200).toLowerCase();
   if (text === "") {
@@ -155,6 +174,7 @@ function normalize(raw) {
       hfEndpoint: urlOf(network.hfEndpoint, "", "Hugging Face 端点"),
       hfMirror: urlOf(network.hfMirror, "https://hf-mirror.com", "Hugging Face 镜像"),
       hfToken: textOf(network.hfToken, "", 500),
+      githubMirrors: mirrorListOf(network.githubMirrors, DEFAULT_GITHUB_MIRRORS.join(","), "GitHub 镜像"),
     },
     comfyui: {
       backend: enumOf(textOf(comfyui.backend, "auto", 40).toLowerCase(), COMFYUI_BACKENDS, "auto"),

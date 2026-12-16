@@ -1,6 +1,6 @@
 // ComfyUI 加速扩展：状态检查、GitHub 归档安装与 ComfyUI 启停。
 //
-// 扩展源码按分支从 GitHub codeload 下载 tar.gz 并解压到 ComfyUI 的
+// 扩展源码按分支从 GitHub 下载 tar.gz 并解压到 ComfyUI 的
 // custom_nodes；依赖使用 ComfyUI 实际使用的 Python 安装。同一时间只允许
 // 一个扩展安装，仅在 ComfyUI 原本运行中时才停止并在完成后重新启动。
 
@@ -12,16 +12,16 @@ import {
   readdirSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import * as comfyui from "../../../backends/comfyui.mjs";
 import { HttpError } from "../../../core/http.mjs";
+import { downloadStandalone } from "../../../downloads/standalone.mjs";
 import { runtimeSettings, saveRuntimeSettings } from "../../../core/runtime-settings.mjs";
 import { engineHome } from "../../../engines/registry.mjs";
 import { activeJobView } from "../../../generation/jobs.mjs";
 import { nunchakuStatus, startNunchakuInstall } from "../../nunchaku.mjs";
-import { EXTENSIONS, codeloadArchiveUrl, extensionById } from "./catalog.mjs";
+import { EXTENSIONS, extensionById, repositoryArchiveUrl } from "./catalog.mjs";
 import { modelIntegrationView, modelTaskRunning, startExtensionModelAction } from "./models.mjs";
 import {
   backendFromTorch,
@@ -339,21 +339,36 @@ export async function comfyuiExtensionsStatus() {
   };
 }
 
+function downloadProgress(label) {
+  let total = 0;
+  return (update) => {
+    if (Number(update.total) > 0) {
+      total = Number(update.total);
+    }
+    if (update.phase === "测速镜像" && typeof update.detail === "string") {
+      setState({ detail: update.detail });
+      return;
+    }
+    if (typeof update.received === "number" && total > 0) {
+      const percent = Math.min(100, Math.floor((update.received / total) * 100));
+      setState({ phase: "下载扩展", detail: `正在下载 ${label} ${percent}%…` });
+    } else if (update.phase === "下载文件" && typeof update.detail === "string") {
+      setState({ phase: "下载扩展", detail: `正在下载 ${label}…` });
+    }
+  };
+}
+
 async function downloadExtension(entry, home) {
-  const archiveUrl = codeloadArchiveUrl(entry);
+  const archiveUrl = repositoryArchiveUrl(entry);
   const target = path.join(home, "custom_nodes", entry.target);
   const tempRoot = mkdtempSync(path.join(home, ".igpu-draw-extension-"));
   const archive = path.join(tempRoot, "extension.tar.gz");
   setState({ phase: "下载扩展", detail: `正在从 GitHub 下载 ${entry.label}（${entry.branch} 分支）…` });
   try {
-    const response = await fetch(archiveUrl, {
-      headers: { "User-Agent": "iGPU-Draw" },
+    await downloadStandalone(archiveUrl, archive, {
       signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+      onUpdate: downloadProgress(entry.label),
     });
-    if (!response.ok) {
-      throw new Error(`下载 ${entry.label} 失败：HTTP ${response.status}`);
-    }
-    writeFileSync(archive, Buffer.from(await response.arrayBuffer()));
     setState({ phase: "解压扩展", detail: `正在解压 ${entry.label}…` });
     await run("tar", ["-xzf", archive, "-C", tempRoot], {
       cwd: home,

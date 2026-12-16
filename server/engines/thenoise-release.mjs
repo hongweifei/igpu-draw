@@ -370,7 +370,6 @@ export async function resolveThennoiseInstall() {
     version: String(release.tag_name ?? release.name ?? ""),
     url: parts[0].browser_download_url,
     archive: IS_WINDOWS ? "zip" : "tar.gz",
-    mirrors: ["https://ghfast.top/"],
     bytes: parts.reduce((sum, asset) => sum + (Number(asset.size) || 0), 0),
     sha256,
     parts: parts.map((asset) => ({

@@ -40,7 +40,7 @@ export function activeTask(tasks, relative) {
   return task !== undefined && ["queued", "running", "paused"].includes(task.status) ? task : null;
 }
 
-// 下载候选地址：HuggingFace 追加镜像端点，GitHub 追加加速前缀。
+// 下载候选地址：HuggingFace 追加镜像端点；GitHub 镜像由统一下载层展开与测速。
 export function downloadUrls(raw) {
   let parsed;
   try {
@@ -61,9 +61,6 @@ export function downloadUrls(raw) {
         // 配置的端点不合法时保留其他候选地址。
       }
     }
-  }
-  if (parsed.hostname === "github.com" || parsed.hostname === "raw.githubusercontent.com") {
-    urls.push(`https://ghfast.top/${parsed.toString()}`);
   }
   return [...new Set(urls)];
 }

@@ -5,8 +5,9 @@
 // nunchaku-rocm 与 ROCm 节点包。
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
+import { downloadStandalone } from "../downloads/standalone.mjs";
 import { hardwareProfile } from "../core/hardware.mjs";
 import { engineHome } from "../engines/registry.mjs";
 import { activeJobView } from "../generation/jobs.mjs";
@@ -181,9 +182,13 @@ export async function wheelFor(config, python, torch, pythonVersionValue) {
     if (compareVersion(assetTorch, installedTorch) > 0) {
       continue;
     }
+    const digest = typeof asset.digest === "string" && asset.digest.startsWith("sha256:")
+      ? asset.digest.slice("sha256:".length).toLowerCase()
+      : null;
     candidates.push({
       name,
       url: asset.browser_download_url,
+      sha256: digest,
       torch: assetTorch,
       cuda,
       cudaMatch: installedCuda !== null && cuda === installedCuda ? 1 : 0,
@@ -203,6 +208,7 @@ export async function wheelFor(config, python, torch, pythonVersionValue) {
     version,
     filename: selected.name,
     url: selected.url,
+    sha256: selected.sha256,
   };
 }
 
@@ -287,6 +293,23 @@ function setState(patch) {
   }
 }
 
+function downloadProgress(phase, label) {
+  let total = 0;
+  return (update) => {
+    if (Number(update.total) > 0) {
+      total = Number(update.total);
+    }
+    if (update.phase === "测速镜像" && typeof update.detail === "string") {
+      setState({ phase, detail: update.detail });
+      return;
+    }
+    if (typeof update.received === "number" && total > 0) {
+      const percent = Math.min(100, Math.floor((update.received / total) * 100));
+      setState({ phase, detail: `正在下载 ${label} ${percent}%…` });
+    }
+  };
+}
+
 async function downloadPlugin(home, backend, version) {
   if (backend === "nvidia" && (typeof version !== "string" || version === "")) {
     throw new Error("没有可用的 Nunchaku 插件版本");
@@ -300,14 +323,10 @@ async function downloadPlugin(home, backend, version) {
   const archive = path.join(tempRoot, "plugin.tar.gz");
   setState({ phase: "安装插件", detail: `正在下载 ${label}…` });
   try {
-    const response = await fetch(archiveUrl, {
-      headers: { "User-Agent": "iGPU-Draw" },
+    await downloadStandalone(archiveUrl, archive, {
       signal: AbortSignal.timeout(120000),
+      onUpdate: downloadProgress("安装插件", label),
     });
-    if (!response.ok) {
-      throw new Error(`下载 ${label} 失败：HTTP ${response.status}`);
-    }
-    writeFileSync(archive, Buffer.from(await response.arrayBuffer()));
     setState({ phase: "安装插件", detail: `正在解压 ${label}…` });
     await run("tar", ["-xzf", archive, "-C", tempRoot], {
       cwd: home,
@@ -362,19 +381,34 @@ async function installNvidia(home, python, info, pluginBefore) {
     plugin = await downloadPlugin(home, "nvidia", wheel.version);
     await installRequirements(python, home, plugin, "ComfyUI-nunchaku");
   }
-  setState({
-    phase: "安装运行时",
-    detail: `正在安装 Nunchaku ${wheel.version}（${wheel.filename}）…`,
-  });
-  await run(
-    python,
-    ["-m", "pip", "install", "--upgrade", "--disable-pip-version-check", "--progress-bar", "off", wheel.url],
-    {
-      cwd: home,
-      timeoutMs: 1200000,
-      onOutput: (value) => setState({ detail: value || "正在安装 Nunchaku wheel…" }),
-    },
-  );
+  const wheelDir = mkdtempSync(path.join(home, ".igpu-draw-wheel-"));
+  const wheelFile = path.join(wheelDir, wheel.filename);
+  try {
+    setState({
+      phase: "安装运行时",
+      detail: `正在下载 Nunchaku ${wheel.version}（${wheel.filename}）…`,
+    });
+    await downloadStandalone(wheel.url, wheelFile, {
+      signal: AbortSignal.timeout(1800000),
+      expectedSha256: wheel.sha256,
+      onUpdate: downloadProgress("安装运行时", wheel.filename),
+    });
+    setState({
+      phase: "安装运行时",
+      detail: `正在安装 Nunchaku ${wheel.version}（${wheel.filename}）…`,
+    });
+    await run(
+      python,
+      ["-m", "pip", "install", "--upgrade", "--disable-pip-version-check", "--progress-bar", "off", wheelFile],
+      {
+        cwd: home,
+        timeoutMs: 1200000,
+        onOutput: (value) => setState({ detail: value || "正在安装 Nunchaku wheel…" }),
+      },
+    );
+  } finally {
+    rmSync(wheelDir, { recursive: true, force: true });
+  }
 }
 
 async function installAmd(home, python, pluginBefore) {

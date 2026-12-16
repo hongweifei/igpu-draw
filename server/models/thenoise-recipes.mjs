@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { THENOISE_RECIPES_DIR } from "../core/paths.mjs";
+import { fetchTextWithMirrors } from "../downloads/fetch-mirrors.mjs";
 import { enqueue } from "../downloads/index.mjs";
 
 const CACHE_DIR = THENOISE_RECIPES_DIR;
@@ -57,14 +58,11 @@ function fetchSignal(signal) {
 }
 
 async function fetchText(url, signal) {
-  const response = await fetch(url, {
+  return await fetchTextWithMirrors(url, {
     headers: { "user-agent": "iGPU Draw" },
-    signal: fetchSignal(signal),
+    signal: signal === undefined ? undefined : fetchSignal(signal),
+    timeoutMs: FETCH_TIMEOUT_MS,
   });
-  if (!response.ok) {
-    throw new Error(`读取 TheNoise 配方失败：HTTP ${response.status} ${url}`);
-  }
-  return response.text();
 }
 
 async function fetchJson(url, signal) {

@@ -155,6 +155,10 @@ function render() {
         placeholder: "hf_...",
         hint: "下载受限模型需要先在模型页面接受许可，再填写有下载权限的令牌；令牌只发送到官方端点或上方配置的端点，不发送到公共镜像。远程节点下载时需在该节点的本机运行设置中填写。",
       }),
+      labeledInput("GitHub 镜像", "network.githubMirrors", {
+        placeholder: "https://ghfast.top/,https://gh-proxy.com/",
+        hint: "多个镜像前缀用逗号或空格分隔；下载 GitHub 文件前会并发测速并选择最快的地址，失败时自动回退官方地址。留空使用内置镜像列表。",
+      }),
     ]),
     group("ComfyUI", "启动参数保存后在下次启动 ComfyUI 时生效。", [
       selectInput("推理后端", "comfyui.backend", [
