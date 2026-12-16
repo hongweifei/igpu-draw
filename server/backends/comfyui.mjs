@@ -26,6 +26,8 @@ import { sleep } from "../core/util.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
 import { applyLoras, resolveLoraFiles } from "./comfyui-lora.mjs";
 import { cleanupComfyFiles, deleteComfyHistory } from "./comfyui-cleanup.mjs";
+import { extensionById } from "../models/comfyui/extensions/catalog.mjs";
+import { extensionLaunchEnv } from "../models/comfyui/extensions/runtime.mjs";
 
 export const channel = "comfyui";
 export const engineId = "comfyui";
@@ -63,7 +65,7 @@ function launchArgs(backend) {
   return args;
 }
 
-function launchEnv(backend) {
+function launchEnv(backend, home) {
   const directories = [CACHE_DIR, path.join(CACHE_DIR, "triton")];
   if (backend === "rocm") {
     directories.push(path.join(CACHE_DIR, "miopen"), path.join(CACHE_DIR, "comgr"));
@@ -83,7 +85,16 @@ function launchEnv(backend) {
   } else if (backend === "mps") {
     env.PYTORCH_ENABLE_MPS_FALLBACK = "1";
   }
-  return env;
+  const migraphx = extensionById("migraphx");
+  const migraphxInstalled = process.platform === "linux"
+    && backend === "rocm"
+    && home !== ""
+    && existsSync(path.join(home, "custom_nodes", migraphx.target, "__init__.py"));
+  return extensionLaunchEnv(env, {
+    backend,
+    platform: process.platform,
+    migraphxInstalled,
+  });
 }
 
 export function accelerationProfile() {
@@ -243,7 +254,7 @@ function torchBackend(home) {
 function resolvedAttention(backend) {
   const config = readLaunchConfig();
   if (config.attention === "ck") {
-    return backend === "rocm" ? "ck" : "auto";
+    return backend === "cuda" || backend === "rocm" ? "ck" : "auto";
   }
   return config.attention === "pytorch" ? "pytorch" : "auto";
 }
@@ -275,7 +286,7 @@ export async function ensure(context = null) {
     launchArgs(backend),
     {
       cwd: home,
-      env: launchEnv(backend),
+      env: launchEnv(backend, home),
       windowsHide: true,
       stdio: ["ignore", log, log],
     },

@@ -167,9 +167,9 @@ function render() {
       ]),
       selectInput("注意力实现", "comfyui.attention", [
         ["auto", "自动"],
-        ["ck", "ComfyUI CK"],
+        ["ck", "ComfyUI CK（SageAttention）"],
         ["pytorch", "PyTorch cross-attention"],
-      ]),
+      ], "ComfyUI CK 对应内置 comfy_kitchen 的 SageAttention 注意力路径（启动参数 --use-ck-attention）；无需安装独立 SageAttention wheel。"),
       switchInput("启用 Fast FP16 累加", "comfyui.fast"),
       switchInput("启用 Triton 后端", "comfyui.triton"),
       labeledInput("异步卸载层数", "comfyui.asyncOffload", {

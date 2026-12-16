@@ -19,7 +19,6 @@ import {
   textareaField,
 } from "../shared.js";
 import { modelState } from "../state.js";
-import { buildNunchakuInstallCard } from "../nunchaku-install.js";
 import { reloadAfterCustomChange } from "./data.js";
 
 
@@ -287,7 +286,7 @@ export function buildCustomForm() {
       setView("workflows");
     }));
   }
-  comfy.append(workflowOnlyFields, buildNunchakuInstallCard());
+  comfy.append(workflowOnlyFields);
   const clipInput = components.querySelector("input[name=comfyClip]");
   const vaeInput = components.querySelector("input[name=comfyVae]");
   const renderCompanionDownloads = (group) => {

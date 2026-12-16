@@ -3,6 +3,7 @@ import { bearerToken } from "../core/http.mjs";
 import { attachModelFile } from "../models/attach.mjs";
 import { customPresets, deleteCustomPreset, saveCustomPreset } from "../models/custom/index.mjs";
 import { comfyuiCompanions } from "../models/comfyui/companions.mjs";
+import { comfyuiExtensionsStatus, startExtensionInstall } from "../models/comfyui/extensions/index.mjs";
 import { installComfyuiModel } from "../models/comfyui/install.mjs";
 import { comfyuiModelView } from "../models/comfyui/view.mjs";
 import { nunchakuStatus, startNunchakuInstall } from "../models/nunchaku.mjs";
@@ -49,6 +50,8 @@ export const routes = [
   postJson(/^\/api\/models\/comfyui\/install$/, (body) => installComfyuiModel(body), ADMIN),
   get(/^\/api\/models\/comfyui\/nunchaku$/, () => nunchakuStatus()),
   postJson(/^\/api\/models\/comfyui\/nunchaku\/install$/, () => startNunchakuInstall(), ADMIN),
+  get(/^\/api\/models\/comfyui\/extensions$/, () => comfyuiExtensionsStatus()),
+  postJson(/^\/api\/models\/comfyui\/extensions\/install$/, (body) => startExtensionInstall(body), ADMIN),
   get(/^\/api\/models\/files$/, (match, request, url) => modelFilesView({
     rootId: url.searchParams.get("root") ?? "workbench",
     offset: url.searchParams.get("offset") ?? "0",

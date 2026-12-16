@@ -4,6 +4,7 @@ import { create, makeButton } from "../../core/ui.js";
 import { sectionHeader, sectionTitle, statusText } from "../shared.js";
 import { modelState } from "../state.js";
 import { buildCatalogList, filterEntries, typeOptions } from "./catalog.js";
+import { buildComfyuiExtensions } from "./extensions.js";
 import { openComfyDirectory, openDownloads, setComfyPath } from "./tasks.js";
 
 export function buildComfyuiSection() {
@@ -11,6 +12,7 @@ export function buildComfyuiSection() {
   const fragment = document.createDocumentFragment();
   if (view === null) {
     fragment.append(sectionTitle("ComfyUI 模型库", "正在读取 ComfyUI Manager 模型目录…"));
+    fragment.append(buildComfyuiExtensions());
     fragment.append(create("p", "resource-empty", "正在读取模型目录。"));
     return fragment;
   }
@@ -19,6 +21,7 @@ export function buildComfyuiSection() {
       ? [makeButton("设置 ComfyUI 路径", "primary small", setComfyPath)]
       : [];
     fragment.append(sectionHeader("ComfyUI 模型库", "ComfyUI 模型目录管理", actions));
+    fragment.append(buildComfyuiExtensions());
     fragment.append(create("p", "resource-empty", view.error));
     return fragment;
   }
@@ -50,6 +53,7 @@ export function buildComfyuiSection() {
       : "未找到 ComfyUI Manager 模型目录或工作流模板，请启动一次 ComfyUI 后刷新。",
     actions,
   ));
+  fragment.append(buildComfyuiExtensions());
   if (!view.root?.available) {
     const notice = create("div", "resource-notice");
     notice.append(create("p", "", "ComfyUI 模型目录当前不可用。安装目录创建后，模型会自动出现在这里。"));
