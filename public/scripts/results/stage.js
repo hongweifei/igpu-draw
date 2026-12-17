@@ -435,11 +435,18 @@ export function createResultStage(options = {}) {
     previewNeedsFit = true;
     previewTicket += 1;
     previewWait.hidden = false;
-    cover.hidden = true;
-    image.classList.remove("viewer-image-blurred");
-    video.classList.remove("viewer-image-blurred");
-    video.hidden = true;
-    image.hidden = false;
+    if (current !== null && isNsfwHidden(current.result)) {
+      video.pause();
+      video.hidden = true;
+      image.hidden = true;
+      cover.hidden = true;
+    } else {
+      cover.hidden = true;
+      image.classList.remove("viewer-image-blurred");
+      video.classList.remove("viewer-image-blurred");
+      video.hidden = true;
+      image.hidden = false;
+    }
     updateNavigation();
   }
 
