@@ -102,6 +102,36 @@ const SCAFFOLD_DEFINITIONS = [
     description: "任意 UNet + CLIP + VAE 组合模型的蒙版局部重绘工作流。",
     tags: ["ComfyUI", "组件", "通用", "局部重绘"],
   },
+  {
+    id: "checkpoint-flux-text-to-image",
+    workflowName: "checkpoint-flux-text-to-image.json",
+    title: "FLUX.1 检查点 · 文生图",
+    channel: "comfyui",
+    family: "FLUX.1 检查点",
+    modes: ["generations"],
+    description: "FLUX.1 检查点模型的文生图工作流，绑定检查点、正负向提示词与常用采样参数。",
+    tags: ["ComfyUI", "FLUX.1", "检查点", "文生图"],
+  },
+  {
+    id: "component-sd3-text-to-image",
+    workflowName: "component-sd3-text-to-image.json",
+    title: "SD3 / 16 通道组件 · 文生图",
+    channel: "comfyui",
+    family: "SD3 组件",
+    modes: ["generations"],
+    description: "SD3 / SD3.5 等 16 通道模型的 UNet + CLIP + VAE 组件文生图工作流，CLIP 类型默认为 sd3。",
+    tags: ["ComfyUI", "SD3", "组件", "文生图"],
+  },
+  {
+    id: "component-flux2-text-to-image",
+    workflowName: "component-flux2-text-to-image.json",
+    title: "FLUX.2 组件 · 文生图",
+    channel: "comfyui",
+    family: "FLUX.2 组件",
+    modes: ["generations"],
+    description: "FLUX.2 组件模型的 UNet + CLIP + VAE 文生图工作流，CLIP 类型默认为 flux2。",
+    tags: ["ComfyUI", "FLUX.2", "组件", "文生图"],
+  },
 ];
 
 export function workflowChannelLabel(value) {
