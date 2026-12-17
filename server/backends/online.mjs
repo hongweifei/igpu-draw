@@ -17,7 +17,7 @@ export async function generate(preset, options, context) {
     : [];
   context.progress({
     stage: "generating",
-    total: 1,
+    total: 0,
     completed: 0,
     detail: `在线${preset.online.output === "video" ? "视频" : "图片"}生成`,
   });
@@ -32,7 +32,6 @@ export async function generate(preset, options, context) {
   if (context.cancelled) {
     throw new Error("作业已取消");
   }
-  context.progress({ completed: 1 });
   if (result.output === "video") {
     return { images: [], videos: [{ mime: result.mime, data: result.data }] };
   }

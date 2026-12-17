@@ -231,6 +231,7 @@ export async function generate(preset, options, context) {
   const references = Array.isArray(options.references) ? options.references : [];
   const mask = typeof options.mask === "string" && options.mask !== "";
   const kind = mask ? "inpaint" : references.length > 0 ? "image" : "text";
+  context.progress({ stage: "loading", completed: 0, total: 0, detail: "启动 OpenVINO" });
   await ensure(context);
   if (context.cancelled) {
     throw new Error("作业已取消");
@@ -239,7 +240,7 @@ export async function generate(preset, options, context) {
   context.external("openvino", () => {
     stop();
   });
-  context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "OpenVINO 生成中" });
+  context.progress({ stage: "loading", completed: 0, total: 0, detail: "装载模型与编码提示词" });
   const body = {
     model: openvinoModelPath(preset.config.model),
     kind,

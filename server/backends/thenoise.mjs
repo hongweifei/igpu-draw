@@ -366,7 +366,7 @@ function named(value) {
 }
 
 export async function generate(preset, options, context) {
-  context.progress({ stage: "loading", completed: 0, total: options.steps, detail: "启动 TheNoise" });
+  context.progress({ stage: "loading", completed: 0, total: 0, detail: "启动 TheNoise" });
   context.external("startup", () => stop());
   await load(preset, context, false);
   if (context.cancelled) {
@@ -401,7 +401,7 @@ export async function generate(preset, options, context) {
     });
   }
 
-  context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "等待采样" });
+  context.progress({ stage: "preparing", completed: 0, total: 0, detail: "提交生成任务" });
   const references = options.references ?? [];
   const route = references.length > 0 ? "/jobs/edit" : "/jobs/text2image";
   const submitted = await call(route, references.length > 0 ? { ...body, image: references } : body);
@@ -421,11 +421,20 @@ export async function generate(preset, options, context) {
     }
     const state = await call(`/jobs/${jobId}`, undefined, 30000);
     const progress = state.progress ?? {};
+    const stage = typeof progress.stage === "string" && progress.stage !== ""
+      ? progress.stage
+      : state.status === "queued"
+        ? "queued"
+        : state.status === "running"
+          ? "preparing"
+          : "sampling";
+    const step = Number(progress.step ?? 0);
+    const of = Number(progress.of ?? 0);
     context.progress({
-      stage: progress.stage ?? state.status ?? "sampling",
-      completed: Number(progress.step ?? 0),
-      total: Number(progress.of ?? options.steps),
-      detail: "",
+      stage,
+      completed: stage === "sampling" ? step : 0,
+      total: stage === "sampling" ? (of > 0 ? of : options.steps) : 0,
+      detail: stage === "sampling" ? "采样中" : "",
     });
     if (state.status === "completed") {
       break;

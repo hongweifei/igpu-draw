@@ -318,7 +318,7 @@ export async function generate(preset, options, context) {
   }
   const promptRequired = preset.promptRequired !== false;
 
-  context.progress({ stage: "loading", completed: 0, total: options.steps, detail: "启动 VigenFlow" });
+  context.progress({ stage: "loading", completed: 0, total: 0, detail: "启动 VigenFlow" });
   const controller = new AbortController();
   let cancelSupported = false;
   // 支持取消接口的服务端可以在保留权重的情况下停止当前图片；旧版本直接结束进程。
@@ -390,14 +390,27 @@ export async function generate(preset, options, context) {
     }
   }
 
-  context.progress({
-    stage: "sampling",
-    completed: 0,
-    total: options.steps,
-    detail: defaultLorasMissing ? "默认 LoRA 未下载，使用无 LoRA 模式" : preset.upscale === true ? "等待放大" : "等待采样",
-  });
+  const detail = defaultLorasMissing ? "默认 LoRA 未下载，使用无 LoRA 模式" : preset.upscale === true ? "等待放大" : "等待采样";
+  let samplingStarted = !streamPreview;
+  context.progress(streamPreview
+    ? {
+      stage: "preparing",
+      completed: 0,
+      total: 0,
+      detail: defaultLorasMissing ? detail : "等待首帧采样",
+    }
+    : {
+      stage: "sampling",
+      completed: 0,
+      total: options.steps,
+      detail,
+    });
   const onPreview = streamPreview
     ? (image, mime, frame) => {
+      if (!samplingStarted) {
+        samplingStarted = true;
+        context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "采样中" });
+      }
       context.preview(image, mime);
       const step = Number(frame.step);
       const steps = Number(frame.steps);

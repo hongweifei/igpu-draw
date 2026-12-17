@@ -400,6 +400,19 @@ function lastLines(text, count = 8) {
   return text.trim().split(/\r?\n/).filter((line) => line.trim() !== "").slice(-count).join("\n");
 }
 
+function parseProgress(text) {
+  const clean = text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(/\r/g, "\n");
+  let last = null;
+  for (const match of clean.matchAll(/(\d+)\s*\/\s*(\d+)\s*\[/g)) {
+    const completed = Number(match[1]);
+    const total = Number(match[2]);
+    if (Number.isFinite(completed) && Number.isFinite(total) && total > 0 && completed <= total) {
+      last = { completed, total };
+    }
+  }
+  return last;
+}
+
 async function outputImages(directory, log) {
   let entries;
   try {
@@ -440,7 +453,7 @@ export async function generate(preset, options, context) {
     context.progress({
       stage: "loading",
       completed: 0,
-      total: options.steps,
+      total: 0,
       detail: "启动 Ryzen AI，首次使用会下载官方量化模型",
     });
 
@@ -459,7 +472,17 @@ export async function generate(preset, options, context) {
       const text = chunk.toString("utf8");
       log = appendLog(log, text);
       if (text.includes("Image saved")) {
-        context.progress({ stage: "saving", detail: "写入生成结果" });
+        context.progress({ stage: "saving", completed: options.steps, total: options.steps, detail: "写入生成结果" });
+        return;
+      }
+      const metric = parseProgress(log.slice(-4000));
+      if (metric !== null) {
+        context.progress({
+          stage: "sampling",
+          completed: metric.completed,
+          total: metric.total,
+          detail: "采样中",
+        });
       }
     };
     child.stdout.on("data", collect);

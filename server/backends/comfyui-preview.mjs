@@ -1,6 +1,6 @@
-// ComfyUI WebSocket 预览：解析采样进度与二进制预览帧。
+// ComfyUI WebSocket：解析节点阶段、采样进度与二进制预览帧。
 //
-// 预览连接失败不影响生成；没有中间帧时仍按历史接口取最终图片。
+// 进度连接失败不影响生成；没有中间帧时仍按历史接口取最终图片。
 
 import { findEngine } from "../engines/registry.mjs";
 
@@ -26,7 +26,42 @@ function readPreviewFrame(buffer) {
   };
 }
 
-function handlePreviewMessage(event, context, progressNodes) {
+function nodeStage(classType) {
+  const type = typeof classType === "string" ? classType : "";
+  if (/^LoadImage/i.test(type)) {
+    return { stage: "conditioning", detail: "读取参考图与蒙版" };
+  }
+  if (/VAEEncode/i.test(type)) {
+    return { stage: "conditioning", detail: "编码参考图" };
+  }
+  if (/VAEDecode/i.test(type)) {
+    return { stage: "decoding", detail: "解码图像" };
+  }
+  if (/^(?:SaveImage|SaveVideo|SaveAnimated|SaveAudio)/i.test(type)) {
+    return { stage: "saving", detail: "保存图片" };
+  }
+  if (/^Preview/i.test(type)) {
+    return { stage: "preparing", detail: "预览中间结果" };
+  }
+  if (/Sampler/i.test(type) && !/Select$/i.test(type)) {
+    return { stage: "sampling", detail: "采样中" };
+  }
+  if (/TextGenerate/i.test(type)) {
+    return { stage: "prompting", detail: "扩写提示词" };
+  }
+  if (/TextEncode/i.test(type)) {
+    return { stage: "conditioning", detail: "编码提示词" };
+  }
+  if (/Loader|Load/i.test(type)) {
+    return { stage: "loading", detail: "加载模型" };
+  }
+  if (/Empty.*Latent|ResolutionSelector|LatentImage/i.test(type)) {
+    return { stage: "preparing", detail: "准备画布" };
+  }
+  return { stage: "preparing", detail: "准备采样" };
+}
+
+function handleSocketMessage(event, context, options) {
   const data = event.data;
   if (typeof data === "string") {
     let message;
@@ -35,12 +70,36 @@ function handlePreviewMessage(event, context, progressNodes) {
     } catch {
       return;
     }
+    if (message.type === "executing") {
+      const nodeId = message.data?.node;
+      if (nodeId === null || nodeId === undefined) {
+        return;
+      }
+      const type = options.nodeTypes?.get(String(nodeId));
+      const stage = nodeStage(type);
+      if (stage.stage === "sampling") {
+        context.progress({
+          stage: "sampling",
+          completed: 0,
+          total: options.steps ?? 1,
+          detail: stage.detail,
+        });
+      } else {
+        context.progress({
+          stage: stage.stage,
+          completed: 0,
+          total: 0,
+          detail: stage.detail,
+        });
+      }
+      return;
+    }
     if (message.type === "progress" && message.data !== undefined) {
       const node = message.data.node ?? message.node;
       if (
-        progressNodes instanceof Set
+        options.samplerNodes instanceof Set
         && node !== undefined
-        && !progressNodes.has(String(node))
+        && !options.samplerNodes.has(String(node))
       ) {
         return;
       }
@@ -52,7 +111,7 @@ function handlePreviewMessage(event, context, progressNodes) {
     }
     return;
   }
-  if (data instanceof ArrayBuffer) {
+  if (data instanceof ArrayBuffer && options.preview === true) {
     const frame = readPreviewFrame(data);
     if (frame !== null) {
       context.preview(frame.base64, frame.mime);
@@ -60,7 +119,7 @@ function handlePreviewMessage(event, context, progressNodes) {
   }
 }
 
-export async function openPreviewSocket(clientId, context, progressNodes = null) {
+export async function openComfySocket(clientId, context, options = {}) {
   if (typeof WebSocket !== "function") {
     return null;
   }
@@ -91,7 +150,7 @@ export async function openPreviewSocket(clientId, context, progressNodes = null)
       settle(socket);
     });
     socket.addEventListener("message", (event) => {
-      handlePreviewMessage(event, context, progressNodes);
+      handleSocketMessage(event, context, options);
     });
     socket.addEventListener("error", () => {
       settle(null);

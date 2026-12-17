@@ -27,7 +27,7 @@ import { sleep } from "../core/util.mjs";
 import { waitForServer } from "../engines/readiness.mjs";
 import { cleanupComfyFiles, deleteComfyHistory } from "./comfyui-cleanup.mjs";
 import { resolveLoraFiles } from "./comfyui-lora.mjs";
-import { openPreviewSocket } from "./comfyui-preview.mjs";
+import { openComfySocket } from "./comfyui-preview.mjs";
 import { buildWorkflow, outputImages } from "./comfyui-workflow.mjs";
 import { extensionById } from "../models/comfyui/extensions/catalog.mjs";
 import { extensionLaunchEnv } from "../models/comfyui/extensions/runtime.mjs";
@@ -467,15 +467,17 @@ async function cleanupTransientPrompt(promptId, images, context) {
   await deleteComfyHistory(BASE, promptId);
 }
 
-function samplerNodeIds(workflow) {
-  return new Set(
-    Object.entries(workflow)
-      .filter(([, node]) => {
-        const type = typeof node?.class_type === "string" ? node.class_type : "";
-        return /Sampler/i.test(type) && !/Select$/i.test(type);
-      })
-      .map(([nodeId]) => String(nodeId)),
-  );
+function workflowProgressInfo(workflow) {
+  const samplerNodes = new Set();
+  const nodeTypes = new Map();
+  for (const [nodeId, node] of Object.entries(workflow)) {
+    const type = typeof node?.class_type === "string" ? node.class_type : "";
+    nodeTypes.set(String(nodeId), type);
+    if (/Sampler/i.test(type) && !/Select$/i.test(type)) {
+      samplerNodes.add(String(nodeId));
+    }
+  }
+  return { samplerNodes, nodeTypes };
 }
 
 // 提交工作流并等待完成，返回图片的 base64 列表。
@@ -521,7 +523,7 @@ export async function generate(preset, options, context) {
   const references = options.references ?? [];
   const mask = typeof options.mask === "string" && options.mask !== "";
   const uploads = [];
-  context.progress({ stage: "loading", completed: 0, total: options.steps, detail: "启动 ComfyUI" });
+  context.progress({ stage: "loading", completed: 0, total: 0, detail: "启动 ComfyUI" });
   context.external("startup", () => stop());
   await ensure(context);
   if (context.cancelled) {
@@ -566,7 +568,7 @@ export async function generate(preset, options, context) {
   };
 
   const clientId = randomUUID();
-  let previewSocket = null;
+  let comfySocket = null;
   try {
     if (references.length > 0) {
       // 参考图要先传到 ComfyUI 的输入目录，工作流里的 LoadImage 才能取到。
@@ -580,10 +582,12 @@ export async function generate(preset, options, context) {
       values.maskImage = uploaded.name;
     }
     const workflow = buildWorkflow(template, values);
-    previewSocket = options.preview === true
-      ? await openPreviewSocket(clientId, context, samplerNodeIds(workflow))
-      : null;
-    context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "等待采样" });
+    context.progress({ stage: "loading", completed: 0, total: 0, detail: "装载模型与编码提示词" });
+    comfySocket = await openComfySocket(clientId, context, {
+      ...workflowProgressInfo(workflow),
+      steps: options.steps,
+      preview: options.preview === true,
+    });
     const images = await runWorkflow(workflow, context, clientId);
     if (images.length === 0) {
       throw new Error("ComfyUI 没有返回图片");
@@ -591,9 +595,9 @@ export async function generate(preset, options, context) {
     loadedPresetId = preset.id;
     return { images };
   } finally {
-    if (previewSocket !== null) {
+    if (comfySocket !== null) {
       try {
-        previewSocket.close();
+        comfySocket.close();
       } catch {
       }
     }

@@ -365,14 +365,14 @@ async function submitImage(body) {
 }
 
 export async function generate(preset, options, context) {
-  context.progress({ stage: "loading", completed: 0, total: options.steps, detail: "装载权重" });
+  context.progress({ stage: "loading", completed: 0, total: 0, detail: "装载权重" });
   context.external("startup", () => stop());
   await load(preset, context, false);
   if (context.cancelled) {
     throw new Error("作业已取消");
   }
 
-  context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "等待采样" });
+  context.progress({ stage: "preparing", completed: 0, total: 0, detail: "提交生成任务" });
   const jobId = await submitImage(await buildBody(preset, options));
   context.external(jobId, () => request(`/sdcpp/v1/jobs/${jobId}/cancel`, {}, 30000));
 
@@ -382,11 +382,22 @@ export async function generate(preset, options, context) {
     }
     const state = await request(`/sdcpp/v1/jobs/${jobId}`, undefined, 30000);
     const progress = state.progress ?? {};
+    const stage = typeof progress.stage === "string" && progress.stage !== ""
+      ? progress.stage
+      : state.status === "queued"
+        ? "queued"
+        : state.status === "running"
+          ? "sampling"
+          : state.status === "completed"
+            ? "saving"
+            : "preparing";
+    const completed = Number(progress.completed ?? progress.step ?? 0);
+    const total = Number(progress.total ?? progress.of ?? options.steps);
     context.progress({
-      stage: progress.stage ?? state.status ?? "sampling",
-      completed: progress.completed ?? 0,
-      total: progress.total ?? options.steps,
-      detail: progress.detail ?? "",
+      stage,
+      completed: stage === "sampling" ? completed : 0,
+      total: stage === "sampling" ? (Number.isFinite(total) && total > 0 ? total : options.steps) : 0,
+      detail: typeof progress.detail === "string" ? progress.detail : stage === "sampling" ? "采样中" : "",
     });
     if (typeof state.preview?.b64_json === "string") {
       context.preview(state.preview.b64_json, "image/png");
