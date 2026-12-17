@@ -11,6 +11,23 @@ export const MODEL_LOADER_FIELDS = new Map([
   ["NunchakuFluxDiTLoader", "model_path"],
 ]);
 
+const ANIMA_COMPANIONS = [
+  {
+    role: "CLIP",
+    relative: "text_encoders/qwen_3_06b_base.safetensors",
+    name: "qwen_3_06b_base.safetensors",
+    directory: "text_encoders",
+    sourceId: "anima-text-encoder",
+  },
+  {
+    role: "VAE",
+    relative: "vae/qwen_image_vae.safetensors",
+    name: "qwen_image_vae.safetensors",
+    directory: "vae",
+    sourceId: "anima-vae",
+  },
+];
+
 const FLUX1_COMPANIONS = [
   {
     role: "CLIP",
@@ -83,6 +100,52 @@ const FLUX2_COMPANIONS = [
 ];
 
 export const MODEL_PROFILES = [
+  {
+    id: "anima-turbo",
+    pattern: /^diffusion_models\/anima(?:-|_)turbo[^/]*\.safetensors$/i,
+    guide: {
+      title: "Anima Turbo 说明",
+      detail: "已填入 Anima Turbo 的 ComfyUI 组件工作流，配套 qwen_3_06b_base 文本编码器与 qwen_image_vae。Anima Turbo 使用 8 步、CFG 1、euler / simple，支持文生图、图生图与局部重绘。",
+    },
+    title: "Anima Turbo",
+    workflow: "component-anima-text-to-image.json",
+    referenceWorkflow: "component-anima-image-to-image.json",
+    inpaintWorkflow: "component-anima-inpaint.json",
+    companions: ANIMA_COMPANIONS,
+    defaults: {
+      steps: 8,
+      cfgScale: 1,
+      width: 1024,
+      height: 1024,
+      sizeMultiple: 16,
+      promptStyle: "tags",
+      clipType: "stable_diffusion",
+      latentType: "EmptyLatentImage",
+    },
+  },
+  {
+    id: "anima-base",
+    pattern: /^diffusion_models\/anima(?:-|_)(?!turbo)[^/]*\.safetensors$/i,
+    guide: {
+      title: "Anima Base 说明",
+      detail: "已填入 Anima Base 的 ComfyUI 组件工作流，配套 qwen_3_06b_base 文本编码器与 qwen_image_vae。Anima Base 使用 30 步、CFG 4、er_sde / simple，支持文生图、图生图与局部重绘。",
+    },
+    title: "Anima Base",
+    workflow: "component-anima-base-text-to-image.json",
+    referenceWorkflow: "component-anima-base-image-to-image.json",
+    inpaintWorkflow: "component-anima-base-inpaint.json",
+    companions: ANIMA_COMPANIONS,
+    defaults: {
+      steps: 30,
+      cfgScale: 4,
+      width: 1024,
+      height: 1024,
+      sizeMultiple: 16,
+      promptStyle: "tags",
+      clipType: "stable_diffusion",
+      latentType: "EmptyLatentImage",
+    },
+  },
   {
     id: "nunchaku-z-image-turbo",
     pattern: /^diffusion_models\/svdq-(?:fp4|int4)_r\d+-z-image-turbo\.safetensors$/i,

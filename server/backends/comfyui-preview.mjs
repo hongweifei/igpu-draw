@@ -26,7 +26,7 @@ function readPreviewFrame(buffer) {
   };
 }
 
-function handlePreviewMessage(event, context) {
+function handlePreviewMessage(event, context, progressNodes) {
   const data = event.data;
   if (typeof data === "string") {
     let message;
@@ -36,6 +36,14 @@ function handlePreviewMessage(event, context) {
       return;
     }
     if (message.type === "progress" && message.data !== undefined) {
+      const node = message.data.node ?? message.node;
+      if (
+        progressNodes instanceof Set
+        && node !== undefined
+        && !progressNodes.has(String(node))
+      ) {
+        return;
+      }
       const value = Number(message.data.value);
       const total = Number(message.data.max);
       if (Number.isFinite(value) && Number.isFinite(total)) {
@@ -52,7 +60,7 @@ function handlePreviewMessage(event, context) {
   }
 }
 
-export async function openPreviewSocket(clientId, context) {
+export async function openPreviewSocket(clientId, context, progressNodes = null) {
   if (typeof WebSocket !== "function") {
     return null;
   }
@@ -83,7 +91,7 @@ export async function openPreviewSocket(clientId, context) {
       settle(socket);
     });
     socket.addEventListener("message", (event) => {
-      handlePreviewMessage(event, context);
+      handlePreviewMessage(event, context, progressNodes);
     });
     socket.addEventListener("error", () => {
       settle(null);

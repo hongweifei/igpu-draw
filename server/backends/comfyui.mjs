@@ -467,9 +467,19 @@ async function cleanupTransientPrompt(promptId, images, context) {
   await deleteComfyHistory(BASE, promptId);
 }
 
+function samplerNodeIds(workflow) {
+  return new Set(
+    Object.entries(workflow)
+      .filter(([, node]) => {
+        const type = typeof node?.class_type === "string" ? node.class_type : "";
+        return /Sampler/i.test(type) && !/Select$/i.test(type);
+      })
+      .map(([nodeId]) => String(nodeId)),
+  );
+}
+
 // 提交工作流并等待完成，返回图片的 base64 列表。
-async function runWorkflow(template, values, context, clientId) {
-  const workflow = buildWorkflow(template, values);
+async function runWorkflow(workflow, context, clientId) {
   if (context.cancelled) {
     throw new Error("作业已取消");
   }
@@ -569,11 +579,12 @@ export async function generate(preset, options, context) {
       uploads.push(uploaded);
       values.maskImage = uploaded.name;
     }
+    const workflow = buildWorkflow(template, values);
     previewSocket = options.preview === true
-      ? await openPreviewSocket(clientId, context)
+      ? await openPreviewSocket(clientId, context, samplerNodeIds(workflow))
       : null;
     context.progress({ stage: "sampling", completed: 0, total: options.steps, detail: "等待采样" });
-    const images = await runWorkflow(template, values, context, clientId);
+    const images = await runWorkflow(workflow, context, clientId);
     if (images.length === 0) {
       throw new Error("ComfyUI 没有返回图片");
     }

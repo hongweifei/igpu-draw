@@ -49,6 +49,16 @@ export function applyRocmNinodes(workflow) {
       changed = true;
     } else if (node.class_type === "VAEDecode") {
       node.class_type = "ROCmVAEDecode";
+      node.inputs ??= {};
+      if (!Object.hasOwn(node.inputs, "tile_size")) {
+        node.inputs.tile_size = 768;
+      }
+      if (!Object.hasOwn(node.inputs, "overlap")) {
+        node.inputs.overlap = 96;
+      }
+      if (!Object.hasOwn(node.inputs, "use_rocm_optimizations")) {
+        node.inputs.use_rocm_optimizations = true;
+      }
       changed = true;
     }
   }
