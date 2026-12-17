@@ -54,18 +54,6 @@ function pluginTarget(home, backend) {
   return path.join(home, "custom_nodes", backend === "amd" ? "ComfyUI-nunchaku-rocm" : "ComfyUI-nunchaku");
 }
 
-function compareVersion(left, right) {
-  const a = left.split(".").map((part) => Number.parseInt(part, 10) || 0);
-  const b = right.split(".").map((part) => Number.parseInt(part, 10) || 0);
-  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
-    const difference = (a[index] ?? 0) - (b[index] ?? 0);
-    if (difference !== 0) {
-      return difference;
-    }
-  }
-  return 0;
-}
-
 function platformTag() {
   if (process.platform === "win32") {
     return "win_amd64";
@@ -88,6 +76,22 @@ function cudaOf(torch) {
   return digits.length >= 3
     ? `${Number(digits.slice(0, -1))}.${Number(digits.slice(-1))}`
     : `${Number(digits)}.0`;
+}
+
+function torchMinorOf(version) {
+  const match = /^(\d+)\.(\d+)/.exec(String(version));
+  return match === null ? "" : `${Number(match[1])}.${Number(match[2])}`;
+}
+
+function wheelRequirementOf(version) {
+  const match = /\+cu(\d+)(?:\.(\d+))?torch(\d+\.\d+)/i.exec(String(version));
+  if (match === null) {
+    return null;
+  }
+  return {
+    cuda: `${Number(match[1])}.${Number(match[2] ?? 0)}`,
+    torch: match[3],
+  };
 }
 
 async function wheelFor(config, python, torch, pythonVersionValue) {
@@ -113,10 +117,11 @@ async function wheelFor(config, python, torch, pythonVersionValue) {
     throw new Error(`读取 Nunchaku ${version} 发布资源失败：HTTP ${response.status}`);
   }
   const release = await response.json();
-  const installedTorch = torch.split("+")[0].split(".").slice(0, 2).join(".");
+  const installedTorch = torchMinorOf(torch);
   const installedCuda = cudaOf(torch);
   const suffix = `-${pythonVersionValue}-${pythonVersionValue}-${platform}.whl`;
   const candidates = [];
+  const available = new Set();
   for (const asset of release.assets ?? []) {
     const name = asset.name;
     if (typeof name !== "string" || !name.endsWith(suffix)) {
@@ -127,8 +132,12 @@ async function wheelFor(config, python, torch, pythonVersionValue) {
       continue;
     }
     const cuda = `${Number(match[1])}.${Number(match[2] ?? 0)}`;
-    const assetTorch = `${match[3]}.${match[4]}`;
-    if (compareVersion(assetTorch, installedTorch) > 0) {
+    const assetTorch = `${Number(match[3])}.${Number(match[4])}`;
+    available.add(`torch${assetTorch}/cu${cuda}`);
+    if (assetTorch !== installedTorch) {
+      continue;
+    }
+    if (installedCuda !== null && cuda !== installedCuda) {
       continue;
     }
     const digest = typeof asset.digest === "string" && asset.digest.startsWith("sha256:")
@@ -140,18 +149,14 @@ async function wheelFor(config, python, torch, pythonVersionValue) {
       sha256: digest,
       torch: assetTorch,
       cuda,
-      cudaMatch: installedCuda !== null && cuda === installedCuda ? 1 : 0,
     });
   }
-  candidates.sort((left, right) => {
-    if (left.cudaMatch !== right.cudaMatch) {
-      return right.cudaMatch - left.cudaMatch;
-    }
-    return compareVersion(right.torch, left.torch) || compareVersion(right.cuda, left.cuda);
-  });
   const selected = candidates[0];
   if (selected === undefined) {
-    throw new Error(`没有与 PyTorch ${torch}、Python ${pythonVersionValue} 和 ${platform} 匹配的 Nunchaku wheel`);
+    const combos = [...available].sort().join(", ") || "无";
+    throw new Error(
+      `没有与当前 PyTorch ${torch}、Python ${pythonVersionValue} 和 ${platform} 精确匹配的 Nunchaku wheel（可用组合：${combos}）。Nunchaku 二进制扩展必须与 PyTorch 次版本和 CUDA 版本一致，请安装匹配的 PyTorch 或升级 Nunchaku。`,
+    );
   }
   return {
     version,
@@ -205,6 +210,21 @@ export async function nunchakuStatus() {
   const runtime = await comfyui.runtime();
   const hardware = hardwareProfile();
   const supported = backend === "amd" || backend === "nvidia";
+  const torch = typeof info.torch === "string" ? info.torch : "";
+  const requirement = backend === "nvidia" ? wheelRequirementOf(version) : null;
+  let runtimeCompatible = true;
+  let runtimeIssue = "";
+  if (requirement !== null && torch !== "") {
+    const installedTorch = torchMinorOf(torch);
+    const installedCuda = cudaOf(torch);
+    if (
+      requirement.torch !== installedTorch
+      || (installedCuda !== null && requirement.cuda !== installedCuda)
+    ) {
+      runtimeCompatible = false;
+      runtimeIssue = `Nunchaku ${version} 需要 PyTorch ${requirement.torch} / CUDA ${requirement.cuda}，当前为 PyTorch ${torch}；请更换匹配的 PyTorch 或 Nunchaku 版本`;
+    }
+  }
   return {
     comfyuiHome: home,
     comfyuiRunning: runtime.running,
@@ -214,7 +234,9 @@ export async function nunchakuStatus() {
     backendVersion: typeof version === "string" ? version : "",
     backend,
     backendLabel: backend === "amd" ? "AMD ROCm" : backend === "nvidia" ? "NVIDIA CUDA" : "未检测到 GPU 后端",
-    torch: typeof info.torch === "string" ? info.torch : "",
+    torch,
+    runtimeCompatible,
+    runtimeIssue,
     python,
     supported,
     reason: supported

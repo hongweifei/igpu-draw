@@ -103,7 +103,9 @@ function entryStatusText(entry, availability, installed, install) {
 }
 
 function nunchakuEntryView(entry, status) {
-  const installed = status.pluginInstalled === true && status.backendInstalled === true;
+  const compatibilityIssue = typeof status.runtimeIssue === "string" ? status.runtimeIssue : "";
+  const compatible = status.runtimeCompatible !== false;
+  const installed = compatible && status.pluginInstalled === true && status.backendInstalled === true;
   const supported = status.supported === true;
   const version = typeof status.backendVersion === "string" ? status.backendVersion : "";
   const backend = typeof status.backendLabel === "string" ? status.backendLabel : "";
@@ -116,16 +118,19 @@ function nunchakuEntryView(entry, status) {
     installable: entry.installable,
     supported,
     installed,
-    blocked: false,
-    reason: supported ? "" : status.reason ?? "",
-    manualInstruction: supported ? "" : status.reason ?? "",
+    blocked: !compatible,
+    compatibilityIssue,
+    reason: compatible ? (supported ? "" : status.reason ?? "") : compatibilityIssue,
+    manualInstruction: !compatible || supported ? "" : status.reason ?? "",
     prerequisite: null,
     install: status.install ?? idleInstallState(),
     status: installed
       ? ["已安装", version === "" ? "" : `Nunchaku ${version}`, backend].filter((value) => value !== "").join(" · ")
-      : supported
-        ? "可安装"
-        : `不支持：${status.reason ?? "当前环境不支持 Nunchaku"}`,
+      : !compatible
+        ? `运行时不兼容：${compatibilityIssue}`
+        : supported
+          ? "可安装"
+          : `不支持：${status.reason ?? "当前环境不支持 Nunchaku"}`,
   };
 }
 

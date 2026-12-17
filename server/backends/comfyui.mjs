@@ -31,6 +31,7 @@ import { openPreviewSocket } from "./comfyui-preview.mjs";
 import { buildWorkflow, outputImages } from "./comfyui-workflow.mjs";
 import { extensionById } from "../models/comfyui/extensions/catalog.mjs";
 import { extensionLaunchEnv } from "../models/comfyui/extensions/runtime.mjs";
+import { applyNunchakuCompatibility } from "../models/comfyui/nunchaku-compat.mjs";
 
 export const channel = "comfyui";
 export const engineId = "comfyui";
@@ -47,8 +48,26 @@ function readLaunchConfig() {
   return runtimeSettings().comfyui;
 }
 
-function launchArgs(backend) {
+function hasNunchakuPlugin(home) {
+  if (home === "" || !existsSync(path.join(home, "custom_nodes"))) {
+    return false;
+  }
+  return [
+    "ComfyUI-nunchaku",
+    "comfyui-nunchaku",
+    "nunchaku_nodes",
+    "ComfyUI-nunchaku-rocm",
+    "comfyui-nunchaku-rocm",
+    "nunchaku_rocm_nodes",
+  ].some((name) => existsSync(path.join(home, "custom_nodes", name, "__init__.py")));
+}
+
+function launchArgs(backend, home) {
   const args = ["main.py", "--port", String(PORT), "--enable-manager", "--preview-method", "auto"];
+  if (hasNunchakuPlugin(home)) {
+    // Nunchaku 节点在加载阶段直接读取线性层权重；DynamicVRAM 的惰性权重会使其崩溃。
+    args.push("--disable-dynamic-vram");
+  }
   const attention = resolvedAttention(backend);
   if (attention === "ck") {
     args.push("--use-ck-attention");
@@ -281,12 +300,13 @@ export async function ensure(context = null) {
     return existing;
   }
   const home = engineHome(engineId);
+  applyNunchakuCompatibility(home);
   const backend = torchBackend(home);
   mkdirSync(path.dirname(LOG_FILE), { recursive: true });
   const log = openSync(LOG_FILE, "w");
   serverProcess = spawn(
     pythonExecutable(home),
-    launchArgs(backend),
+    launchArgs(backend, home),
     {
       cwd: home,
       env: launchEnv(backend, home),

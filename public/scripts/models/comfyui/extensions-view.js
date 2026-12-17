@@ -18,6 +18,9 @@ function badgeFor(entry) {
   if (entry.installed === true) {
     return ["已安装", "ready"];
   }
+  if (typeof entry.compatibilityIssue === "string" && entry.compatibilityIssue !== "") {
+    return ["不兼容", "missing"];
+  }
   if (entry.supported !== true || entry.blocked === true) {
     return ["不支持", "missing"];
   }
