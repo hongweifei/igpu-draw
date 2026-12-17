@@ -21,6 +21,7 @@ import { MODEL_EXTENSIONS, modelRoots } from "../models/roots.mjs";
 import { walkModelFiles } from "../models/scan-sync.mjs";
 import { sourceForPath } from "../models/sources.mjs";
 import { MODEL_PROFILES } from "../models/model-profiles.mjs";
+import { listWorkflows, workflowDetail } from "./index.mjs";
 
 export const WORKFLOW_MODE_LABELS = {
   generations: "文生图",
@@ -1116,6 +1117,135 @@ function buildConfigRecord(definition, index) {
   return { view, definition };
 }
 
+function userWorkflowModes(detail) {
+  const meta = detail.meta ?? {};
+  const inferred = [];
+  if (meta.mask !== undefined) {
+    inferred.push("inpaint");
+  } else if (meta.image !== undefined) {
+    inferred.push("edits");
+  } else {
+    inferred.push("generations");
+  }
+  const declared = Array.isArray(detail.metadata?.modes) ? detail.metadata.modes : [];
+  const supported = inferred.filter((mode) => declared.includes(mode));
+  return supported.length > 0 ? supported : inferred;
+}
+
+function buildUserWorkflowRecord(detail, index) {
+  const info = detail.metadata ?? {};
+  const modes = userWorkflowModes(detail);
+  const primaryMode = modes[0];
+  const workflows = Object.fromEntries(modes.map((mode) => [mode, detail.name]));
+  const supportsReference = modes.includes("edits");
+  const supportsInpaint = modes.includes("inpaint");
+  const view = buildViewTemplate({
+    id: `user-workflow:${detail.name}`,
+    title: info.title || detail.name,
+    family: info.family || "我的工作流",
+    channel: info.channel || "comfyui",
+    kind: "workflow",
+    mode: primaryMode,
+    modes,
+    description: info.description || "我的自定义 ComfyUI API 工作流。",
+    tags: ["我的工作流", info.family, ...(Array.isArray(info.tags) ? info.tags : [])].filter(Boolean),
+    workflow: detail.name,
+    workflows,
+    defaults: {},
+    capabilities: {
+      referenceLimit: supportsReference || supportsInpaint ? 1 : 0,
+      supportsReference,
+      supportsMask: supportsInpaint,
+      supportsInpaint,
+      requiresReference: false,
+      upscale: false,
+      loraLimit: 8,
+      promptRequired: true,
+    },
+    requirements: [],
+    availability: availabilityReady({
+      label: "我的工作流",
+      message: info.description || "自定义工作流，可在模型编辑中选择模型文件后保存。",
+      actions: [],
+    }),
+    order: 9000 + index,
+  });
+  view.builtin = false;
+  view.source = "user";
+  return { view, userWorkflow: detail };
+}
+
+function buildUserWorkflowApply(detail, template, mode) {
+  const info = detail.metadata ?? {};
+  const meta = detail.meta ?? {};
+  const name = detail.name;
+  const label = info.title || name;
+  const draft = {
+    label,
+    channel: "comfyui",
+    family: info.family || label,
+    note: `由我的工作流创建：${label}`,
+    promptStyle: "natural",
+    steps: 20,
+    cfgScale: 4,
+    width: 1024,
+    height: 1024,
+    sizeMultiple: 16,
+    minSize: 64,
+    maxSize: 2048,
+    config: {},
+    guide: {
+      title: "我的工作流说明",
+      detail: [
+        info.description || "",
+        "请确认模型文件与各模式使用的工作流后保存；保存后即可在生成页选择该模型。",
+      ].filter(Boolean).join(" "),
+    },
+  };
+  const hasCheckpoint = meta.checkpoint !== undefined;
+  const hasComponents = meta.unet !== undefined && meta.clip !== undefined && meta.vae !== undefined;
+  if (hasCheckpoint) {
+    draft.config = {
+      checkpoint: "",
+      textToImage: mode === "generations" ? name : "checkpoint-text-to-image.json",
+      referenceEdit: mode === "edits" ? name : "checkpoint-image-to-image.json",
+      inpaint: mode === "inpaint" ? name : "checkpoint-inpaint.json",
+    };
+  } else if (hasComponents) {
+    draft.config = {
+      unet: "",
+      clip: "",
+      vae: "",
+      textToImage: mode === "generations" ? name : "component-latent-text-to-image.json",
+      referenceEdit: mode === "edits" ? name : "component-image-to-image.json",
+      inpaint: mode === "inpaint" ? name : "component-inpaint.json",
+    };
+  } else {
+    draft.config = {
+      workflowOnly: true,
+      textToImage: name,
+    };
+    if (mode === "edits") {
+      draft.config.referenceEdit = name;
+    }
+    if (mode === "inpaint") {
+      draft.config.inpaint = name;
+    }
+  }
+  return {
+    template,
+    action: "custom-draft",
+    available: true,
+    presetId: null,
+    mode,
+    defaults: template.defaults,
+    capabilities: template.capabilities,
+    availability: template.availability,
+    draft,
+    message: template.availability.message,
+  };
+}
+
 function buildAllRecords(view) {
   const roots = modelRoots();
   const rootMap = new Map(roots.map((root) => [root.id, root]));
@@ -1126,6 +1256,20 @@ function buildAllRecords(view) {
   const records = [];
   const comfyContext = { roots, rootMap };
   records.push(...buildComfyRecords(comfyContext));
+  let userWorkflowIndex = 0;
+  for (const item of listWorkflows()) {
+    if (item.source !== "user" || item.valid !== true) {
+      continue;
+    }
+    try {
+      const detail = workflowDetail(item.name);
+      const record = buildUserWorkflowRecord(detail, userWorkflowIndex);
+      records.push(record);
+      userWorkflowIndex += 1;
+    } catch {
+      // 损坏的用户工作流只在“我的工作流”中提示，不进入模板画廊。
+    }
+  }
 
   let index = 0;
   const seenPresetIds = new Set();
@@ -1350,6 +1494,9 @@ export async function applyWorkflowTemplate(id, requestedMode = null) {
   const mode = requestedMode ?? template.mode;
   if (!template.modes.includes(mode)) {
     throw new Error(`模板「${template.title}」不支持该生成模式`);
+  }
+  if (record.userWorkflow !== undefined) {
+    return buildUserWorkflowApply(record.userWorkflow, template, mode);
   }
   if (template.kind === "preset") {
     return {

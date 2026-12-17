@@ -143,6 +143,38 @@ function buildTemplateCard(template, selection, handlers) {
   });
   useButton.dataset.templateUse = template.id;
   actions.append(useButton);
+  if (template.kind === "workflow" && typeof template.workflow === "string" && template.workflow !== "") {
+    const isUserWorkflow = template.source === "user";
+    const editButton = makeButton(
+      isUserWorkflow ? "编辑工作流" : "复制并编辑",
+      "ghost small workflow-template-edit",
+      async () => {
+        if (editButton.disabled) {
+          return;
+        }
+        editButton.disabled = true;
+        try {
+          const workflowName = template.workflows?.[selection.mode] ?? template.workflow;
+          if (isUserWorkflow) {
+            await handlers.onEditWorkflow?.(template, selection.mode, workflowName);
+          } else {
+            await handlers.onCopyEdit?.(template, selection.mode, workflowName);
+          }
+        } finally {
+          if (editButton.isConnected) {
+            editButton.disabled = false;
+          }
+        }
+      },
+    );
+    editButton.dataset.templateCopyEdit = template.id;
+    if (isUserWorkflow) {
+      editButton.title = "在编辑器中修改这个工作流";
+    } else {
+      editButton.title = "复制为我的工作流并打开编辑器";
+    }
+    actions.append(editButton);
+  }
   if (template.kind === "workflow") {
     actions.append(create("span", "workflow-template-action-note", "带入模型、工作流与默认参数"));
   } else if (template.kind === "preset") {
@@ -181,9 +213,10 @@ function templateSearchText(template) {
     template.description,
     ...(template.tags ?? []),
     ...(template.modes ?? []).map((mode) => templateModeLabel(template, mode)),
-    template.presetId ?? "",
-    ...(template.workflows ? Object.values(template.workflows) : []),
-  ].filter((value) => typeof value === "string" && value !== "").join(" ").toLowerCase();
+     template.presetId ?? "",
+     template.source === "user" ? "我的工作流" : "",
+     ...(template.workflows ? Object.values(template.workflows) : []),
+   ].filter((value) => typeof value === "string" && value !== "").join(" ").toLowerCase();
 }
 
 export function buildTemplatesSection(templates, handlers) {
@@ -199,7 +232,7 @@ export function buildTemplatesSection(templates, handlers) {
     create(
       "p",
       "hint",
-      "覆盖 ComfyUI 工作流与各推理通道的内置模型。先选择模式，再点击「使用模板」，自动带入模型、模式与推荐参数。",
+      "覆盖 ComfyUI 工作流、各推理通道的内置模型与我的工作流。先选择模式，再点击「使用模板」自动带入模型与参数；自己的模型没有专属模板时，可从通用模板开始。",
     ),
   );
   const resultCount = create("span", "workflow-filter-count");

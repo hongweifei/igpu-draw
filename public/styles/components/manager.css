@@ -1397,3 +1397,73 @@
 }
 
 
+
+/* 自定义模型内联工作流选择与创建编辑 ------------------------------------ */
+
+.workflow-field {
+  gap: 4px;
+}
+
+.workflow-field > input {
+  width: 100%;
+  min-width: 0;
+}
+
+.workflow-field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workflow-field-actions .ghost {
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
+}
+
+.workflow-field-hint {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.workflow-selector-grid {
+  align-items: start;
+}
+
+.workflow-selector-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.workflow-selector-hint.warn {
+  background: var(--warn-soft);
+  border-color: color-mix(in srgb, var(--warn) 30%, transparent);
+}
+
+.workflow-selector-hint-copy {
+  min-width: 0;
+}
+
+.workflow-selector-hint p {
+  margin: 0;
+}
+
+.workflow-selector-hint .hint {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .workflow-field-actions .ghost {
+    min-height: var(--tap, 40px);
+  }
+}

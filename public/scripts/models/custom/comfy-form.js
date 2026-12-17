@@ -1,4 +1,5 @@
-// 自定义模型的 ComfyUI 通道配置：接入方式、检查点/组件/工作流字段与加速扩展选项。
+// 自定义模型的 ComfyUI 通道配置：接入方式、检查点/组件/工作流字段、内联工作流创建编辑与加速扩展选项。
+
 import { postJson } from "../../core/api.js";
 import { setStatus } from "../../core/dom.js";
 import { isAdmin } from "../../core/session.js";
@@ -6,6 +7,7 @@ import { showToast } from "../../core/toast.js";
 import { create, makeButton } from "../../core/ui.js";
 import { setView } from "../../core/views.js";
 import { closeSettings } from "../../settings/index.js";
+import { openWorkflowEditor } from "../../workflows/editor.js";
 import {
   customCheckbox,
   customSelect,
@@ -15,39 +17,28 @@ import {
 } from "../form.js";
 import { closeModelEditor, componentTextWorkflow } from "../shared.js";
 import { modelState } from "../state.js";
+import { refreshCustomWorkflows } from "./data.js";
 
 export function buildComfyFields(form, source, config, { componentMode, workflowMode }) {
   const comfy = create("fieldset", "custom-channel");
   comfy.append(create("legend", "", "ComfyUI"));
   const companionGroups = Array.isArray(source?.companions?.groups) ? source.companions.groups : [];
-  const workflowItems = (modelState.customView?.workflowItems ?? []).filter((item) => item.valid === true);
-  const workflowOptions = (bindings) => workflowItems
-    .filter((item) => bindings.every((binding) => (item.bindings?.bindings ?? []).includes(binding)))
-    .map((item) => ({ value: item.name, label: item.name }));
-  const componentWorkflowItems = workflowItems.filter((item) =>
-    ["UNet", "CLIP", "VAE"].every((binding) => (item.bindings?.bindings ?? []).includes(binding)));
-  const toWorkflowOptions = (items) => items.map((item) => ({ value: item.name, label: item.name }));
-  const componentWorkflows = toWorkflowOptions(componentWorkflowItems);
-  const textWorkflowOptions = toWorkflowOptions(componentWorkflowItems.filter((item) => {
-    const bindings = item.bindings?.bindings ?? [];
-    return !bindings.includes("参考图") && !bindings.includes("蒙版");
-  }));
-  const referenceWorkflowOptions = toWorkflowOptions(componentWorkflowItems.filter((item) => {
-    const bindings = item.bindings?.bindings ?? [];
-    return bindings.includes("参考图") && !bindings.includes("蒙版");
-  }));
+  let currentWorkflowItems = (modelState.customView?.workflowItems ?? []).filter((item) => item.valid === true);
+
   const initialMode = config.workflowOnly === true
     ? "workflow"
     : config.checkpoint !== undefined || source?.channel !== "comfyui" ? "checkpoint" : "components";
   const mode = customSelect("接入方式", "comfyMode", initialMode, [
-    ["checkpoint", "检查点 · 使用通用工作流"],
+    ["checkpoint", "检查点 · 使用工作流"],
     ["components", "组件 · UNet / CLIP / VAE + 工作流"],
     ["workflow", "工作流 · 直接运行完整 API 工作流"],
   ]);
   if (componentMode || workflowMode) {
     mode.hidden = true;
   }
+  const modeSelect = mode.querySelector("select");
   comfy.append(mode);
+
   const matchSection = create("div", "comfy-attach-match");
   let templateSelect = null;
   if (companionGroups.length > 1) {
@@ -67,6 +58,20 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
   const companionActions = create("div", "comfy-attach-actions");
   matchSection.append(matchStatus, companionActions);
   comfy.append(matchSection);
+
+  const isCheckpointInitial = config.checkpoint !== undefined || source?.channel !== "comfyui";
+  const preferredComponentText = componentTextWorkflow(source?.templateLatentType);
+  const componentTextDefault = preferredComponentText !== ""
+    && currentWorkflowItems.some((item) => item.name === preferredComponentText)
+    ? preferredComponentText
+    : "component-latent-text-to-image.json";
+  const defaultTextToImage = config.textToImage
+    ?? (isCheckpointInitial ? "checkpoint-text-to-image.json" : componentTextDefault);
+  const defaultReferenceEdit = config.referenceEdit
+    ?? (isCheckpointInitial ? "checkpoint-image-to-image.json" : "component-image-to-image.json");
+  const defaultInpaint = config.inpaint
+    ?? (isCheckpointInitial ? "checkpoint-inpaint.json" : "component-inpaint.json");
+
   const checkpoints = fileField(
     "检查点",
     "checkpoint",
@@ -74,26 +79,254 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
     modelFileOptions("comfyui", "checkpoints", true),
     "checkpoints 下的加载器名称，例如 ponyDiffusionV6XL.safetensors",
   );
-  const defaultInpaint = config.inpaint
-    ?? (config.checkpoint !== undefined ? "checkpoint-inpaint.json" : "component-inpaint.json");
-  const inpaint = fileField(
-    "局部重绘工作流",
-    "inpaint",
-    defaultInpaint,
-    workflowOptions(["蒙版"]).length > 0 ? workflowOptions(["蒙版"]) : workflowItems.map((item) => ({ value: item.name, label: item.name })),
-    "可选；检查点默认使用通用蒙版工作流，组件默认使用通用组件蒙版工作流",
-  );
-  const recommendedTextWorkflow = textWorkflowOptions.find(
-    (option) => option.value === componentTextWorkflow(source?.templateLatentType),
-  )?.value;
-  const defaultTextToImage = config.textToImage
-    ?? recommendedTextWorkflow
-    ?? (textWorkflowOptions.some((option) => option.value === "component-latent-text-to-image.json")
-      ? "component-latent-text-to-image.json"
-      : textWorkflowOptions.find((option) => option.value.endsWith("-text-to-image.json"))?.value)
-    ?? "";
-  const defaultReferenceEdit = config.referenceEdit
-    ?? (config.checkpoint !== undefined ? "" : "component-image-to-image.json");
+
+  const workflowFieldRefs = [];
+  const workflowFieldObjects = new Map();
+
+  function workflowOptionLabel(item) {
+    const title = item.metadata?.title;
+    return typeof title === "string" && title !== "" && title !== item.name
+      ? `${item.name} — ${title}`
+      : item.name;
+  }
+
+  function workflowOptionsForMode(modeValue) {
+    const score = (item) => {
+      const bindings = item.bindings?.bindings ?? [];
+      if (modeValue === "components") {
+        return ["UNet", "CLIP", "VAE"].every((binding) => bindings.includes(binding))
+          ? 0
+          : bindings.includes("检查点")
+            ? 2
+            : 1;
+      }
+      if (modeValue === "checkpoint") {
+        return bindings.includes("检查点") ? 0 : 1;
+      }
+      return 0;
+    };
+    return currentWorkflowItems
+      .map((item, index) => ({ item, index, score: score(item) }))
+      .sort((left, right) => left.score - right.score || left.index - right.index)
+      .map(({ item }) => ({ value: item.name, label: workflowOptionLabel(item) }));
+  }
+
+  function defaultsForMode(modeValue) {
+    if (modeValue === "checkpoint") {
+      return {
+        textToImage: "checkpoint-text-to-image.json",
+        referenceEdit: "checkpoint-image-to-image.json",
+        inpaint: "checkpoint-inpaint.json",
+      };
+    }
+    if (modeValue === "components") {
+      const componentText = preferredComponentText !== ""
+        && currentWorkflowItems.some((item) => item.name === preferredComponentText)
+        ? preferredComponentText
+        : "component-latent-text-to-image.json";
+      return {
+        textToImage: componentText,
+        referenceEdit: "component-image-to-image.json",
+        inpaint: "component-inpaint.json",
+      };
+    }
+    return { textToImage: "", referenceEdit: "", inpaint: "" };
+  }
+
+  function scaffoldForField(fieldName) {
+    const modeValue = modeSelect.value;
+    const lower = String(fieldName ?? "").toLowerCase();
+    const component = modeValue !== "checkpoint";
+    if (lower.includes("inpaint")) {
+      return component ? "component-inpaint" : "checkpoint-inpaint";
+    }
+    if (lower.includes("reference")) {
+      return component ? "component-image-to-image" : "checkpoint-image-to-image";
+    }
+    return component ? "component-latent-text-to-image" : "checkpoint-text-to-image";
+  }
+
+  function createWorkflowField({ label, name, value, placeholder = "", hint = "" }) {
+    const id = `custom-workflow-${++modelState.customFieldSeq}`;
+    const wrapper = create("div", "field workflow-field");
+    const labelNode = create("label", "field-label", label);
+    labelNode.htmlFor = id;
+    const input = create("input");
+    input.type = "text";
+    input.id = id;
+    input.name = name;
+    input.value = value ?? "";
+    input.placeholder = placeholder;
+    input.setAttribute("list", `${id}-list`);
+    const list = create("datalist");
+    list.id = `${id}-list`;
+    const hintNode = create("span", "hint workflow-field-hint", hint);
+    const actions = create("div", "workflow-field-actions");
+    const createButton = makeButton("新建工作流", "ghost tiny", () => {
+      void createNewWorkflowForField(ref);
+    });
+    const editButton = makeButton("编辑当前工作流", "ghost tiny", () => {
+      void editCurrentWorkflowForField(ref);
+    });
+    actions.append(createButton, editButton);
+    wrapper.append(labelNode, input, list, hintNode, actions);
+    const ref = {
+      name,
+      wrapper,
+      input,
+      list,
+      hintNode,
+      defaultHint: hint,
+      createButton,
+      editButton,
+      setOptions(options) {
+        list.replaceChildren();
+        for (const option of options) {
+          const node = create("option");
+          node.value = option.value;
+          node.label = option.label;
+          list.append(node);
+        }
+      },
+    };
+    input.addEventListener("change", () => {
+      updateWorkflowFieldHint(ref);
+    });
+    workflowFieldRefs.push(ref);
+    workflowFieldObjects.set(name, ref);
+    return ref;
+  }
+
+  function updateWorkflowFieldHint(ref) {
+    const selected = ref.input.value.trim();
+    const item = currentWorkflowItems.find((candidate) => candidate.name === selected);
+    if (item === undefined) {
+      ref.hintNode.textContent = ref.defaultHint;
+      return;
+    }
+    const parts = [];
+    if (item.source === "builtin") {
+      parts.push("内置工作流（编辑时会复制为我的工作流）");
+    }
+    const title = item.metadata?.title;
+    if (typeof title === "string" && title !== "" && title !== item.name) {
+      parts.push(`标题：${title}`);
+    }
+    const bindings = item.bindings?.bindings ?? [];
+    if (bindings.length > 0) {
+      parts.push(`绑定：${bindings.join(" · ")}`);
+    }
+    ref.hintNode.textContent = parts.length > 0
+      ? `${ref.defaultHint ? `${ref.defaultHint}；` : ""}${parts.join("；")}`
+      : ref.defaultHint;
+  }
+
+  function refreshWorkflowFieldOptions() {
+    const options = workflowOptionsForMode(modeSelect.value);
+    for (const ref of workflowFieldRefs) {
+      ref.setOptions(options);
+      updateWorkflowFieldHint(ref);
+    }
+    renderWorkflowHint();
+    updateWorkflowOnlyNote();
+  }
+
+  async function refreshAfterWorkflowSave() {
+    try {
+      await refreshCustomWorkflows();
+    } catch {
+      // 刷新失败时保留当前列表，编辑器的保存结果已经写入服务端。
+    }
+    currentWorkflowItems = (modelState.customView?.workflowItems ?? []).filter((item) => item.valid === true);
+    refreshWorkflowFieldOptions();
+  }
+
+  async function createNewWorkflowForField(targetRef, scaffoldOverride = null) {
+    const scaffoldId = scaffoldOverride ?? scaffoldForField(targetRef?.name);
+    try {
+      const saved = await openWorkflowEditor({
+        mode: "create",
+        scaffoldId,
+        admin: isAdmin(),
+      });
+      if (saved === null || saved === undefined) {
+        return;
+      }
+      await refreshAfterWorkflowSave();
+      if (targetRef !== null && targetRef !== undefined) {
+        targetRef.input.value = saved.name;
+        updateWorkflowFieldHint(targetRef);
+        targetRef.input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      setStatus("已创建工作流并选中", saved.name);
+      showToast("已创建工作流", { detail: `${saved.metadata?.title ?? saved.name}（${saved.name}）`, kind: "success" });
+    } catch (error) {
+      setStatus("无法创建工作流", error.message);
+      showToast("无法创建工作流", { detail: error.message, kind: "error" });
+    }
+  }
+
+  async function editCurrentWorkflowForField(targetRef) {
+    const name = targetRef.input.value.trim();
+    if (name === "") {
+      setStatus("请先在输入框选择工作流，或点击「新建工作流」", targetRef.name);
+      targetRef.input.focus();
+      return;
+    }
+    const item = currentWorkflowItems.find((candidate) => candidate.name === name);
+    if (item === undefined) {
+      setStatus("当前工作流不存在，请从列表选择或新建", name);
+      targetRef.input.focus();
+      return;
+    }
+    const wasBuiltin = item.source === "builtin";
+    try {
+      const saved = await openWorkflowEditor({
+        mode: "edit",
+        name,
+        admin: isAdmin(),
+      });
+      if (saved === null || saved === undefined) {
+        return;
+      }
+      await refreshAfterWorkflowSave();
+      targetRef.input.value = saved.name;
+      updateWorkflowFieldHint(targetRef);
+      targetRef.input.dispatchEvent(new Event("change", { bubbles: true }));
+      if (wasBuiltin && saved.name !== name) {
+        setStatus("已复制内置工作流并选中", saved.name);
+        showToast("内置工作流已复制为我的工作流", { detail: saved.name, kind: "success" });
+      } else {
+        setStatus("工作流已更新", saved.name);
+      }
+    } catch (error) {
+      setStatus("无法编辑工作流", error.message);
+      showToast("无法编辑工作流", { detail: error.message, kind: "error" });
+    }
+  }
+
+  const textToImageRef = createWorkflowField({
+    label: "文生图工作流（API JSON）",
+    name: "textToImage",
+    value: defaultTextToImage,
+    placeholder: "选择或新建 API 工作流",
+    hint: "通用工作流会自动填入；也可以选择任意自定义 API 工作流",
+  });
+  const referenceEditRef = createWorkflowField({
+    label: "参考图工作流（可选）",
+    name: "referenceEdit",
+    value: defaultReferenceEdit,
+    placeholder: "选择参考图编辑工作流",
+    hint: "用于图生图 / 参考图编辑；留空时使用默认通用工作流",
+  });
+  const inpaintRef = createWorkflowField({
+    label: "局部重绘工作流（可选）",
+    name: "inpaint",
+    value: defaultInpaint,
+    placeholder: "选择蒙版局部重绘工作流",
+    hint: "用于局部重绘；检查点默认使用通用蒙版工作流",
+  });
+
   const components = create("div", "custom-channel-grid");
   components.append(
     fileField("扩散模型（UNet）", "comfyUnet", config.unet ?? "", modelFileOptions("comfyui", "diffusion_models", true), "diffusion_models 下的加载器名称"),
@@ -101,67 +334,128 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
     fileField("第二文本编码器（CLIP 2）", "comfyClip2", config.clip2 ?? "", modelFileOptions("comfyui", "text_encoders", true), "FLUX.1 等双文本编码器模型填写；单 CLIP 模型留空"),
     textField("CLIP 类型", "comfyClipType", config.clipType ?? "", "例如 lumina2、flux2、moss_image"),
     fileField("VAE", "comfyVae", config.vae ?? "", modelFileOptions("comfyui", "vae", true), "vae 下的加载器名称"),
-    fileField("文生图工作流（API JSON）", "textToImage", defaultTextToImage, textWorkflowOptions, "通用组件工作流会自动填入；也可以导入 ComfyUI 导出的 API 格式 JSON"),
-    fileField("参考图工作流", "referenceEdit", defaultReferenceEdit, referenceWorkflowOptions, "可选；通用组件图生图工作流会直接使用"),
   );
-  const workflowHint = componentWorkflows.length === 0
-    ? (() => {
-      const box = create("div", "comfy-attach-warning");
-      box.append(create(
+
+  const workflowGrid = create("div", "custom-channel-grid workflow-selector-grid");
+  workflowGrid.append(textToImageRef.wrapper, referenceEditRef.wrapper, inpaintRef.wrapper);
+
+  const workflowHint = create("div", "workflow-selector-hint");
+  const workflowHintCopy = create("div", "workflow-selector-hint-copy");
+  const workflowHintActions = create("div", "workflow-field-actions");
+  workflowHint.append(workflowHintCopy, workflowHintActions);
+
+  function componentWorkflowCount() {
+    return currentWorkflowItems.filter((item) =>
+      ["UNet", "CLIP", "VAE"].every((binding) => (item.bindings?.bindings ?? []).includes(binding))).length;
+  }
+
+  function renderWorkflowHint() {
+    if (workflowHintCopy === null || workflowHintActions === null) {
+      return;
+    }
+    workflowHintCopy.replaceChildren();
+    workflowHintActions.replaceChildren();
+    const modeValue = modeSelect.value;
+    if (modeValue === "workflow") {
+      return;
+    }
+    const checkpoint = modeValue === "checkpoint";
+    if (currentWorkflowItems.length === 0) {
+      workflowHint.classList.add("warn");
+      workflowHintCopy.append(create(
         "p",
         "hint",
-        "没有识别到包含 UNet、CLIP、VAE 绑定的 API 工作流。请在 ComfyUI 中打开目标模板，使用「导出（API）」保存 JSON，再到「工作流」页面导入；普通界面格式 JSON 不能用于运行。菜单没有「导出（API）」时，先在 ComfyUI 设置中启用开发者模式选项。",
+        "还没有可用的 API 工作流。可以从通用模板新建一个工作流（检查点 / 组件均可），或打开工作流页面导入 ComfyUI 导出的 API JSON。普通界面格式 JSON 不能用于运行。",
       ));
-      box.append(makeButton("打开工作流页面", "ghost tiny", () => {
+      workflowHintActions.append(makeButton(
+        "从通用模板新建工作流",
+        "ghost tiny",
+        () => void createNewWorkflowForField(textToImageRef, scaffoldForField("textToImage")),
+      ));
+      workflowHintActions.append(makeButton("打开工作流页面", "ghost tiny", () => {
         closeModelEditor();
         closeSettings();
         setView("workflows");
       }));
-      return box;
-    })()
-    : create("p", "hint", "工作流只接受 ComfyUI 导出的 API 格式 JSON；这里列出包含 UNet、CLIP、VAE 绑定的工作流。");
-  comfy.append(checkpoints, inpaint, components, workflowHint);
-  const allWorkflowOptions = workflowItems.map((item) => ({ value: item.name, label: item.name }));
-  const workflowOnlyFields = create("div", "custom-channel-grid");
-  workflowOnlyFields.append(
-    fileField(
-      "API 工作流",
-      "workflowOnlyText",
-      config.textToImage ?? "",
-      allWorkflowOptions,
-      "选择完整的 ComfyUI API 工作流；工作流内的模型加载器保持原样",
-    ),
-    fileField(
-      "参考图工作流",
-      "workflowOnlyReference",
-      config.referenceEdit ?? "",
-      allWorkflowOptions,
-      "可选",
-    ),
-    fileField(
-      "局部重绘工作流",
-      "workflowOnlyInpaint",
-      config.inpaint ?? "",
-      allWorkflowOptions,
-      "可选",
-    ),
-  );
+      return;
+    }
+    if (!checkpoint && componentWorkflowCount() === 0) {
+      workflowHint.classList.add("warn");
+      workflowHintCopy.append(create(
+        "p",
+        "hint",
+        "没有识别到包含 UNet、CLIP、VAE 绑定的 API 工作流。可以从通用组件模板新建一个工作流，绑定任意模型文件后使用；也可以直接选择现有的自定义工作流。",
+      ));
+      workflowHintActions.append(makeButton(
+        "从通用组件模板新建",
+        "ghost tiny",
+        () => void createNewWorkflowForField(textToImageRef, "component-latent-text-to-image"),
+      ));
+      workflowHintActions.append(makeButton("打开工作流页面", "ghost tiny", () => {
+        closeModelEditor();
+        closeSettings();
+        setView("workflows");
+      }));
+      return;
+    }
+    workflowHint.classList.remove("warn");
+    workflowHintCopy.append(create(
+      "p",
+      "hint",
+      checkpoint
+        ? "检查点模式会把检查点与参数写入所选工作流；可以选用通用检查点工作流，也可以用「新建工作流」或「编辑当前工作流」创建任意 API 工作流。"
+        : "工作流只接受 ComfyUI 导出的 API 格式 JSON；列表包含所有可用工作流（包括我的工作流），推荐使用包含 UNet、CLIP、VAE 绑定的通用组件工作流。",
+    ));
+    if (checkpoint) {
+      workflowHintActions.append(makeButton(
+        "从通用检查点模板新建",
+        "ghost tiny",
+        () => void createNewWorkflowForField(textToImageRef, "checkpoint-text-to-image"),
+      ));
+    }
+  }
+
+  const workflowOnlyFields = create("div", "custom-channel-grid workflow-selector-grid");
+  const workflowOnlyTextRef = createWorkflowField({
+    label: "API 工作流",
+    name: "workflowOnlyText",
+    value: config.workflowOnly === true ? (config.textToImage ?? "") : "",
+    placeholder: "选择完整的 ComfyUI API 工作流",
+    hint: "工作流内的模型加载器保持原样；适合 Nunchaku 等使用专用加载节点的流程",
+  });
+  const workflowOnlyReferenceRef = createWorkflowField({
+    label: "参考图工作流（可选）",
+    name: "workflowOnlyReference",
+    value: config.workflowOnly === true ? (config.referenceEdit ?? "") : "",
+    placeholder: "可选",
+    hint: "留空时参考图模式使用 API 工作流",
+  });
+  const workflowOnlyInpaintRef = createWorkflowField({
+    label: "局部重绘工作流（可选）",
+    name: "workflowOnlyInpaint",
+    value: config.workflowOnly === true ? (config.inpaint ?? "") : "",
+    placeholder: "可选",
+    hint: "留空时蒙版模式使用 API 工作流",
+  });
+  workflowOnlyFields.append(workflowOnlyTextRef.wrapper, workflowOnlyReferenceRef.wrapper, workflowOnlyInpaintRef.wrapper);
   const workflowOnlyNote = create(
     "p",
     "hint",
-    workflowItems.length === 0
-      ? "还没有可用的 API 工作流。先在「工作流」页面导入 ComfyUI 导出的 API 格式 JSON。"
-      : "工作流模式不会改写加载器节点；Nunchaku 在 NVIDIA 上使用官方插件与匹配 wheel，在 AMD 上使用 ComfyUI-nunchaku-rocm 与 nunchaku-rocm。",
+    "工作流模式不会改写加载器节点；Nunchaku 在 NVIDIA 上使用官方插件与匹配 wheel，在 AMD 上使用 ComfyUI-nunchaku-rocm 与 nunchaku-rocm。",
   );
   workflowOnlyFields.append(workflowOnlyNote);
-  if (workflowItems.length === 0) {
-    workflowOnlyFields.append(makeButton("打开工作流页面", "ghost tiny", () => {
-      closeModelEditor();
-      closeSettings();
-      setView("workflows");
-    }));
+
+  function updateWorkflowOnlyNote() {
+    if (workflowOnlyNote === null) {
+      return;
+    }
+    workflowOnlyNote.textContent = currentWorkflowItems.length === 0
+      ? "还没有可用的 API 工作流。点击上方输入框旁的「新建工作流」从通用模板创建，或打开工作流页面导入 ComfyUI 导出的 API JSON。"
+      : "工作流模式不会改写加载器节点；Nunchaku 在 NVIDIA 上使用官方插件与匹配 wheel，在 AMD 上使用 ComfyUI-nunchaku-rocm 与 nunchaku-rocm。";
   }
-  comfy.append(workflowOnlyFields);
+
+  comfy.append(checkpoints, components, workflowGrid, workflowHint, workflowOnlyFields);
+
   const ACCELERATOR_TYPES = {
     tensorrt: [
       ["sdxl_base", "SDXL Base"],
@@ -202,7 +496,7 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
   const acceleratorSelect = acceleratorField.querySelector("select");
   const acceleratorTypeSelect = acceleratorTypeField.querySelector("select");
   const syncAccelerator = () => {
-    const accessMode = mode.querySelector("select").value;
+    const accessMode = modeSelect.value;
     acceleratorSection.hidden = accessMode === "workflow";
     if (accessMode === "workflow") {
       return;
@@ -231,6 +525,7 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
     acceleratorContextField.hidden = selected !== "migraphx";
   };
   acceleratorSelect.addEventListener("change", syncAccelerator);
+
   const clipInput = components.querySelector("input[name=comfyClip]");
   const clip2Input = components.querySelector("input[name=comfyClip2]");
   const vaeInput = components.querySelector("input[name=comfyVae]");
@@ -308,9 +603,10 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
     if (
       workflowInput !== undefined
       && templateWorkflow !== ""
-      && textWorkflowOptions.some((option) => option.value === templateWorkflow)
+      && currentWorkflowItems.some((item) => item.name === templateWorkflow)
     ) {
       workflowInput.value = templateWorkflow;
+      updateWorkflowFieldHint(textToImageRef);
     }
     for (const [key, inputName] of [
       ["steps", "steps"],
@@ -356,22 +652,42 @@ export function buildComfyFields(form, source, config, { componentMode, workflow
   if (companionGroups.length > 0) {
     applyTemplate(templateSelect?.querySelector("select").value ?? companionGroups[0].title);
   }
-  const syncMode = () => {
-    const value = mode.querySelector("select").value;
+
+  let previousMode = modeSelect.value;
+  const syncMode = (applyDefaults = false) => {
+    const value = modeSelect.value;
     const checkpoint = value === "checkpoint";
     const workflow = value === "workflow";
     checkpoints.hidden = !checkpoint;
-    inpaint.hidden = workflow;
-    matchSection.hidden = checkpoint || workflow;
     components.hidden = checkpoint || workflow;
-    workflowHint.hidden = checkpoint || workflow;
+    workflowGrid.hidden = workflow;
+    matchSection.hidden = checkpoint || workflow;
+    workflowHint.hidden = workflow;
     workflowOnlyFields.hidden = !workflow;
-  };
-  mode.querySelector("select").addEventListener("change", () => {
-    syncMode();
+    if (applyDefaults) {
+      const previousDefaults = defaultsForMode(previousMode);
+      const nextDefaults = defaultsForMode(value);
+      for (const [key, ref] of [
+        ["textToImage", textToImageRef],
+        ["referenceEdit", referenceEditRef],
+        ["inpaint", inpaintRef],
+      ]) {
+        const currentValue = ref.input.value.trim();
+        if (currentValue === "" || currentValue === previousDefaults[key]) {
+          ref.input.value = nextDefaults[key] ?? "";
+          updateWorkflowFieldHint(ref);
+        }
+      }
+      previousMode = value;
+    }
+    refreshWorkflowFieldOptions();
     syncAccelerator();
+  };
+  modeSelect.addEventListener("change", () => {
+    syncMode(true);
   });
-  syncMode();
+  refreshWorkflowFieldOptions();
+  syncMode(false);
   syncAccelerator();
   return comfy;
 }

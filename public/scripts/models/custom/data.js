@@ -21,6 +21,25 @@ export async function ensureCustomData() {
   modelState.baseView = models;
 }
 
+export async function refreshCustomWorkflows() {
+  const workflowPayload = await getJson("/api/workflows");
+  const workflowItems = Array.isArray(workflowPayload.items) ? workflowPayload.items : [];
+  if (modelState.customView === null) {
+    modelState.customView = {
+      items: [],
+      workflows: workflowItems.map((item) => item.name),
+      workflowItems,
+    };
+  } else {
+    modelState.customView = {
+      ...modelState.customView,
+      workflows: workflowItems.map((item) => item.name),
+      workflowItems,
+    };
+  }
+  return workflowItems;
+}
+
 export async function reloadAfterCustomChange(touchedId = null) {
   const changed = await loadCatalog();
   if (changed || (touchedId !== null && touchedId === state.presetId)) {

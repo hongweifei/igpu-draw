@@ -240,7 +240,9 @@ export function buildCustomForm() {
         body.acceleratorEngine = config.acceleratorEngine ?? "";
         if (accessMode === "checkpoint") {
           body.checkpoint = form.elements.checkpoint.value;
-          body.inpaint = form.elements.inpaint.value;
+          body.textToImage = form.elements.textToImage.value.trim();
+          body.referenceEdit = form.elements.referenceEdit.value.trim();
+          body.inpaint = form.elements.inpaint.value.trim();
         } else {
           body.unet = form.elements.comfyUnet.value;
           body.clip = form.elements.comfyClip.value;

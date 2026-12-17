@@ -1,8 +1,9 @@
-// 工作流主视图：模型模板库与 ComfyUI 工作流文件管理。
+// 工作流主视图：模型模板库、通用起步模板与 ComfyUI 工作流管理。
 
 import { getJson, postJson } from "../core/api.js";
 import { el, setStatus } from "../core/dom.js";
 import { writeSettings } from "../core/settings.js";
+import { isAdmin } from "../core/session.js";
 import { MODES, availablePresets, state } from "../core/store.js";
 import { showToast } from "../core/toast.js";
 import { create, makeButton } from "../core/ui.js";
@@ -12,13 +13,20 @@ import { syncChannel, syncUi } from "../generation/catalog/sync.js";
 import { openEnginePanel } from "../engines/index.js";
 import { openModelManager } from "../models/manager.js";
 import { openCustomEditor } from "../models/custom/editor.js";
+import { openWorkflowEditor } from "./editor.js";
 import { buildWorkflowLibrary } from "./library.js";
-import { buildTemplatesSection } from "./templates.js";
+import { buildTemplatesSection, templateModeLabel } from "./templates.js";
 
 let rendering = false;
 let queued = false;
 let feedbackBox = null;
-let currentData = { workflows: [], templates: [] };
+let currentData = {
+  workflows: [],
+  templates: [],
+  scaffolds: [],
+  channels: [],
+  modes: [],
+};
 
 function buildHeader(templateCount, workflowCount) {
   const head = create("div", "view-head workflow-view-head");
@@ -28,10 +36,18 @@ function buildHeader(templateCount, workflowCount) {
     create(
       "p",
       "hint",
-      "按模型选择模板一键开始，或管理 ComfyUI API 工作流文件；模板会带上模型、生成模式与推荐参数。",
+      "按模型选择模板一键开始，或创建、编辑和管理自己的 ComfyUI API 工作流；没有专属模板的模型也可以从通用检查点/组件工作流开始。",
     ),
   );
-  head.append(copy, create("span", "counter", `${templateCount} 个模板 · ${workflowCount} 个工作流`));
+  const actions = create("div", "workflow-view-actions");
+  const customModel = makeButton("新建自定义模型", "ghost small", () => {
+    void openCustomEditor().catch((error) => {
+      showFeedback({ title: "无法打开模型编辑器", message: error.message, kind: "error" });
+    });
+  });
+  customModel.title = "为任意模型创建运行方式（ComfyUI / stable-diffusion.cpp / TheNoise / VigenFlow）";
+  actions.append(customModel);
+  head.append(copy, create("span", "counter", `${templateCount} 个模板 · ${workflowCount} 个工作流`), actions);
   return head;
 }
 
@@ -164,7 +180,7 @@ async function useTemplate(template, mode) {
     if (result.action === "custom-draft") {
       if (result.availability?.status === "unsupported") {
         showFeedback({
-          title: `${template.title} 当前不可用`,
+          title: `${template.title}当前不可用`,
           message: result.availability.message || "当前平台不提供该引擎。",
           actions: result.availability.actions ?? [],
         });
@@ -189,6 +205,84 @@ async function useTemplate(template, mode) {
   }
 }
 
+async function createWorkflowFromScaffold() {
+  try {
+    await openWorkflowEditor({
+      mode: "create",
+      admin: isAdmin(),
+      scaffolds: currentData.scaffolds,
+      channels: currentData.channels,
+      modes: currentData.modes,
+      onSaved: () => void renderWorkflowPage(),
+    });
+  } catch (error) {
+    showFeedback({ title: "无法打开工作流编辑器", message: error.message, kind: "error" });
+    showToast("无法打开工作流编辑器", { detail: error.message, kind: "error" });
+  }
+}
+
+async function copyAndEditTemplate(template, mode) {
+  const workflowName = template.workflows?.[mode] ?? template.workflow;
+  if (typeof workflowName !== "string" || workflowName === "") {
+    showFeedback({ title: `${template.title} 没有可编辑的工作流`, message: "该模板不包含 ComfyUI API 工作流。", kind: "warn" });
+    return;
+  }
+  try {
+    let targetName = workflowName;
+    if (template.source === "user") {
+      targetName = workflowName;
+    } else {
+      const modeLabel = template.modes.length > 1 ? `（${templateModeLabel(template, mode)}）` : "";
+      const created = await postJson("/api/workflows/copy", {
+        name: workflowName,
+        title: `${template.title}${modeLabel} 副本`,
+      });
+      targetName = created.name;
+      showToast("已复制为我的工作流", { detail: `${created.metadata?.title ?? ""}（${targetName}）`, kind: "success" });
+      document.dispatchEvent(new CustomEvent("workflows-changed"));
+    }
+    await openWorkflowEditor({
+      mode: "edit",
+      name: targetName,
+      admin: isAdmin(),
+      scaffolds: currentData.scaffolds,
+      channels: currentData.channels,
+      modes: currentData.modes,
+      onSaved: () => void renderWorkflowPage(),
+    });
+  } catch (error) {
+    showFeedback({ title: "复制并编辑工作流失败", message: error.message, kind: "error" });
+    showToast("复制并编辑工作流失败", { detail: error.message, kind: "error" });
+  }
+}
+
+function buildScaffoldBar() {
+  const bar = create("div", "workflow-scaffold-bar");
+  const copy = create("div", "workflow-scaffold-copy");
+  copy.append(
+    create("strong", "", "没有找到合适的模型模板？"),
+    create(
+      "p",
+      "hint",
+      "从通用检查点 / 通用组件工作流开始，绑定任意模型文件即可使用；非 ComfyUI 模型也可以直接新建自定义模型（stable-diffusion.cpp、TheNoise、VigenFlow）。",
+    ),
+  );
+  const actions = create("div", "workflow-scaffold-actions");
+  const createFlow = makeButton("从通用模板新建工作流", "primary small", () => void createWorkflowFromScaffold());
+  if (!isAdmin()) {
+    createFlow.disabled = true;
+    createFlow.title = "工作流属于当前机器，只有管理员可以创建";
+  }
+  const createModel = makeButton("新建自定义模型", "ghost small", () => {
+    void openCustomEditor().catch((error) => {
+      showFeedback({ title: "无法打开模型编辑器", message: error.message, kind: "error" });
+    });
+  });
+  actions.append(createFlow, createModel);
+  bar.append(copy, actions);
+  return bar;
+}
+
 function renderPage() {
   const container = el.workflowPage;
   const previousScroll = container.scrollTop;
@@ -199,8 +293,18 @@ function renderPage() {
   feedbackBox.setAttribute("role", "status");
   feedbackBox.setAttribute("aria-live", "polite");
   fragment.append(feedbackBox);
-  fragment.append(buildTemplatesSection(currentData.templates, { onUse: useTemplate }));
-  fragment.append(buildWorkflowLibrary(currentData.workflows, { templates: currentData.templates }));
+  fragment.append(buildScaffoldBar());
+  fragment.append(buildTemplatesSection(currentData.templates, {
+    onUse: useTemplate,
+    onCopyEdit: copyAndEditTemplate,
+    onEditWorkflow: copyAndEditTemplate,
+  }));
+  fragment.append(buildWorkflowLibrary(currentData.workflows, {
+    templates: currentData.templates,
+    scaffolds: currentData.scaffolds,
+    channels: currentData.channels,
+    modes: currentData.modes,
+  }));
   container.replaceChildren(fragment);
   container.scrollTop = previousScroll;
 }
@@ -220,6 +324,9 @@ async function renderWorkflowPage() {
     currentData = {
       workflows: Array.isArray(payload.items) ? payload.items : [],
       templates: Array.isArray(payload.templates) ? payload.templates : [],
+      scaffolds: Array.isArray(payload.scaffolds) ? payload.scaffolds : [],
+      channels: Array.isArray(payload.channels) ? payload.channels : [],
+      modes: Array.isArray(payload.modes) ? payload.modes : [],
     };
     renderPage();
   } catch (error) {
@@ -245,6 +352,16 @@ export function startWorkflowPage() {
     }
   });
   document.addEventListener("workflows-changed", () => {
+    if (state.view === "workflows") {
+      void renderWorkflowPage();
+    }
+  });
+  document.addEventListener("workflow-feedback", (event) => {
+    if (state.view === "workflows" && event.detail !== null && typeof event.detail === "object") {
+      showFeedback(event.detail);
+    }
+  });
+  document.addEventListener("model-base-stale", () => {
     if (state.view === "workflows") {
       void renderWorkflowPage();
     }
