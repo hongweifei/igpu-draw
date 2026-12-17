@@ -8,7 +8,7 @@ import { revealTab, syncMobileDock } from "../../core/layout.js";
 import { writeSettings } from "../../core/settings.js";
 import { MODES, availablePresets, currentPreset, state } from "../../core/store.js";
 import { selectModelPreset } from "../../generation/catalog/model-select.js";
-import { syncChannel, syncUi } from "../../generation/catalog/sync.js";
+import { refreshLoras, syncChannel, syncUi } from "../../generation/catalog/sync.js";
 import { generate } from "../../generation/generator/run.js";
 import { MAX_SEED, randomSeedValue } from "../../generation/params.js";
 import { renderContext } from "../draw-attachments.js";
@@ -569,6 +569,7 @@ async function executeSetModel(args, hooks) {
   if (assistantImagePresets().some((item) => item.id === preset.id)) {
     updateAssistantImageModel(preset.id);
   }
+  await refreshLoras();
   await waitForLoraCheck();
   setStatus("AI 已切换模型", preset.label);
   return { message: `已切换模型：${preset.label}（${preset.channelLabel}）` };
@@ -596,6 +597,7 @@ async function executeUseResultAction(result, call, hooks) {
   if (!outcome.needsGeneration) {
     return { message: outcome.message };
   }
+  await waitForLoraCheck();
   const label = args.purpose === "upscale" ? "放大" : "重新生成";
   return startGenerationAction(result, call, hooks, label);
 }

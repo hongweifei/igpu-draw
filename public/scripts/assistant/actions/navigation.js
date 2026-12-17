@@ -1,5 +1,6 @@
 // 助手导航操作：打开创作页、内容库（含筛选）、工作流、结果查看器、模型站点与设置。
 
+import { setStatus } from "../../core/dom.js";
 import { revealTab } from "../../core/layout.js";
 import { setView } from "../../core/views.js";
 import { applyLibraryView } from "../../results/gallery.js";
@@ -69,10 +70,12 @@ export async function applyNavigate(args, hooks = {}) {
       date_to: "",
       ...raw,
     };
-    setView("library");
     await applyLibraryView(filters);
+    setView("library");
+    const summary = librarySummary(filters);
+    setStatus("已打开内容库", summary === "" ? "" : `筛选条件${summary}`);
     hooks.closeAssistant?.();
-    return { message: `已打开内容库${librarySummary(filters)}` };
+    return { message: `已打开内容库${summary}` };
   }
   if (target === "workflows") {
     setView("workflows");

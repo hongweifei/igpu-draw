@@ -13,6 +13,15 @@ import { currentScope, resultsDir, scopeKey } from "../core/scopes.mjs";
 import { allResults, pruneResultParents, readResult, resultDirectory } from "./store.mjs";
 import { resultView, rowToResult } from "./view.mjs";
 
+function timeBoundary(value) {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (text === "") {
+    return "";
+  }
+  const time = Date.parse(text);
+  return Number.isNaN(time) ? "" : new Date(time).toISOString();
+}
+
 export async function listResults({
   limit = 60,
   offset = 0,
@@ -23,11 +32,15 @@ export async function listResults({
   media = "all",
   channel = "all",
   sort = "newest",
+  from = "",
+  to = "",
   nodeId = null,
 } = {}) {
   const maximum = Math.min(200, Math.max(1, Number(limit) || 60));
   const start = Math.max(0, Number(offset) || 0);
   const keyword = String(q ?? "").trim().toLowerCase().slice(0, 120);
+  const fromTime = timeBoundary(from);
+  const toTime = timeBoundary(to);
   const owner = scopeKey(currentScope());
   const base = ["scope_id = ?"];
   const baseParams = [owner];
@@ -73,6 +86,14 @@ export async function listResults({
   if (channel !== "all" && channel !== "") {
     filtered.push("channel = ?");
     params.push(channel);
+  }
+  if (fromTime !== "") {
+    filtered.push("created_at >= ?");
+    params.push(fromTime);
+  }
+  if (toTime !== "") {
+    filtered.push("created_at <= ?");
+    params.push(toTime);
   }
   const filteredWhere = filtered.join(" AND ");
   const total = db().prepare(`SELECT COUNT(*) AS count FROM results WHERE ${filteredWhere}`).get(...params).count;

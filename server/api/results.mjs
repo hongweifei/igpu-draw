@@ -28,6 +28,8 @@ function listQuery(url) {
     media: ["all", "image", "video"].includes(media) ? media : "all",
     channel: url.searchParams.get("channel") ?? "all",
     sort: ["newest", "oldest", "duration", "resolution"].includes(sort) ? sort : "newest",
+    from: url.searchParams.get("from") ?? "",
+    to: url.searchParams.get("to") ?? "",
   };
 }
 

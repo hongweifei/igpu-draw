@@ -29,6 +29,13 @@ export function db() {
   return open();
 }
 
+export function closeDatabase() {
+  if (connection !== null) {
+    connection.close();
+    connection = null;
+  }
+}
+
 export function transaction(operation) {
   const database = open();
   if (transactionDepth > 0) {
