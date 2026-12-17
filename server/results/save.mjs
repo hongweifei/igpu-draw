@@ -19,6 +19,16 @@ const MODE_LABELS = {
   inpaint: "局部重绘",
 };
 
+function detectResultNsfw(normalized) {
+  return normalized.autoNsfw
+    ? detectNsfw({ prompt: normalized.prompt, loras: normalized.loras })
+    : { nsfw: false, matches: [], reason: "disabled" };
+}
+
+export function detectOptionsNsfw(options) {
+  return detectResultNsfw(normalizeOptions(options)).nsfw === true;
+}
+
 export async function saveGeneration({ channel, nodeId = null, preset, options, images, videos = [], started, timings }, scope = currentScope()) {
   const id = randomUUID();
   const createdAt = new Date(started).toISOString();
@@ -61,9 +71,7 @@ export async function saveGeneration({ channel, nodeId = null, preset, options, 
         sha256: createHash("sha256").update(buffer).digest("hex"),
       });
     }
-    const detection = normalized.autoNsfw
-      ? detectNsfw({ prompt: normalized.prompt, loras: normalized.loras })
-      : { nsfw: false, matches: [], reason: "disabled" };
+    const detection = detectResultNsfw(normalized);
     await rename(staging, directory);
     moved = true;
     const completedAt = Math.max(started, Date.now());

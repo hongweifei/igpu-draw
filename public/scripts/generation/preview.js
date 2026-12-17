@@ -32,7 +32,11 @@ export function showPreview(job) {
   }
   const mime = typeof job.previewMime === "string" ? job.previewMime : "image/png";
   document.dispatchEvent(new CustomEvent("preview-frame", {
-    detail: { src: `data:${mime};base64,${job.preview}` },
+    detail: {
+      src: `data:${mime};base64,${job.preview}`,
+      id: typeof job.id === "string" ? job.id : null,
+      nsfw: job.nsfw === true,
+    },
   }));
 }
 

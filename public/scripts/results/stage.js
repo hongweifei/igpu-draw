@@ -81,6 +81,9 @@ export function createResultStage(options = {}) {
   let previewing = false;
   let previewNeedsFit = false;
   let previewTicket = 0;
+  let previewNsfw = false;
+  let previewId = null;
+  let previewHasFrame = false;
 
   function clamp(value, minimum, maximum) {
     return Math.min(maximum, Math.max(minimum, value));
@@ -186,6 +189,21 @@ export function createResultStage(options = {}) {
     count.textContent = current === null ? "" : `${current.index + 1} / ${current.result.imageCount}`;
   }
 
+  function previewHidden() {
+    return previewNsfw && previewId !== null && isNsfwHidden({ id: previewId, nsfw: true });
+  }
+
+  function applyPreviewPrivacy() {
+    if (!previewing || !previewHasFrame) {
+      cover.hidden = true;
+      return;
+    }
+    const hidden = previewHidden();
+    cover.hidden = !hidden;
+    image.classList.toggle("viewer-image-blurred", hidden);
+    video.classList.remove("viewer-image-blurred");
+  }
+
   function applyImage() {
     if (current === null || previewing) {
       return;
@@ -254,6 +272,10 @@ export function createResultStage(options = {}) {
   }
 
   function refreshPrivacy() {
+    if (previewing) {
+      applyPreviewPrivacy();
+      return;
+    }
     applyImage();
     requestAnimationFrame(reset);
   }
@@ -261,6 +283,13 @@ export function createResultStage(options = {}) {
   previous.addEventListener("click", () => setIndex((current?.index ?? 0) - 1));
   next.addEventListener("click", () => setIndex((current?.index ?? 0) + 1));
   reveal.addEventListener("click", () => {
+    if (previewing) {
+      if (previewId !== null) {
+        revealNsfw(previewId);
+        applyPreviewPrivacy();
+      }
+      return;
+    }
     if (current !== null) {
       revealNsfw(current.result.id);
       refreshPrivacy();
@@ -434,6 +463,9 @@ export function createResultStage(options = {}) {
     previewing = true;
     previewNeedsFit = true;
     previewTicket += 1;
+    previewNsfw = false;
+    previewId = null;
+    previewHasFrame = false;
     previewWait.hidden = false;
     if (current !== null && isNsfwHidden(current.result)) {
       video.pause();
@@ -450,9 +482,13 @@ export function createResultStage(options = {}) {
     updateNavigation();
   }
 
-  function setPreview(source) {
+  function setPreview(source, info = {}) {
     if (!previewing) {
       beginPreview();
+    }
+    previewNsfw = info.nsfw === true;
+    if (typeof info.id === "string" && info.id !== "") {
+      previewId = info.id;
     }
     // 先解码新帧再替换当前图，避免旧图消失一帧。
     const ticket = ++previewTicket;
@@ -464,13 +500,13 @@ export function createResultStage(options = {}) {
         return;
       }
       previewWait.hidden = true;
-      cover.hidden = true;
-      image.classList.remove("viewer-image-blurred");
-      video.classList.remove("viewer-image-blurred");
+      previewHasFrame = true;
+      applyPreviewPrivacy();
       delete image.dataset.url;
       image.src = source;
-      image.alt = "实时预览";
+      image.alt = previewHidden() ? "NSFW 实时预览" : "实时预览";
       image.hidden = false;
+      video.pause();
       video.hidden = true;
     };
     if (loader.complete && loader.naturalWidth > 0) {
@@ -487,8 +523,14 @@ export function createResultStage(options = {}) {
     previewing = false;
     previewNeedsFit = false;
     previewTicket += 1;
+    previewNsfw = false;
+    previewId = null;
+    previewHasFrame = false;
     previewWait.hidden = true;
     if (current === null) {
+      cover.hidden = true;
+      image.classList.remove("viewer-image-blurred");
+      video.classList.remove("viewer-image-blurred");
       image.removeAttribute("src");
       delete image.dataset.url;
       image.alt = "";

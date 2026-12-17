@@ -320,7 +320,10 @@ export function startCreationCanvas() {
     ensureStage().beginPreview();
   });
   document.addEventListener("preview-frame", (event) => {
-    stage?.setPreview(event.detail.src);
+    stage?.setPreview(event.detail.src, {
+      id: event.detail.id ?? null,
+      nsfw: event.detail.nsfw === true,
+    });
   });
   document.addEventListener("preview-end", () => {
     stage?.endPreview();

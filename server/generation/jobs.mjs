@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { currentScope, scopeKey } from "../core/scopes.mjs";
 import { deleteResult } from "../results/index.mjs";
-import { saveGeneration } from "../results/save.mjs";
+import { detectOptionsNsfw, saveGeneration } from "../results/save.mjs";
 
 const jobs = new Map();
 const MAX_FINISHED_JOBS = 40;
@@ -70,6 +70,10 @@ function requireJob(id) {
 export function startJob({ kind, channel, preset, options, run, persist = true, nodeId = null }) {
   const scope = currentScope();
   const started = Date.now();
+  const nsfw = kind === "generate"
+    && options !== null
+    && typeof options === "object"
+    && detectOptionsNsfw(options);
   const job = {
     id: randomUUID(),
     scopeKey: scopeKey(scope),
@@ -78,6 +82,7 @@ export function startJob({ kind, channel, preset, options, run, persist = true, 
     nodeId: nodeId ?? preset.nodeId ?? "local",
     transient: !persist,
     recipe: preset.recipe,
+    nsfw,
     status: "running",
     error: null,
     progress: { stage: "queued", completed: 0, total: options.steps ?? 1, detail: "" },
@@ -185,6 +190,7 @@ export function jobView(id, sincePreview = null) {
     error: job.error,
     backend: job.channel,
     recipe: job.recipe,
+    nsfw: job.nsfw === true,
     progress: { ...job.progress, elapsedMs: Date.now() - job.started },
     timings: job.status === "running" ? timingSnapshot(job) : job.timings,
     preview: includePreview ? job.preview : null,
