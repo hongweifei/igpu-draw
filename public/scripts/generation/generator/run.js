@@ -177,6 +177,12 @@ export async function recoverActiveJob() {
     job.kind === "load" ? "正在装载模型" : "正在生成",
     "已恢复刷新前的作业",
   );
+  // 接回作业后立即返回，避免启动遮罩等待整个生成或装载过程结束。
+  void followRecoveredJob(job);
+  return true;
+}
+
+async function followRecoveredJob(job) {
   try {
     if (job.kind === "load") {
       await finishLoad(job.id);
@@ -188,5 +194,4 @@ export async function recoverActiveJob() {
   } finally {
     endJobUi();
   }
-  return true;
 }
