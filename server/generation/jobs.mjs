@@ -10,41 +10,38 @@ import { saveGeneration } from "../results/save.mjs";
 
 const jobs = new Map();
 const MAX_FINISHED_JOBS = 40;
-const LOADING_STAGES = new Set(["loading", "ready"]);
-const DOWNLOADING_STAGES = new Set(["downloading"]);
-const QUEUED_STAGES = new Set(["queued"]);
-const SAVING_STAGES = new Set(["saving"]);
+const STAGE_ALIASES = new Map([["ready", "loading"]]);
 
-function stageGroup(stage) {
-  if (QUEUED_STAGES.has(stage)) {
-    return "queued";
-  }
-  if (LOADING_STAGES.has(stage)) {
-    return "loading";
-  }
-  if (DOWNLOADING_STAGES.has(stage)) {
-    return "downloading";
-  }
-  if (SAVING_STAGES.has(stage)) {
-    return "saving";
-  }
-  return "generating";
+function timingStage(stage) {
+  return STAGE_ALIASES.get(stage) ?? stage;
 }
 
 function advanceTimings(job, stage, now = Date.now()) {
-  if (typeof stage !== "string" || stage === "" || stage === job.timingStage) {
+  if (typeof stage !== "string" || stage === "") {
     return;
   }
-  job.timings[stageGroup(job.timingStage)] += Math.max(0, now - job.timingStarted);
+  const next = timingStage(stage);
+  if (next === job.timingStage) {
+    return;
+  }
+  const duration = Math.max(0, now - job.timingStarted);
+  if (duration > 0) {
+    job.timingSegments.push({ stage: job.timingStage, durationMs: duration });
+  }
+  job.timingStage = next;
   job.timingStarted = now;
-  job.timingStage = stage;
 }
 
 function timingSnapshot(job, now = Date.now()) {
-  const timings = { ...job.timings };
-  timings[stageGroup(job.timingStage)] += Math.max(0, now - job.timingStarted);
-  timings.total = Math.max(0, now - job.started);
-  return timings;
+  const segments = job.timingSegments.slice();
+  const current = Math.max(0, now - job.timingStarted);
+  if (current > 0) {
+    segments.push({ stage: job.timingStage, durationMs: current });
+  }
+  return {
+    total: Math.max(0, now - job.started),
+    segments,
+  };
 }
 
 function pruneFinishedJobs(keepId = null) {
@@ -72,6 +69,7 @@ function requireJob(id) {
 
 export function startJob({ kind, channel, preset, options, run, persist = true, nodeId = null }) {
   const scope = currentScope();
+  const started = Date.now();
   const job = {
     id: randomUUID(),
     scopeKey: scopeKey(scope),
@@ -89,10 +87,11 @@ export function startJob({ kind, channel, preset, options, run, persist = true, 
     images: [],
     videos: [],
     result: null,
-    timings: { queued: 0, downloading: 0, loading: 0, generating: 0, saving: 0 },
+    timings: null,
+    timingSegments: [],
     timingStage: "queued",
-    timingStarted: Date.now(),
-    started: Date.now(),
+    timingStarted: started,
+    started,
     cancelled: false,
     cancelHandler: null,
   };
@@ -134,7 +133,6 @@ export function startJob({ kind, channel, preset, options, run, persist = true, 
       if (job.kind === "generate" && persist && (images.length > 0 || videos.length > 0)) {
         job.progress = { ...job.progress, stage: "saving" };
         advanceTimings(job, "saving");
-        const timings = timingSnapshot(job);
         const saved = await saveGeneration({
           channel: job.channel,
           nodeId: job.nodeId,
@@ -143,8 +141,7 @@ export function startJob({ kind, channel, preset, options, run, persist = true, 
           images,
           videos,
           started: job.started,
-          finished: Date.now(),
-          timings,
+          timings: (completedAt) => timingSnapshot(job, completedAt),
         }, scope);
         if (job.cancelled) {
           await deleteResult(saved.id, scope).catch(() => {});

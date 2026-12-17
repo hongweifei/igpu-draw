@@ -6,6 +6,7 @@ import { formatBytes } from "../../core/format.js";
 import { showToast } from "../../core/toast.js";
 import { state } from "../../core/store.js";
 import { addSavedResult } from "../../results/gallery.js";
+import { stageLabel, timingSummary } from "../../results/timings.js";
 import { syncControls } from "../catalog/controls.js";
 import { beginPreview, hidePreview, showPreview } from "../preview.js";
 import { refreshStatus } from "../status.js";
@@ -14,25 +15,6 @@ import { setActiveJobId } from "./state.js";
 const GENERATE_POLL_MS = 700;
 
 const LOAD_POLL_MS = 400;
-
-const STAGE_LABELS = {
-  queued: "排队中",
-  loading: "装载模型",
-  downloading: "下载模型",
-  ready: "准备就绪",
-  preparing: "准备采样",
-  prompting: "生成提示词",
-  conditioning: "提示词编码",
-  sampling: "采样中",
-  generating: "生成中",
-  postprocessing: "后处理",
-  upscaling: "放大",
-  cutting: "分段",
-  encoding: "编码",
-  decoding: "图像解码",
-  saving: "写入结果",
-  completed: "已完成",
-};
 async function awaitJob(jobId, intervalMs, onUpdate = null, sincePreview = null) {
 
   let previewVersion = sincePreview;
@@ -52,26 +34,8 @@ async function awaitJob(jobId, intervalMs, onUpdate = null, sincePreview = null)
   }
 }
 
-function timingText(timings) {
-  if (timings === null || typeof timings !== "object") {
-    return "";
-  }
-  const parts = [];
-  const add = (label, value) => {
-    const number = Number(value);
-    if (Number.isFinite(number) && number >= 50) {
-      parts.push(`${label} ${(number / 1000).toFixed(1)} 秒`);
-    }
-  };
-  add("下载", timings.downloading);
-  add("加载", timings.loading);
-  add("生成", timings.generating);
-  add("保存", timings.saving);
-  return parts.join(" · ");
-}
-
 function renderProgress(job) {
-  const stage = STAGE_LABELS[job.progress.stage] ?? job.progress.stage ?? "处理中";
+  const stage = stageLabel(job.progress.stage);
   const seconds = (job.progress.elapsedMs / 1000).toFixed(1);
   el.jobTitle.textContent = `${stage} · ${seconds} 秒`;
   const detail = job.progress.detail ?? "";
@@ -82,7 +46,7 @@ function renderProgress(job) {
       ? `${formatBytes(completed)} / ${formatBytes(total)}`
       : `第 ${completed} / ${total} 步`)
     : "";
-  el.jobDetail.textContent = [detail, progressText, timingText(job.timings)].filter((item) => item !== "").join(" · ");
+  el.jobDetail.textContent = [detail, progressText, timingSummary(job.timings)].filter((item) => item !== "").join(" · ");
 
   const ratio = total > 0 ? completed / total : 0;
   if (ratio > 0) {
@@ -137,7 +101,7 @@ export async function finishGeneration(jobId) {
     }
     addSavedResult(job.result);
     document.dispatchEvent(new CustomEvent("result-saved", { detail: job.result }));
-    const breakdown = timingText(job.result.timings);
+    const breakdown = timingSummary(job.result.timings);
     setStatus(
       "生成完成",
       `${job.result.imageCount} 个结果，总用时 ${(job.result.durationMs / 1000).toFixed(1)} 秒${breakdown === "" ? "" : ` · ${breakdown}`}`,

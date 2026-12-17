@@ -7,24 +7,45 @@ function timingMs(value) {
   return Number.isFinite(number) && number > 0 ? Math.round(number) : 0;
 }
 
-// 保存作业与上游各自提供的耗时片段；总时长减去已知阶段，余数归入保存。
-export function normalizeTimings(value, totalMs) {
-  if (value === null || typeof value !== "object" || Object.keys(value).length === 0) {
+function normalizedSegment(value) {
+  if (value === null || typeof value !== "object") {
     return null;
   }
+  const stage = typeof value.stage === "string" ? value.stage.trim() : "";
+  const duration = timingMs(value.durationMs);
+  if (stage === "" || duration <= 0) {
+    return null;
+  }
+  return { stage, durationMs: duration };
+}
+
+// 校验时间线片段并补齐不足的总时长。
+export function normalizeTimings(value, totalMs) {
+  if (value === null || typeof value !== "object" || !Array.isArray(value.segments)) {
+    throw new Error("生成时间线格式不正确");
+  }
   const total = timingMs(totalMs);
-  const queued = timingMs(value.queued);
-  const downloading = timingMs(value.downloading);
-  const loading = timingMs(value.loading);
-  const generating = timingMs(value.generating);
-  const measured = queued + downloading + loading + generating;
+  const segments = [];
+  for (const item of value.segments) {
+    const segment = normalizedSegment(item);
+    if (segment !== null) {
+      segments.push(segment);
+    }
+  }
+  let measured = segments.reduce((sum, segment) => sum + segment.durationMs, 0);
+  if (measured < total) {
+    const remainder = total - measured;
+    const last = segments.at(-1);
+    if (last?.stage === "saving") {
+      last.durationMs += remainder;
+    } else {
+      segments.push({ stage: "saving", durationMs: remainder });
+    }
+    measured = total;
+  }
   return {
-    queued,
-    downloading,
-    loading,
-    generating,
-    saving: Math.max(0, total - measured),
-    total,
+    total: Math.max(total, measured),
+    segments,
   };
 }
 

@@ -2,6 +2,7 @@
 
 import { channelLabel } from "../generation/catalog/channels.js";
 import { create } from "../core/ui.js";
+import { formatTimingDuration, timingSegments } from "./timings.js";
 
 function fact(label, value) {
   if (value === undefined || value === null || value === "") {
@@ -12,23 +13,9 @@ function fact(label, value) {
   return row;
 }
 
-function seconds(value) {
-  const number = Number(value);
-  return Number.isFinite(number) && number >= 50 ? `${(number / 1000).toFixed(1)} 秒` : "";
-}
-
 function timingFacts(result) {
-  const timings = result.timings;
-  if (timings === null || typeof timings !== "object") {
-    return [];
-  }
-  return [
-    fact("排队", seconds(timings.queued)),
-    fact("下载", seconds(timings.downloading)),
-    fact("模型加载", seconds(timings.loading)),
-    fact("生成", seconds(timings.generating)),
-    fact("保存", seconds(timings.saving)),
-  ];
+  return timingSegments(result.timings).map((segment, index) =>
+    fact(`${index + 1}. ${segment.label}`, formatTimingDuration(segment.durationMs)));
 }
 
 export function renderFacts(container, result) {

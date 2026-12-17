@@ -165,7 +165,7 @@ async function runOnlineTarget(target, request, output) {
   if (output === "video" && videos.length === 0) {
     throw new GatewayError(502, "在线模型没有返回视频", "upstream_error");
   }
-  const finished = Date.now();
+  const generatedAt = Date.now();
   const saved = await saveGeneration({
     channel: "online",
     preset,
@@ -173,8 +173,18 @@ async function runOnlineTarget(target, request, output) {
     images,
     videos,
     started,
-    finished,
-    timings: { generating: finished - started },
+    timings: (completedAt) => {
+      const generating = Math.max(0, generatedAt - started);
+      const saving = Math.max(0, completedAt - generatedAt);
+      const segments = [];
+      if (generating > 0) {
+        segments.push({ stage: "generating", durationMs: generating });
+      }
+      if (saving > 0) {
+        segments.push({ stage: "saving", durationMs: saving });
+      }
+      return { total: Math.max(0, completedAt - started), segments };
+    },
   });
   const media = output === "image"
     ? images.map((data, index) => ({

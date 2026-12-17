@@ -19,7 +19,7 @@ const MODE_LABELS = {
   inpaint: "局部重绘",
 };
 
-export async function saveGeneration({ channel, nodeId = null, preset, options, images, videos = [], started, finished, timings = {} }, scope = currentScope()) {
+export async function saveGeneration({ channel, nodeId = null, preset, options, images, videos = [], started, timings }, scope = currentScope()) {
   const id = randomUUID();
   const createdAt = new Date(started).toISOString();
   const normalized = normalizeOptions(options);
@@ -64,16 +64,20 @@ export async function saveGeneration({ channel, nodeId = null, preset, options, 
     const detection = normalized.autoNsfw
       ? detectNsfw({ prompt: normalized.prompt, loras: normalized.loras })
       : { nsfw: false, matches: [], reason: "disabled" };
-    const completedAt = Math.max(finished, Date.now());
+    await rename(staging, directory);
+    moved = true;
+    const completedAt = Math.max(started, Date.now());
     const finishedAt = new Date(completedAt).toISOString();
     const durationMs = Math.max(0, completedAt - started);
+    const rawTimings = typeof timings === "function" ? timings(completedAt) : timings;
+    const normalizedTimings = normalizeTimings(rawTimings, durationMs);
     const result = {
       id,
       nodeId: nodeId ?? preset.nodeId ?? "local",
       createdAt,
       finishedAt,
-      durationMs,
-      timings: normalizeTimings(timings, durationMs),
+      durationMs: normalizedTimings?.total ?? durationMs,
+      timings: normalizedTimings,
       channel,
       channelLabel: channelLabel(channel),
       presetId: preset.id,
@@ -104,8 +108,6 @@ export async function saveGeneration({ channel, nodeId = null, preset, options, 
       images: savedImages,
       videos: savedVideos,
     };
-    await rename(staging, directory);
-    moved = true;
     insertResult(result, scope);
     return resultView(result);
   } catch (error) {
