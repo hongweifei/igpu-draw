@@ -27,17 +27,22 @@ export function showPreview(job) {
   if (!active || !previewEnabled() || !channelSupportsPreview(job.backend)) {
     return;
   }
-  if (typeof job.preview !== "string" || job.preview === "") {
+  if (!Array.isArray(job.previews) || job.previews.length === 0) {
     return;
   }
-  const mime = typeof job.previewMime === "string" ? job.previewMime : "image/png";
-  document.dispatchEvent(new CustomEvent("preview-frame", {
-    detail: {
-      src: `data:${mime};base64,${job.preview}`,
-      id: typeof job.id === "string" ? job.id : null,
-      nsfw: job.nsfw === true,
-    },
-  }));
+  for (const frame of job.previews) {
+    if (frame === null || typeof frame !== "object" || typeof frame.data !== "string" || frame.data === "") {
+      continue;
+    }
+    const mime = typeof frame.mime === "string" && frame.mime !== "" ? frame.mime : "image/png";
+    document.dispatchEvent(new CustomEvent("preview-frame", {
+      detail: {
+        src: `data:${mime};base64,${frame.data}`,
+        id: typeof job.id === "string" ? job.id : null,
+        nsfw: job.nsfw === true,
+      },
+    }));
+  }
 }
 
 export function hidePreview() {

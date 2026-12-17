@@ -80,10 +80,13 @@ export function createResultStage(options = {}) {
   let showIndex = options.showIndex === true;
   let previewing = false;
   let previewNeedsFit = false;
-  let previewTicket = 0;
+  let previewGeneration = 0;
   let previewNsfw = false;
   let previewId = null;
   let previewHasFrame = false;
+  const previewQueue = [];
+  let previewLoading = false;
+  let previewSampler = null;
 
   function clamp(value, minimum, maximum) {
     return Math.min(maximum, Math.max(minimum, value));
@@ -459,10 +462,85 @@ export function createResultStage(options = {}) {
   });
   observer.observe(canvas);
 
+  function isBlackPreview(source) {
+    if (previewSampler === null) {
+      previewSampler = document.createElement("canvas");
+      previewSampler.width = 16;
+      previewSampler.height = 16;
+    }
+    const context = previewSampler.getContext("2d", { willReadFrequently: true });
+    if (context === null) {
+      return false;
+    }
+    try {
+      context.clearRect(0, 0, 16, 16);
+      context.drawImage(source, 0, 0, 16, 16);
+      const pixels = context.getImageData(0, 0, 16, 16).data;
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (pixels[index] > 4 || pixels[index + 1] > 4 || pixels[index + 2] > 4) {
+          return false;
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function startPreviewDrain(generation) {
+    if (previewLoading || !previewing) {
+      return;
+    }
+    previewLoading = true;
+    void (async () => {
+      try {
+        while (previewing && generation === previewGeneration && previewQueue.length > 0) {
+          const next = previewQueue.shift();
+          const loader = new Image();
+          loader.decoding = "async";
+          const loaded = new Promise((resolve) => {
+            loader.addEventListener("load", () => resolve(true), { once: true });
+            loader.addEventListener("error", () => resolve(false), { once: true });
+          });
+          loader.src = next.source;
+          const ready = loader.complete && loader.naturalWidth > 0 ? true : await loaded;
+          if (!previewing || generation !== previewGeneration) {
+            return;
+          }
+          if (!ready || isBlackPreview(loader)) {
+            continue;
+          }
+          previewNsfw = next.nsfw;
+          if (next.id !== null) {
+            previewId = next.id;
+          }
+          previewWait.hidden = true;
+          previewHasFrame = true;
+          applyPreviewPrivacy();
+          delete image.dataset.url;
+          image.src = next.source;
+          image.alt = previewHidden() ? "NSFW 实时预览" : "实时预览";
+          image.hidden = false;
+          video.pause();
+          video.hidden = true;
+        }
+      } finally {
+        if (generation === previewGeneration) {
+          previewLoading = false;
+          if (previewing && previewQueue.length > 0) {
+            startPreviewDrain(generation);
+          }
+        }
+      }
+    })();
+  }
+
   function beginPreview() {
     previewing = true;
     previewNeedsFit = true;
-    previewTicket += 1;
+    previewGeneration += 1;
+    previewQueue.length = 0;
+    previewLoading = false;
     previewNsfw = false;
     previewId = null;
     previewHasFrame = false;
@@ -486,34 +564,15 @@ export function createResultStage(options = {}) {
     if (!previewing) {
       beginPreview();
     }
-    previewNsfw = info.nsfw === true;
-    if (typeof info.id === "string" && info.id !== "") {
-      previewId = info.id;
+    previewQueue.push({
+      source,
+      id: typeof info.id === "string" && info.id !== "" ? info.id : null,
+      nsfw: info.nsfw === true,
+    });
+    if (previewQueue.length > 16) {
+      previewQueue.splice(0, previewQueue.length - 16);
     }
-    // 先解码新帧再替换当前图，避免旧图消失一帧。
-    const ticket = ++previewTicket;
-    const loader = new Image();
-    loader.decoding = "async";
-    loader.src = source;
-    const commit = () => {
-      if (!previewing || ticket !== previewTicket) {
-        return;
-      }
-      previewWait.hidden = true;
-      previewHasFrame = true;
-      applyPreviewPrivacy();
-      delete image.dataset.url;
-      image.src = source;
-      image.alt = previewHidden() ? "NSFW 实时预览" : "实时预览";
-      image.hidden = false;
-      video.pause();
-      video.hidden = true;
-    };
-    if (loader.complete && loader.naturalWidth > 0) {
-      commit();
-      return;
-    }
-    loader.addEventListener("load", commit, { once: true });
+    startPreviewDrain(previewGeneration);
   }
 
   function endPreview() {
@@ -522,7 +581,9 @@ export function createResultStage(options = {}) {
     }
     previewing = false;
     previewNeedsFit = false;
-    previewTicket += 1;
+    previewGeneration += 1;
+    previewQueue.length = 0;
+    previewLoading = false;
     previewNsfw = false;
     previewId = null;
     previewHasFrame = false;

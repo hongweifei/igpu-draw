@@ -104,7 +104,7 @@ async function waitForJob(jobId, signal, timeoutMs) {
       await cancelJob(jobId).catch(() => {});
       throw new GatewayError(499, "客户端已断开", "cancelled");
     }
-    const job = jobView(jobId);
+    const job = jobView(jobId, null, { previews: false });
     if (job.status === "completed") {
       return job;
     }

@@ -10,6 +10,7 @@ import { detectOptionsNsfw, saveGeneration } from "../results/save.mjs";
 
 const jobs = new Map();
 const MAX_FINISHED_JOBS = 40;
+const MAX_PREVIEW_FRAMES = 16;
 const STAGE_ALIASES = new Map([["ready", "loading"]]);
 
 function timingStage(stage) {
@@ -86,8 +87,7 @@ export function startJob({ kind, channel, preset, options, run, persist = true, 
     status: "running",
     error: null,
     progress: { stage: "queued", completed: 0, total: options.steps ?? 1, detail: "" },
-    preview: null,
-    previewMime: "image/png",
+    previews: [],
     previewVersion: 0,
     images: [],
     videos: [],
@@ -117,9 +117,11 @@ export function startJob({ kind, channel, preset, options, run, persist = true, 
       if (typeof base64 !== "string" || base64 === "") {
         return;
       }
-      job.preview = base64;
-      job.previewMime = mime;
       job.previewVersion += 1;
+      job.previews.push({ version: job.previewVersion, mime, data: base64 });
+      if (job.previews.length > MAX_PREVIEW_FRAMES) {
+        job.previews.shift();
+      }
     },
     external(id, cancel) {
       job.cancelHandler = cancel;
@@ -160,7 +162,7 @@ export function startJob({ kind, channel, preset, options, run, persist = true, 
         job.videos = videos;
       }
       job.timings = job.result?.timings ?? timingSnapshot(job);
-      job.preview = null;
+      job.previews = [];
       job.status = "completed";
       pruneFinishedJobs(job.id);
     })
@@ -169,7 +171,7 @@ export function startJob({ kind, channel, preset, options, run, persist = true, 
         return;
       }
       job.timings = timingSnapshot(job);
-      job.preview = null;
+      job.previews = [];
       job.status = "failed";
       job.error = error.message;
       pruneFinishedJobs(job.id);
@@ -178,10 +180,10 @@ export function startJob({ kind, channel, preset, options, run, persist = true, 
   return { jobId: job.id };
 }
 
-export function jobView(id, sincePreview = null) {
+export function jobView(id, sincePreview = null, { previews = true } = {}) {
   const job = requireJob(id);
   const version = sincePreview === null || sincePreview === "" ? null : Number(sincePreview);
-  const includePreview = version === null || !Number.isFinite(version) || version !== job.previewVersion;
+  const since = version !== null && Number.isFinite(version) ? version : Number.NEGATIVE_INFINITY;
   return {
     id: job.id,
     kind: job.kind,
@@ -193,8 +195,11 @@ export function jobView(id, sincePreview = null) {
     nsfw: job.nsfw === true,
     progress: { ...job.progress, elapsedMs: Date.now() - job.started },
     timings: job.status === "running" ? timingSnapshot(job) : job.timings,
-    preview: includePreview ? job.preview : null,
-    previewMime: job.previewMime,
+    previews: previews
+      ? job.previews
+          .filter((item) => item.version > since)
+          .map((item) => ({ version: item.version, mime: item.mime, data: item.data }))
+      : [],
     previewVersion: job.previewVersion,
     images: job.images,
     videos: job.videos,
@@ -213,7 +218,7 @@ export function activeJobView() {
       active = job;
     }
   }
-  return active === null ? null : jobView(active.id);
+  return active === null ? null : jobView(active.id, null, { previews: false });
 }
 
 export function hasActiveJobForScope(userId) {
@@ -229,7 +234,7 @@ export async function cancelJob(id) {
   const job = requireJob(id);
   if (job.status === "running") {
     job.cancelled = true;
-    job.preview = null;
+    job.previews = [];
     try {
       if (job.cancelHandler !== null) {
         await job.cancelHandler();

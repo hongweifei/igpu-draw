@@ -95,11 +95,16 @@ async function runRemoteJob(node, remotePresetId, options, context) {
     if (typeof job.previewVersion === "number") {
       previewVersion = job.previewVersion;
     }
-    if (typeof job.preview === "string" && job.preview !== "") {
-      context.preview(
-        job.preview,
-        typeof job.previewMime === "string" && job.previewMime !== "" ? job.previewMime : "image/png",
-      );
+    if (Array.isArray(job.previews)) {
+      for (const frame of job.previews) {
+        if (frame === null || typeof frame !== "object" || typeof frame.data !== "string" || frame.data === "") {
+          continue;
+        }
+        context.preview(
+          frame.data,
+          typeof frame.mime === "string" && frame.mime !== "" ? frame.mime : "image/png",
+        );
+      }
     }
     if (job.progress !== null && typeof job.progress === "object") {
       context.progress(job.progress);

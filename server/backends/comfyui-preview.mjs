@@ -106,7 +106,16 @@ function handleSocketMessage(event, context, options) {
       const value = Number(message.data.value);
       const total = Number(message.data.max);
       if (Number.isFinite(value) && Number.isFinite(total)) {
-        context.progress({ stage: "sampling", completed: value, total, detail: "采样中" });
+        if (total > 0 && value >= total) {
+          context.progress({
+            stage: "postprocessing",
+            completed: 0,
+            total: 0,
+            detail: "采样完成，继续后续处理",
+          });
+        } else {
+          context.progress({ stage: "sampling", completed: value, total, detail: "采样中" });
+        }
       }
     }
     return;
