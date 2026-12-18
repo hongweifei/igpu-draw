@@ -46,7 +46,7 @@ const EXTENSION_MODEL_META = {
     action: "rocm-ninodes",
     actionLabel: "ROCm Ninodes 加速模型",
     title: "ROCm Ninodes 加速模型",
-    detail: "选择检查点模型创建加速模型，文生图、图生图与局部重绘都会自动替换为 ROCm KSampler 与 ROCm VAE 解码节点，不需要单独下载模型权重。",
+    detail: "选择检查点模型创建加速模型，文生图、图生图与局部重绘都会替换为 ROCm VAE 解码节点；开启实时预览时采样阶段保留标准 KSampler 以逐帧输出预览，关闭实时预览时采样使用 ROCm KSampler。",
     supportedModels: ["SD 1.5", "SDXL", "SD3", "FLUX", "Z-Image", "LTX / WAN 等 ROCm 节点工作流"],
   },
   "xdit-comfyui": {

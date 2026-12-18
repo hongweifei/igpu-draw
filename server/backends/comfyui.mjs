@@ -557,6 +557,7 @@ export async function generate(preset, options, context) {
     width: options.width,
     height: options.height,
     batchSize: options.batchSize ?? 1,
+    preview: options.preview === true,
     filenamePrefix: "igpu-draw/comfy",
     referenceImage: null,
     maskImage: null,

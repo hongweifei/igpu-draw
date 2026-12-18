@@ -37,29 +37,36 @@ function positiveInteger(value, fallback) {
   return Number.isFinite(number) && number >= 1 ? Math.round(number) : fallback;
 }
 
-// ROCm Ninodes：把标准 KSampler 与 VAEDecode 替换为 ROCm 优化节点。
-export function applyRocmNinodes(workflow) {
+// ROCm Ninodes：替换标准 VAEDecode，并在不需要逐帧预览时替换采样节点。
+// ROCm KSampler 会节流进度与预览，开启实时预览时保留标准 KSampler 以逐帧输出。
+export function applyRocmNinodes(workflow, { sampler = true } = {}) {
   let changed = false;
   for (const node of Object.values(workflow)) {
-    if (node.class_type === "KSampler") {
-      node.class_type = "ROCmKSampler";
-      changed = true;
-    } else if (node.class_type === "KSamplerAdvanced") {
-      node.class_type = "ROCmKSamplerAdvanced";
-      changed = true;
-    } else if (node.class_type === "VAEDecode") {
-      node.class_type = "ROCmVAEDecode";
-      node.inputs ??= {};
-      if (!Object.hasOwn(node.inputs, "tile_size")) {
-        node.inputs.tile_size = 768;
+    if (node.class_type !== "VAEDecode") {
+      continue;
+    }
+    node.class_type = "ROCmVAEDecode";
+    node.inputs ??= {};
+    if (!Object.hasOwn(node.inputs, "tile_size")) {
+      node.inputs.tile_size = 768;
+    }
+    if (!Object.hasOwn(node.inputs, "overlap")) {
+      node.inputs.overlap = 96;
+    }
+    if (!Object.hasOwn(node.inputs, "use_rocm_optimizations")) {
+      node.inputs.use_rocm_optimizations = true;
+    }
+    changed = true;
+  }
+  if (sampler || !changed) {
+    for (const node of Object.values(workflow)) {
+      if (node.class_type === "KSampler") {
+        node.class_type = "ROCmKSampler";
+        changed = true;
+      } else if (node.class_type === "KSamplerAdvanced") {
+        node.class_type = "ROCmKSamplerAdvanced";
+        changed = true;
       }
-      if (!Object.hasOwn(node.inputs, "overlap")) {
-        node.inputs.overlap = 96;
-      }
-      if (!Object.hasOwn(node.inputs, "use_rocm_optimizations")) {
-        node.inputs.use_rocm_optimizations = true;
-      }
-      changed = true;
     }
   }
   if (!changed) {

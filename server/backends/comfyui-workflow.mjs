@@ -149,7 +149,7 @@ export function buildWorkflow(template, values) {
   const modelOutput = applyLoras(workflow, meta, values.loras ?? []);
   let modelSource = modelOutput.model;
   if (values.accelerator === "rocm-ninodes") {
-    applyRocmNinodes(workflow);
+    applyRocmNinodes(workflow, { sampler: values.preview !== true });
     if (!Object.values(workflow).some((node) => typeof node.class_type === "string" && node.class_type.startsWith("ROCm"))) {
       throw new Error("当前工作流不含 ROCm Ninodes 可替换的采样或解码节点");
     }

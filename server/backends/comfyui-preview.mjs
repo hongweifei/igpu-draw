@@ -109,9 +109,9 @@ function handleSocketMessage(event, context, options) {
         if (total > 0 && value >= total) {
           context.progress({
             stage: "postprocessing",
-            completed: 0,
-            total: 0,
-            detail: "采样完成，继续后续处理",
+            completed: value,
+            total,
+            detail: "采样完成，正在准备后续处理",
           });
         } else {
           context.progress({ stage: "sampling", completed: value, total, detail: "采样中" });
