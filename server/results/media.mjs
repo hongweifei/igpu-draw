@@ -3,7 +3,23 @@
 // 只负责图片与视频的字节层处理，不接触数据库与结果元数据。
 
 import { createReadStream } from "node:fs";
+import { attachmentHeaders } from "../core/http.mjs";
 import { sniffImageMime } from "../core/media.mjs";
+
+function extensionForMime(mime) {
+  if (mime === "image/jpeg") return "jpg";
+  if (mime === "image/webp") return "webp";
+  if (mime === "image/gif") return "gif";
+  if (mime === "video/webm") return "webm";
+  if (mime === "video/quicktime") return "mov";
+  if (mime?.startsWith("video/")) return "mp4";
+  return "png";
+}
+
+export function resultDownloadName(media, index = media.index ?? 0) {
+  const stamp = String(media.createdAt ?? "").replace(/[^0-9]/g, "").slice(0, 14) || Date.now();
+  return `igpu-draw-${stamp}-${Number(index) + 1}.${extensionForMime(media.mime)}`;
+}
 
 export function decodeMedia(value) {
   const text = typeof value === "string" ? value : "";
@@ -62,11 +78,18 @@ export function videoFormat(mime) {
   return { ext: ".mp4", mime: "video/mp4" };
 }
 
-export function writeResultImage(response, image) {
-  response.writeHead(200, {
-    "content-type": image.mime,
-    "content-length": image.bytes,
-    "cache-control": "public, max-age=31536000, immutable",
-  });
+export function writeResultImage(response, image, options = {}) {
+  const headers = options.download === true
+    ? attachmentHeaders(options.request, {
+        fileName: resultDownloadName(image),
+        mime: image.mime,
+        length: image.bytes,
+      })
+    : {
+        "content-type": image.mime,
+        "content-length": image.bytes,
+        "cache-control": "public, max-age=31536000, immutable",
+      };
+  response.writeHead(200, headers);
   createReadStream(image.file).on("error", () => response.destroy()).pipe(response);
 }

@@ -1,7 +1,9 @@
 // 我的工作流：创建、编辑、重命名、复制、校验、下载、替换与删除 ComfyUI API 工作流。
 
 import { getJson, postJson } from "../core/api.js";
+import { isMobileWeChat, triggerFileDownload } from "../core/download.js";
 import { showToast } from "../core/toast.js";
+import { openWeChatDownload } from "../results/wechat-download.js";
 import { create, makeButton } from "../core/ui.js";
 import { formatBytes } from "../core/format.js";
 import { isAdmin } from "../core/session.js";
@@ -38,16 +40,17 @@ async function importWorkflowFile(file, name = file.name, replace = false) {
 }
 
 function downloadWorkflow(detail) {
-  const blob = new Blob(
-    [`${JSON.stringify({ metadata: detail.metadata, meta: detail.meta, workflow: detail.workflow }, null, 2)}\n`],
-    { type: "application/json" },
-  );
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = detail.name;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  const url = `/api/workflows/${encodeURIComponent(detail.name)}/download`;
+  if (isMobileWeChat()) {
+    openWeChatDownload({
+      kind: "file",
+      url,
+      fileName: detail.name,
+      title: "下载工作流",
+    });
+    return;
+  }
+  triggerFileDownload(url, detail.name);
 }
 
 function templateUsageMap(templates) {

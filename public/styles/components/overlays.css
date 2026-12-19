@@ -130,6 +130,59 @@ body.preview-active .creation-viewport > .job-card {
   min-width: 0;
 }
 
+/* 微信保存指引 ---------------------------------------------------------- */
+
+.wechat-download-modal {
+  width: min(560px, 94vw);
+}
+
+.wechat-download-body {
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
+  padding: 18px;
+}
+
+.wechat-download-image {
+  display: block;
+  max-width: 100%;
+  max-height: min(58dvh, 620px);
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  -webkit-touch-callout: default;
+  user-select: auto;
+}
+
+.wechat-download-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.wechat-download-file-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.wechat-download-file strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-base);
+}
+
 /* 引擎 ------------------------------------------------------------------ */
 
 .engine-list {

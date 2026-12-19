@@ -12,6 +12,7 @@ import {
   workflowScaffolds,
 } from "../workflows/index.mjs";
 import { applyWorkflowTemplate, listModelTemplates, modelTemplateDetail } from "../workflows/templates.mjs";
+import { attachmentHeaders } from "../core/http.mjs";
 import { get, postJson } from "./define.mjs";
 
 const ADMIN = { admin: true };
@@ -71,6 +72,20 @@ export const routes = [
     typeof body.id === "string" ? body.id : "",
     typeof body.mode === "string" && body.mode !== "" ? body.mode : null,
   )),
+  get(/^\/api\/workflows\/([^/]+)\/download$/, async (match, request, url, response) => {
+    const detail = workflowDetail(decodeURIComponent(match[1]), await listModelTemplates());
+    const bytes = Buffer.from(
+      `${JSON.stringify({ metadata: detail.metadata, meta: detail.meta, workflow: detail.workflow }, null, 2)}\n`,
+      "utf8",
+    );
+    response.writeHead(200, attachmentHeaders(request, {
+      fileName: detail.name,
+      mime: "application/json",
+      length: bytes.length,
+    }));
+    response.end(bytes);
+    return undefined;
+  }),
   get(/^\/api\/workflows\/([^/]+)$/, async (match) => workflowDetail(
     decodeURIComponent(match[1]),
     await listModelTemplates(),

@@ -73,6 +73,22 @@ export function replyJson(response, status, payload) {
   response.end(JSON.stringify(payload));
 }
 
+// 附件响应头：微信 iOS 需要 application/octet-stream 才会进入下载流程，
+// 其他浏览器保留媒体类型，由 Content-Disposition 触发下载并保留文件名。
+export function attachmentHeaders(request, { fileName, mime, length }) {
+  const userAgent = String(request?.headers?.["user-agent"] ?? "");
+  const iosWeChat = /MicroMessenger/i.test(userAgent) && /iPhone|iPad|iPod/i.test(userAgent);
+  const safeName = String(fileName).replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  const encodedName = encodeURIComponent(String(fileName)).replace(/'/g, "%27");
+  return {
+    "content-type": iosWeChat ? "application/octet-stream" : mime,
+    "content-length": length,
+    "content-disposition": `attachment; filename="${safeName}"; filename*=UTF-8''${encodedName}`,
+    "cache-control": "private, no-store",
+    "x-content-type-options": "nosniff",
+  };
+}
+
 export function readBodyBuffer(request, maxBytes = 64 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];

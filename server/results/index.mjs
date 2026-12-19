@@ -167,7 +167,14 @@ function resultMedia(id, index, key, nodeId = null) {
   if (!existsSync(file)) {
     return null;
   }
-  return { file, mime: item.mime, bytes: item.bytes };
+  const mediaIndex = key === "videos" ? result.images.length + position : position;
+  return {
+    file,
+    mime: item.mime,
+    bytes: item.bytes,
+    createdAt: result.createdAt,
+    index: mediaIndex,
+  };
 }
 
 export async function getResultImage(id, index, nodeId = null) {

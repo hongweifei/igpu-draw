@@ -1256,6 +1256,27 @@
     </footer>
   </div>
 </div>
+<div class="overlay" id="wechatDownloadOverlay" hidden>
+  <div class="modal wechat-download-modal" role="dialog" aria-modal="true" aria-labelledby="wechatDownloadTitle">
+    <header class="modal-head">
+      <div>
+        <h3 id="wechatDownloadTitle">保存图片</h3>
+        <p class="hint" id="wechatDownloadHint"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-button" id="wechatDownloadClose" type="button" aria-label="关闭">×</button>
+      </div>
+    </header>
+    <div class="modal-body wechat-download-body" id="wechatDownloadBody"></div>
+    <footer class="modal-foot">
+      <span class="hint" id="wechatDownloadFootHint"></span>
+      <span class="modal-foot-actions">
+        <button class="ghost small" id="wechatDownloadCopy" type="button">复制下载链接</button>
+      </span>
+    </footer>
+  </div>
+</div>
+
 <div class="card-menu" id="cardMenu" role="menu" hidden></div>
 <div class="card-menu reference-menu" id="referenceMenu" role="menu" aria-label="参考图排序" hidden></div>
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>

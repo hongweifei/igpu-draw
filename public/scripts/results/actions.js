@@ -3,8 +3,10 @@
 import { selectModelPreset } from "../generation/catalog/model-select.js";
 import { syncChannel, syncUi } from "../generation/catalog/sync.js";
 import { postJson } from "../core/api.js";
+import { isMobileWeChat, triggerFileDownload } from "../core/download.js";
 import { el, setStatus } from "../core/dom.js";
 import { revealTab, syncMobileDock } from "../core/layout.js";
+import { openWeChatDownload } from "./wechat-download.js";
 import { addReferences } from "../generation/references/actions.js";
 import { rememberLoraWeights } from "../loras/weights.js";
 import { writeSettings } from "../core/settings.js";
@@ -35,10 +37,16 @@ export function downloadResultImage(result, index) {
   if (image === null) {
     return;
   }
-  const link = document.createElement("a");
-  link.href = image.url;
-  link.download = scopedName(result, index);
-  link.click();
+  const fileName = scopedName(result, index);
+  if (isMobileWeChat()) {
+    openWeChatDownload({
+      kind: image.kind === "video" ? "video" : "image",
+      url: image.url,
+      fileName,
+    });
+    return;
+  }
+  triggerFileDownload(image.url, fileName);
 }
 
 export async function useResultAsReference(result, index, mode = null) {

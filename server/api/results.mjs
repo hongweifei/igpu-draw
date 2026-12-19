@@ -41,7 +41,10 @@ export const routes = [
       replyJson(response, 404, { error: "生成结果视频不存在" });
       return undefined;
     }
-    writeResultImage(response, video);
+    writeResultImage(response, video, {
+      download: url.searchParams.get("download") === "1",
+      request,
+    });
     return undefined;
   }),
   get(/^\/api\/results\/([^/]+)\/image\/(\d+)$/, async (match, request, url, response) => {
@@ -50,7 +53,10 @@ export const routes = [
       replyJson(response, 404, { error: "生成结果图片不存在" });
       return undefined;
     }
-    writeResultImage(response, image);
+    writeResultImage(response, image, {
+      download: url.searchParams.get("download") === "1",
+      request,
+    });
     return undefined;
   }),
   get(/^\/api\/results\/([^/]+)$/, async (match, request, url, response) => {
