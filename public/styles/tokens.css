@@ -84,8 +84,8 @@
   --shadow-3: 0 24px 64px -12px rgba(15, 23, 42, 0.28), 0 4px 14px rgba(15, 23, 42, 0.08);
   --shadow-sheet: 0 -18px 48px -12px rgba(15, 23, 42, 0.3);
 
-  /* 安全区（刘海屏）；桌面浏览器解析为 0。 */
-  --safe-top: env(safe-area-inset-top, 0px);
+  /* 安全区（刘海屏）；普通浏览器页面已位于系统状态栏下方，顶部安全区仅在独立应用与全屏模式生效。 */
+  --safe-top: 0px;
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -115,6 +115,12 @@
   --z-menu: 140;
 
   --success: var(--ok);
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay) {
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+  }
 }
 
 [data-theme="dark"] {
