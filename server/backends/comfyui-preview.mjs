@@ -46,9 +46,6 @@ function nodeStage(classType) {
   if (/Sampler/i.test(type) && !/Select$/i.test(type)) {
     return { stage: "sampling", detail: "采样中" };
   }
-  if (/TextGenerate/i.test(type)) {
-    return { stage: "prompting", detail: "扩写提示词" };
-  }
   if (/TextEncode/i.test(type)) {
     return { stage: "conditioning", detail: "编码提示词" };
   }

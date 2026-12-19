@@ -428,7 +428,7 @@ const COMFY_FAMILIES = [
     id: "comfyui-moss-image",
     title: "MOSS Image",
     family: "MOSS Image",
-    description: "MOSS Image 的 ComfyUI 官方文生图模板，包含提示词扩写节点；配套 qwen3.5 文本编码器与 flux2-vae_small。",
+    description: "MOSS Image 的 ComfyUI 官方文生图模板，配套 qwen3.5 文本编码器与 flux2-vae_small。",
     tags: ["ComfyUI", "MOSS", "官方模板"],
     profileId: "moss-image",
     configKind: "components",

@@ -381,7 +381,7 @@ export const MODEL_PROFILES = [
     pattern: /^diffusion_models\/moss[_-]?image[^/]*\.safetensors$/i,
     guide: {
       title: "MOSS Image 说明",
-      detail: "已填入 MOSS Image 的 ComfyUI 模板工作流，配套 qwen3.5 文本编码器与 flux2-vae_small。模板包含提示词扩写节点；缺少组件时请到 ComfyUI 模型库下载。",
+      detail: "已填入 MOSS Image 的 ComfyUI 模板工作流，配套 qwen3.5 文本编码器与 flux2-vae_small；缺少组件时请到 ComfyUI 模型库下载。",
     },
     title: "MOSS Image",
     workflow: "template-moss-image-text-to-image.json",
