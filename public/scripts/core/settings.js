@@ -96,12 +96,18 @@ function restoreLoraWeights(value) {
 }
 
 export function writeSettings() {
+  if (!el.samplerSelect.disabled) {
+    state.sampler = el.samplerSelect.value;
+  }
+  if (!el.schedulerSelect.disabled) {
+    state.scheduler = el.schedulerSelect.value;
+  }
   writeStored(STORAGE_KEY, {
     presetId: state.presetId,
     mode: state.mode,
     ...readForm(),
-    sampler: el.samplerSelect.value || state.sampler,
-    scheduler: el.schedulerSelect.value || state.scheduler,
+    sampler: state.sampler,
+    scheduler: state.scheduler,
     loras: state.loras,
     loraWeights: state.loraWeights,
     inspectorHidden: state.inspectorHidden,

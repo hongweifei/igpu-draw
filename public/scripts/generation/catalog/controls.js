@@ -164,9 +164,8 @@ export function syncControls() {
       : `最小 ${minSize}，宽高为 ${preset?.sizeMultiple ?? 1} 的倍数${preset?.maxSize ? `，推荐不超过 ${preset.maxSize}` : ""}`;
   el.height.title = el.width.title;
 
-  const samplerReady = channel === "sd-cpp" || channel === "thenoise";
-  el.samplerSelect.disabled = !samplerReady || state.samplers.length === 0;
-  el.schedulerSelect.disabled = channel !== "sd-cpp" || state.schedulers.length === 0;
+  el.samplerSelect.disabled = preset?.samplerEditable !== true || state.samplers.length === 0;
+  el.schedulerSelect.disabled = preset?.schedulerEditable !== true || state.schedulers.length === 0;
   const online = channel === "online";
   if (online) {
     el.steps.value = "1";

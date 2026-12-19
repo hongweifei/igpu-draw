@@ -184,12 +184,8 @@ function planParameterChanges(args, preset) {
     labels.push(MODES[args.mode].label);
   }
   if (args.sampler !== undefined) {
-    if (preset.channel === "online") {
-      onlineRestriction(preset, "采样器");
-    }
-    const ready = preset.channel === "sd-cpp" || preset.channel === "thenoise";
-    if (!ready) {
-      fail(`当前通道 ${preset.channelLabel} 不支持调整采样器`);
+    if (preset.samplerEditable !== true) {
+      fail(`当前模型 ${preset.label} 不支持调整采样器`);
     }
     if (typeof args.sampler !== "string" || args.sampler.trim() === "") {
       fail("采样器名称不能为空");
@@ -206,11 +202,8 @@ function planParameterChanges(args, preset) {
     labels.push(`采样器 ${sampler}`);
   }
   if (args.scheduler !== undefined) {
-    if (preset.channel === "online") {
-      onlineRestriction(preset, "调度器");
-    }
-    if (preset.channel !== "sd-cpp") {
-      fail(`当前通道 ${preset.channelLabel} 不支持调整调度器`);
+    if (preset.schedulerEditable !== true) {
+      fail(`当前模型 ${preset.label} 不支持调整调度器`);
     }
     if (typeof args.scheduler !== "string" || args.scheduler.trim() === "") {
       fail("调度器名称不能为空");

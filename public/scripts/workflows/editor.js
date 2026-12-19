@@ -715,6 +715,8 @@ export async function openWorkflowEditor(options = {}) {
 
     const metaInputs = isPlainObject(currentMeta.inputs) ? currentMeta.inputs : {};
     const knownKeys = new Set(PARAM_FIELDS.map((field) => field.key));
+    knownKeys.add("sampler");
+    knownKeys.add("scheduler");
     const unknownKeys = Object.keys(metaInputs).filter((key) => !knownKeys.has(key));
     const entries = PARAM_FIELDS
       .map((def) => ({ def, targets: resolveParamTargets(currentWorkflow, currentMeta, def.key) }))

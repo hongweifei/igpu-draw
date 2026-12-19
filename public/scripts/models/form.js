@@ -48,12 +48,12 @@ export function numericField(label, name, value, options) {
   return field;
 }
 
-export function selectorField(label, name, value, values) {
+export function selectorField(label, name, value, values, options = {}) {
   const field = create("label", "field");
   field.append(create("span", "field-label", label));
   const select = create("select");
   select.name = name;
-  const fallback = create("option", "", "默认");
+  const fallback = create("option", "", options.emptyLabel ?? "默认");
   fallback.value = "";
   select.append(fallback);
   for (const item of values) {
@@ -62,6 +62,10 @@ export function selectorField(label, name, value, values) {
     select.append(option);
   }
   select.value = values.includes(value) ? value : "";
+  select.disabled = options.disabled === true;
+  if (options.disabled === true) {
+    select.title = "当前模型不支持调整此项";
+  }
   field.append(select);
   return field;
 }

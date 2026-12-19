@@ -30,6 +30,7 @@ export const state = {
   loraModel: "",
   loraPreset: "",
   loraChecking: false,
+  sampling: {},
   samplers: [],
   schedulers: [],
   sampler: "",

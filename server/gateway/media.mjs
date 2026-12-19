@@ -67,6 +67,8 @@ function requestFromBody(body, output) {
     seed: Number.isInteger(Number(body.seed)) ? Number(body.seed) : randomSeed(),
     cfgScale: Number.isFinite(Number(body.cfg_scale)) ? Number(body.cfg_scale) : undefined,
     steps: Number.isFinite(Number(body.steps)) ? Number(body.steps) : undefined,
+    sampler: typeof body.sampler === "string" ? body.sampler.trim().slice(0, 80) : "",
+    scheduler: typeof body.scheduler === "string" ? body.scheduler.trim().slice(0, 80) : "",
     references,
     mask: typeof body.mask === "string" ? body.mask : "",
     loras: requestLoras(body.loras),

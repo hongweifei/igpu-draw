@@ -13,6 +13,7 @@ import { deleteDocument, documentExists, listDocuments, readDocument, writeDocum
 import { WORKFLOW_DIR } from "../core/paths.mjs";
 import { machineScope } from "../core/scopes.mjs";
 import { MODEL_LOADER_FIELDS } from "../models/model-profiles.mjs";
+import { findSamplingTargets } from "./sampling.mjs";
 import { renameWorkflowModelReferences, workflowModelUsage } from "./usage.mjs";
 
 const DOCUMENT_KIND = "workflow";
@@ -45,6 +46,8 @@ const VARIABLE_KEYS = new Set([
   "height",
   "batchSize",
   "clipType",
+  "sampler",
+  "scheduler",
 ]);
 
 const SCAFFOLD_DEFINITIONS = [
@@ -562,6 +565,13 @@ function derivedMeta(workflow) {
         meta.inputs[name] = [samplerId, key];
       }
     }
+  }
+  const samplingTargets = findSamplingTargets(workflow);
+  if (samplingTargets.sampler !== null) {
+    meta.inputs.sampler = [samplingTargets.sampler.nodeId, samplingTargets.sampler.key];
+  }
+  if (samplingTargets.scheduler !== null) {
+    meta.inputs.scheduler = [samplingTargets.scheduler.nodeId, samplingTargets.scheduler.key];
   }
   const prefix = findNode(workflow, (node) => node.class_type === "SaveImage" && typeof node.inputs.images !== "undefined");
   if (prefix !== null) {

@@ -5,6 +5,7 @@ import { cleanText, randomSeed, sleep } from "../core/util.mjs";
 import { activeJobView, cancelJob, jobView } from "../generation/jobs.mjs";
 import { submit, validateLoras } from "../generation/index.mjs";
 import { findPreset } from "../models/catalog.mjs";
+import { presetSampling } from "../models/sampling.mjs";
 import { getResultImage } from "../results/index.mjs";
 import { GatewayError } from "./resolve.mjs";
 
@@ -160,6 +161,7 @@ export async function runNodeImage(target, request) {
   const count = Math.max(1, Math.min(4, Math.round(Number(request.n) || 1)));
   const seed = Number.isInteger(Number(request.seed)) ? Number(request.seed) : randomSeed();
   const loras = normalizeGatewayLoras(preset, request.loras);
+  const sampling = presetSampling(preset);
   const options = {
     prompt: request.prompt,
     negativePrompt: request.negativePrompt ?? "",
@@ -169,8 +171,12 @@ export async function runNodeImage(target, request) {
     cfgScale: Number.isFinite(Number(request.cfgScale)) ? Number(request.cfgScale) : preset.cfgScale,
     seed,
     seedMode: "fixed",
-    sampler: "",
-    scheduler: "",
+    sampler: sampling.samplerEditable && typeof request.sampler === "string" && request.sampler !== ""
+      ? request.sampler
+      : sampling.sampler,
+    scheduler: sampling.schedulerEditable && typeof request.scheduler === "string" && request.scheduler !== ""
+      ? request.scheduler
+      : sampling.scheduler,
     batchSize: preset.fixedBatch === true ? 1 : count,
     strength: 0.75,
     preview: false,

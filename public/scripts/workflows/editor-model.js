@@ -45,25 +45,62 @@ export const CLIP_TYPE_SUGGESTIONS = [
 
 export const SAMPLER_SUGGESTIONS = [
   "euler",
+  "euler_cfg_pp",
   "euler_ancestral",
+  "euler_ancestral_cfg_pp",
   "heun",
+  "heunpp2",
+  "exp_heun_2_x0",
+  "exp_heun_2_x0_sde",
   "dpm_2",
-  "dpmpp_2m",
-  "dpmpp_2m_sde",
+  "dpm_2_ancestral",
+  "lms",
+  "dpm_fast",
+  "dpm_adaptive",
+  "dpmpp_2s_ancestral",
+  "dpmpp_2s_ancestral_cfg_pp",
   "dpmpp_sde",
+  "dpmpp_sde_gpu",
+  "dpmpp_2m",
+  "dpmpp_2m_cfg_pp",
+  "dpmpp_2m_sde",
+  "dpmpp_2m_sde_gpu",
+  "dpmpp_2m_sde_heun",
+  "dpmpp_2m_sde_heun_gpu",
   "dpmpp_3m_sde",
+  "dpmpp_3m_sde_gpu",
+  "ddpm",
   "lcm",
+  "ipndm",
+  "ipndm_v",
+  "deis",
+  "cfgpp_ud10_ab",
+  "res_multistep",
+  "res_multistep_cfg_pp",
+  "res_multistep_ancestral",
+  "res_multistep_ancestral_cfg_pp",
+  "gradient_estimation",
+  "gradient_estimation_cfg_pp",
+  "er_sde",
+  "seeds_2",
+  "seeds_3",
+  "sa_solver",
+  "sa_solver_pece",
   "ddim",
+  "uni_pc",
+  "uni_pc_bh2",
 ];
 
 export const SCHEDULER_SUGGESTIONS = [
-  "normal",
+  "simple",
+  "sgm_uniform",
   "karras",
   "exponential",
-  "sgm_uniform",
-  "simple",
   "ddim_uniform",
   "beta",
+  "normal",
+  "linear_quadratic",
+  "kl_optimal",
 ];
 
 const KNOWN_MODEL_PREFIXES = new Set([
@@ -498,10 +535,17 @@ export function summarizeBindings(meta) {
   }
   const inputs = isPlainObject(meta.inputs) ? meta.inputs : {};
   const known = PARAM_FIELDS.filter((field) => Object.hasOwn(inputs, field.key)).map((field) => field.label);
+  if (Object.hasOwn(inputs, "sampler")) {
+    known.push("采样器");
+  }
+  if (Object.hasOwn(inputs, "scheduler")) {
+    known.push("调度器");
+  }
   if (known.length > 0) {
     labels.push(`默认参数（${known.join("、")}）`);
   }
-  const unknown = Object.keys(inputs).filter((key) => !PARAM_FIELDS.some((field) => field.key === key));
+  const unknown = Object.keys(inputs).filter((key) =>
+    key !== "sampler" && key !== "scheduler" && !PARAM_FIELDS.some((field) => field.key === key));
   if (unknown.length > 0) {
     labels.push(`自定义变量（${unknown.join("、")}）`);
   }

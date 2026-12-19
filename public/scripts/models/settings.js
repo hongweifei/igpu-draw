@@ -2,6 +2,7 @@
 
 import { applyPresetDefaults } from "../generation/catalog/model-select.js";
 import { syncUi } from "../generation/catalog/sync.js";
+import { samplingForPreset } from "../generation/sampling.js";
 import { el, setStatus } from "../core/dom.js";
 import { clearModelProfile, profileFor, saveModelProfile } from "./profiles.js";
 import { channelSupportsPreview } from "../generation/preview.js";
@@ -34,6 +35,7 @@ function stepsField(preset, profile) {
 
 function buildModelSettingsCard(preset, refresh) {
   const profile = profileFor(preset.id);
+  const sampling = samplingForPreset(preset);
   const card = create("article", "model-card model-config");
   const head = create("header", "model-card-head");
   const title = create("div", "model-card-title");
@@ -80,8 +82,12 @@ function buildModelSettingsCard(preset, refresh) {
       max: 1,
       step: 0.05,
     }),
-    selectorField("默认采样器", "sampler", profile?.sampler ?? state.sampler ?? "", state.samplers),
-    selectorField("默认调度器", "scheduler", profile?.scheduler ?? state.scheduler ?? "", state.schedulers),
+    selectorField("默认采样器", "sampler", profile?.sampler ?? "", sampling.samplers, {
+      disabled: !sampling.samplerEditable,
+    }),
+    selectorField("默认调度器", "scheduler", profile?.scheduler ?? "", sampling.schedulers, {
+      disabled: !sampling.schedulerEditable,
+    }),
   );
 
   const previewField = create("label", "field checkbox-field model-config-preview");
@@ -125,14 +131,6 @@ function buildModelSettingsCard(preset, refresh) {
       el.count.value = "1";
       el.denoisingStrength.value = "0.65";
       el.previewEnabled.checked = true;
-      for (const [select, values, preferred] of [
-        [el.samplerSelect, state.samplers, state.sampler],
-        [el.schedulerSelect, state.schedulers, state.scheduler],
-      ]) {
-        if (values.includes(preferred)) {
-          select.value = preferred;
-        }
-      }
       syncUi();
       writeSettings();
     }
@@ -154,8 +152,8 @@ function buildModelSettingsCard(preset, refresh) {
         cfgScale: form.elements.cfgScale.value,
         batchSize: form.elements.batchSize.value,
         strength: form.elements.strength.value,
-        sampler: form.elements.sampler.value,
-        scheduler: form.elements.scheduler.value,
+        sampler: form.elements.sampler.disabled ? "" : form.elements.sampler.value,
+        scheduler: form.elements.scheduler.disabled ? "" : form.elements.scheduler.value,
         preview: form.elements.preview.disabled ? false : form.elements.preview.checked,
       });
       if (state.presetId === preset.id) {

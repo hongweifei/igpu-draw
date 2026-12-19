@@ -11,6 +11,7 @@ import { VIGENFLOW_PRESETS } from "./presets/vigenflow.mjs";
 import { ryzenAiPresets } from "./presets/ryzenai.mjs";
 import { onlineGenerationPresets } from "./presets/online.mjs";
 import { openvinoPresets } from "./presets/openvino.mjs";
+import { presetSampling } from "./sampling.mjs";
 import { thenoisePresets } from "./presets/thenoise.mjs";
 import { remotePresets } from "../nodes/presets.mjs";
 
@@ -263,6 +264,7 @@ export function catalogView(backend) {
   const channels = [...CHANNELS].sort((left, right) => channelPriority(left.id, hardware) - channelPriority(right.id, hardware));
   return {
     presets: presets.map((preset) => ({
+      ...presetSampling(preset),
       id: preset.id,
       forwardDepth: Number.isInteger(preset.forwardDepth) && preset.forwardDepth > 0
         ? preset.forwardDepth

@@ -19,6 +19,7 @@ import { hardwareProfile } from "../core/hardware.mjs";
 import { TMP_DIR } from "../core/paths.mjs";
 import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { loadWorkflow } from "../workflows/index.mjs";
+import { COMFYUI_SAMPLERS, COMFYUI_SCHEDULERS } from "../models/sampling-options.mjs";
 import { engineHome, findEngine, requireEngine } from "../engines/registry.mjs";
 import { IS_WINDOWS } from "../core/platform.mjs";
 import { venvLayout } from "../engines/platform.mjs";
@@ -371,6 +372,55 @@ export async function availableLoras() {
   }
 }
 
+let samplingCache = null;
+
+function comboValues(info, input) {
+  const value = info?.input?.required?.[input]?.[0] ?? info?.input?.optional?.[input]?.[0];
+  return Array.isArray(value)
+    ? value.filter((name) => typeof name === "string" && name !== "")
+    : [];
+}
+
+async function objectInfo(nodeClass) {
+  try {
+    const response = await fetch(`${BASE}/object_info/${nodeClass}`, {
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const payload = await response.json();
+    return payload?.[nodeClass] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// ComfyUI 运行中时读取实际可用的采样器与调度器，停止时使用内置清单兜底。
+export async function availableSampling() {
+  if (samplingCache !== null && samplingCache.expires > Date.now()) {
+    return samplingCache.value;
+  }
+  const fallback = {
+    samplers: [...COMFYUI_SAMPLERS],
+    schedulers: [...COMFYUI_SCHEDULERS],
+  };
+  const [ks, select, basic] = await Promise.all([
+    objectInfo("KSampler"),
+    objectInfo("KSamplerSelect"),
+    objectInfo("BasicScheduler"),
+  ]);
+  const samplers = [...new Set([...comboValues(ks, "sampler_name"), ...comboValues(select, "sampler_name")])];
+  const schedulers = [...new Set([...comboValues(ks, "scheduler"), ...comboValues(basic, "scheduler")])];
+  const value = {
+    samplers: samplers.length > 0 ? samplers : fallback.samplers,
+    schedulers: schedulers.length > 0 ? schedulers : fallback.schedulers,
+  };
+  const live = ks !== null || select !== null || basic !== null;
+  samplingCache = { value, expires: Date.now() + (live ? 30000 : 10000) };
+  return value;
+}
+
 export async function load(preset = null, context = null) {
   context?.progress?.({ stage: "loading", completed: 0, total: 1, detail: "启动 ComfyUI" });
   await ensure(context);
@@ -557,6 +607,8 @@ export async function generate(preset, options, context) {
     width: options.width,
     height: options.height,
     batchSize: options.batchSize ?? 1,
+    sampler: typeof options.sampler === "string" && options.sampler !== "" ? options.sampler : undefined,
+    scheduler: typeof options.scheduler === "string" && options.scheduler !== "" ? options.scheduler : undefined,
     preview: options.preview === true,
     filenamePrefix: "igpu-draw/comfy",
     referenceImage: null,

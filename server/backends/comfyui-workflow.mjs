@@ -5,6 +5,7 @@
 
 import { runtimeSettings } from "../core/runtime-settings.mjs";
 import { resolveTensorRTEngine } from "../models/comfyui/extensions/tensorrt-store.mjs";
+import { findSamplingTargets } from "../workflows/sampling.mjs";
 import { applyMIGraphX, applyRocmNinodes, applyTensorRTLoader } from "./comfyui-acceleration.mjs";
 import { applyLoras } from "./comfyui-lora.mjs";
 
@@ -125,6 +126,16 @@ export function buildWorkflow(template, values) {
       setInput(nodeId, key, values[name]);
     }
   }
+  // 未显式声明采样器或调度器绑定的工作流按节点类型自动写入。
+  const samplingTargets = findSamplingTargets(workflow);
+  const applySampling = (target, value, mapped) => {
+    if (mapped !== undefined || target === null || typeof value !== "string" || value === "") {
+      return;
+    }
+    setInput(target.nodeId, target.key, value);
+  };
+  applySampling(samplingTargets.sampler, values.sampler, meta.inputs?.sampler);
+  applySampling(samplingTargets.scheduler, values.scheduler, meta.inputs?.scheduler);
   if (meta.prefix !== undefined) {
     setInput(meta.prefix, "filename_prefix", values.filenamePrefix);
   }

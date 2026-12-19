@@ -149,6 +149,8 @@ async function multipartBody(request) {
     seed: fields.get("seed"),
     steps: fields.get("steps"),
     cfg_scale: fields.get("cfg_scale"),
+    sampler: fields.get("sampler") ?? "",
+    scheduler: fields.get("scheduler") ?? "",
     timeout_ms: fields.get("timeout_ms"),
     response_format: fields.get("response_format"),
     loras: fields.get("loras"),

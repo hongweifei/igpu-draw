@@ -355,6 +355,9 @@ export async function runtime() {
     running: health !== null,
     presetId: loadedPresetId,
     models: health?.models ?? null,
+    samplers: Array.isArray(health?.samplers)
+      ? health.samplers.filter((name) => typeof name === "string" && name !== "")
+      : [],
   };
 }
 

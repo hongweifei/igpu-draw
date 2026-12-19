@@ -5,6 +5,7 @@ import { availablePresets, currentPreset, state } from "../../core/store.js";
 import { makeOption } from "../../core/ui.js";
 import { applyModelProfile } from "../../models/profiles.js";
 import { channelNote } from "./channels.js";
+import { syncSamplingControls } from "../sampling.js";
 
 export async function loadCatalog() {
 
@@ -66,7 +67,10 @@ export function renderChannelBadge() {
 
 // 启动时已经有目录和全局设置，只补当前模型的覆盖值。
 export function applyCurrentModelProfile() {
-  return applyModelProfile(currentPreset());
+  const preset = currentPreset();
+  const applied = applyModelProfile(preset);
+  syncSamplingControls(preset);
+  return applied;
 }
 
 // 切换模型时把默认值带到参数面板。
@@ -92,6 +96,7 @@ export function applyPresetDefaults() {
     el.count.value = "1";
   }
   applyModelProfile(preset);
+  syncSamplingControls(preset);
   renderChannelBadge();
 }
 

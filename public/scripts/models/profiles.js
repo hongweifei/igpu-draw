@@ -76,19 +76,7 @@ export function clearModelProfile(presetId) {
   writeStored(MODEL_SETTINGS_KEY, profiles);
 }
 
-function setSelect(select, value) {
-  if (value === "") {
-    return false;
-  }
-  const exists = [...select.options].some((option) => option.value === value);
-  if (!exists) {
-    return false;
-  }
-  select.value = value;
-  return true;
-}
-
-// 把保存的默认值带入参数面板；采样器选项尚未加载时由 refreshStatus 再补一次。
+// 把保存的默认值带入参数面板；采样器与调度器由 sampling.js 按通道选项填充。
 export function applyModelProfile(preset) {
   if (preset === null) {
     return false;
@@ -129,20 +117,5 @@ export function applyModelProfile(preset) {
   if (typeof profile.preview === "boolean") {
     el.previewEnabled.checked = profile.preview;
   }
-  setSelect(el.samplerSelect, profile.sampler ?? "");
-  setSelect(el.schedulerSelect, profile.scheduler ?? "");
   return true;
-}
-
-// 后端返回采样器清单后，重新应用模型保存的采样器与调度器。
-export function applyModelProfileSelectors(preset) {
-  if (preset === null) {
-    return;
-  }
-  const profile = profileFor(preset.id);
-  if (profile === null) {
-    return;
-  }
-  setSelect(el.samplerSelect, profile.sampler ?? "");
-  setSelect(el.schedulerSelect, profile.scheduler ?? "");
 }

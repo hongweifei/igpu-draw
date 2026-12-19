@@ -5,6 +5,13 @@
 
 import { channelLabel } from "../models/channels.mjs";
 import { allPresets } from "../models/catalog.mjs";
+import {
+  COMFYUI_SAMPLERS,
+  COMFYUI_SCHEDULERS,
+  SDCPP_SAMPLERS,
+  SDCPP_SCHEDULERS,
+  THENOISE_SAMPLERS,
+} from "../models/sampling-options.mjs";
 import { activeJobView } from "../generation/jobs.mjs";
 import { byChannel } from "./index.mjs";
 import * as comfyui from "./comfyui.mjs";
@@ -45,13 +52,22 @@ function matchVigenflow(model) {
 
 // 各后端在同一个进程内记录最近装载的模型；引擎重启后仍能按权重识别。
 export async function runtimeStatus() {
-  const [sdResult, noiseResult, comfyResult, openvinoResult, npuResult, ryzenResult] = await Promise.allSettled([
+  const [
+    sdResult,
+    noiseResult,
+    comfyResult,
+    openvinoResult,
+    npuResult,
+    ryzenResult,
+    comfySamplingResult,
+  ] = await Promise.allSettled([
     sdCpp.summary(),
     thenoise.runtime(),
     comfyui.runtime(),
     openvino.runtime(),
     vigenflow.runtime(),
     ryzenai.runtime(),
+    comfyui.availableSampling(),
   ]);
   const errors = {};
   const sd = sdResult.status === "fulfilled"
@@ -62,6 +78,9 @@ export async function runtimeStatus() {
   const ov = openvinoResult.status === "fulfilled" ? openvinoResult.value : { running: false, presetId: null };
   const npu = npuResult.status === "fulfilled" ? npuResult.value : { running: false, presetId: null };
   const ryzen = ryzenResult.status === "fulfilled" ? ryzenResult.value : { running: false, presetId: null };
+  const comfySampling = comfySamplingResult.status === "fulfilled"
+    ? comfySamplingResult.value
+    : { samplers: COMFYUI_SAMPLERS, schedulers: COMFYUI_SCHEDULERS };
   for (const [key, result] of [
     ["sd-cpp", sdResult],
     ["thenoise", noiseResult],
@@ -69,6 +88,7 @@ export async function runtimeStatus() {
     ["openvino", openvinoResult],
     ["npu", npuResult],
     ["ryzenai", ryzenResult],
+    ["comfyui-sampling", comfySamplingResult],
   ]) {
     if (result.status === "rejected") {
       errors[key] = result.reason instanceof Error ? result.reason.message : String(result.reason);
@@ -103,11 +123,27 @@ export async function runtimeStatus() {
     loaded.ryzenai = loadedEntry(preset, "ryzenai", "GenAI-SD 生成中");
   }
   const state = Object.keys(loaded).length > 0 ? "ready" : sd.state;
+  const {
+    samplers: sdSamplers,
+    schedulers: sdSchedulers,
+    ...sdBase
+  } = sd;
   return {
-    ...sd,
+    ...sdBase,
     state,
     loaded,
     errors,
+    sampling: {
+      "sd-cpp": {
+        samplers: Array.isArray(sdSamplers) && sdSamplers.length > 0 ? sdSamplers : SDCPP_SAMPLERS,
+        schedulers: Array.isArray(sdSchedulers) && sdSchedulers.length > 0 ? sdSchedulers : SDCPP_SCHEDULERS,
+      },
+      comfyui: comfySampling,
+      thenoise: {
+        samplers: Array.isArray(noise.samplers) && noise.samplers.length > 0 ? noise.samplers : THENOISE_SAMPLERS,
+        schedulers: [],
+      },
+    },
     engines: {
       thenoise: { running: noise.running, presetId: noise.presetId },
       comfyui: { running: comfy.running, presetId: comfy.presetId },
